@@ -13,6 +13,7 @@ import {
 import {
   normalizePlan,
   PLAN_NAMES,
+  PLAN_PRICES,
   CONTENT_ALLOWANCE,
   type Plan,
 } from "@sector/shared/plans";
@@ -78,7 +79,8 @@ function PlanView({ me }: { me: Me }) {
 
   useEffect(() => {
     void guard(loadPlan);
-  }, [guard, loadPlan]);
+    // Initial plan load is intentionally performed once on mount
+  }, []);
 
   const activePlan = data ? normalizePlan(data.plan) : normalizePlan(me.plan);
   const planConfig = PLANS_CONFIG.find((p) => p.id === activePlan) || PLANS_CONFIG[0]!;
@@ -215,7 +217,7 @@ function PlanView({ me }: { me: Me }) {
                       className="btn"
                       onClick={() => setModalPlan("starter")}
                     >
-                      Upgrade to Starter (₹4,999/mo + GST)
+                      Upgrade to Starter (₹{PLAN_PRICES.starter.monthly.toLocaleString("en-IN")}/mo + GST)
                     </button>
                   </div>
                 </div>

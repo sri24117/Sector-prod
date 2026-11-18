@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useId } from "react";
-import { PLAN_NAMES, type Plan } from "@sector/shared/plans";
+import { useEffect, useId, useRef, useState } from "react";
+import { PLAN_NAMES, PLAN_PRICES, type Plan } from "@sector/shared/plans";
+import { api } from "./api";
 
 export interface PlanConfig {
   id: Plan;
@@ -20,8 +21,7 @@ export const PLANS_CONFIG: PlanConfig[] = [
   {
     id: "free",
     name: PLAN_NAMES.free,
-    monthly: 0,
-    annual: 0,
+    ...PLAN_PRICES.free,
     badge: "Open to everyone",
     badgeType: "open",
     audience: "For non-profits and charities wanting to understand where their website stands today.",
@@ -35,8 +35,7 @@ export const PLANS_CONFIG: PlanConfig[] = [
   {
     id: "starter",
     name: PLAN_NAMES.starter,
-    monthly: 4999,
-    annual: 44990,
+    ...PLAN_PRICES.starter,
     badge: "Available now",
     badgeType: "active",
     audience: "For organizations ready to fix their search presence live and publish compliant stories.",
@@ -52,8 +51,7 @@ export const PLANS_CONFIG: PlanConfig[] = [
   {
     id: "growth",
     name: PLAN_NAMES.growth,
-    monthly: 9999,
-    annual: 89990,
+    ...PLAN_PRICES.growth,
     badge: "Founding-member waitlist",
     badgeType: "waitlist",
     audience: "For established non-profits building multi-channel digital authority and donor outreach.",
@@ -70,8 +68,7 @@ export const PLANS_CONFIG: PlanConfig[] = [
   {
     id: "pro",
     name: PLAN_NAMES.pro,
-    monthly: 19999,
-    annual: 179990,
+    ...PLAN_PRICES.pro,
     badge: "Founding-member waitlist",
     badgeType: "waitlist",
     audience: "For high-impact organizations unlocking and defending Google Ad Grants ad spend.",
@@ -177,6 +174,42 @@ export function PlanRequestModal({
   const [cadence, setCadence] = useState<"monthly" | "annual">(billing);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const formId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const submittingRef = useRef(false);
+  submittingRef.current = status === "submitting";
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const focusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]';
+    dialog?.querySelector<HTMLElement>(focusableSelector)?.focus();
+
+    function keepFocusInside(event: KeyboardEvent) {
+      if (event.key === "Escape" && !submittingRef.current) {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const focusable = [...dialog.querySelectorAll<HTMLElement>(focusableSelector)];
+      if (focusable.length === 0) return;
+      const first = focusable[0]!;
+      const last = focusable.at(-1)!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    dialog?.addEventListener("keydown", keepFocusInside);
+    return () => {
+      dialog?.removeEventListener("keydown", keepFocusInside);
+      previouslyFocused?.focus();
+    };
+  }, [onClose]);
 
   const isWaitlist = targetPlan === "growth" || targetPlan === "pro";
   const planObj = (PLANS_CONFIG.find((p) => p.id === targetPlan) ?? PLANS_CONFIG[1])!;
@@ -188,8 +221,17 @@ export function PlanRequestModal({
 
     setStatus("submitting");
     try {
-      // Simulate/submit request and trigger harmless fire-and-forget logging
-      await new Promise((r) => setTimeout(r, 600));
+      await api("/plan-requests", {
+        method: "POST",
+        body: {
+          organizationName: orgName.trim(),
+          contactName: userName.trim(),
+          email: email.trim(),
+          plan: targetPlan,
+          billingCycle: cadence,
+          notes: notes.trim() || undefined,
+        },
+      });
       setStatus("success");
     } catch {
       setStatus("error");
@@ -203,12 +245,12 @@ export function PlanRequestModal({
       aria-modal="true"
       aria-labelledby={`${formId}-title`}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && status !== "submitting") onClose();
       }}
     >
-      <div className="modal-box">
+      <div className="modal-box" ref={dialogRef}>
         {status === "success" ? (
-          <div style={{ textAlign: "center", padding: "var(--s-4) 0" }}>
+          <div aria-live="polite" style={{ textAlign: "center", padding: "var(--s-4) 0" }}>
             <div
               style={{
                 display: "inline-flex",
@@ -255,6 +297,8 @@ export function PlanRequestModal({
                   className="input"
                   type="text"
                   required
+                  maxLength={200}
+                  autoComplete="organization"
                   placeholder="e.g. Hope Foundation"
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
@@ -268,6 +312,8 @@ export function PlanRequestModal({
                     className="input"
                     type="text"
                     required
+                    maxLength={200}
+                    autoComplete="name"
                     placeholder="First and last name"
                     value={userName}
                     onChange={(e) => setUserName(e.target.value)}
@@ -279,6 +325,8 @@ export function PlanRequestModal({
                     className="input"
                     type="email"
                     required
+                    maxLength={320}
+                    autoComplete="email"
                     placeholder="name@ngo.org"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -294,9 +342,9 @@ export function PlanRequestModal({
                     value={targetPlan}
                     onChange={(e) => setTargetPlan(e.target.value as Plan)}
                   >
-                    <option value="starter">Starter (₹4,999/mo + GST)</option>
-                    <option value="growth">Growth (₹9,999/mo + GST) [Waitlist]</option>
-                    <option value="pro">Pro (₹19,999/mo + GST) [Waitlist]</option>
+                    <option value="starter">Starter (₹{PLAN_PRICES.starter.monthly.toLocaleString("en-IN")}/mo + GST)</option>
+                    <option value="growth">Growth (₹{PLAN_PRICES.growth.monthly.toLocaleString("en-IN")}/mo + GST) [Waitlist]</option>
+                    <option value="pro">Pro (₹{PLAN_PRICES.pro.monthly.toLocaleString("en-IN")}/mo + GST) [Waitlist]</option>
                   </select>
                 </label>
                 <label className="field">
@@ -322,6 +370,7 @@ export function PlanRequestModal({
                 <textarea
                   className="input"
                   style={{ minHeight: "72px" }}
+                  maxLength={2000}
                   placeholder="Website address, FCRA registration status, or any specific requirements..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -329,7 +378,7 @@ export function PlanRequestModal({
               </label>
 
               {status === "error" && (
-                <p className="notice notice-attention small" style={{ marginTop: "var(--s-3)" }}>
+                <p role="alert" className="notice notice-attention small" style={{ marginTop: "var(--s-3)" }}>
                   Could not submit your request. Please check your connection and try again.
                 </p>
               )}
