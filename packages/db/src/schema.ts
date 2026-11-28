@@ -96,6 +96,30 @@ export const sessions = pgTable(
   (table) => [index("sessions_user_idx").on(table.userId), index("sessions_expires_idx").on(table.expiresAt)],
 );
 
+// Team invitations (Slice 4). Only SHA-256 hash of the invite token is stored.
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: membershipRole("role").notNull().default("staff"),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("invitations_org_idx").on(table.organizationId),
+    uniqueIndex("invitations_org_email_active")
+      .on(table.organizationId, table.email)
+      .where(sql`${table.usedAt} is null`),
+  ],
+);
+
 // security.md "Audit logging": every external action and every
 // cross-tenant access attempt (blocked or not) is logged. Named
 // SecurityEventLog, not "AuditLog", to avoid colliding with the future

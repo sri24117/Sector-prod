@@ -147,3 +147,53 @@ export async function sendPlanRequestEmails(
 
   return { acknowledgementSent: true, opsNotificationSent: Boolean(opsNotification) };
 }
+
+export function invitationLink(token: string, appUrl = process.env.APP_URL ?? "http://localhost:3000"): string {
+  return `${appUrl.replace(/\/+$/, "")}/invitations/accept?token=${encodeURIComponent(token)}`;
+}
+
+/**
+ * Sends a 72-hour, single-use team invitation link. Returns false when no email
+ * provider is configured (caller persists the invite and surfaces emailSent=false).
+ */
+export async function sendInvitationEmail(input: {
+  to: string;
+  organizationName: string;
+  role: string;
+  token: string;
+  appUrl?: string;
+}): Promise<boolean> {
+  const transport = emailTransportFromEnv();
+  if (!transport) return false;
+
+  const link = invitationLink(input.token, input.appUrl);
+  const orgName = escapeHtml(input.organizationName);
+  const roleLabel = escapeHtml(input.role);
+
+  await transport.send({
+    to: input.to,
+    subject: `You've been invited to ${input.organizationName} on SEctOr`,
+    text: [
+      `You have been invited to join ${input.organizationName} on SEctOr as ${input.role}.`,
+      "",
+      "Accept your invitation:",
+      link,
+      "",
+      "This invitation link works once and expires in 72 hours.",
+      "",
+      "SEctOr",
+    ].join("\n"),
+    html: [
+      '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:32rem;line-height:1.5;color:#1a1a1a">',
+      `<p>You have been invited to join <strong>${orgName}</strong> on SEctOr as <strong>${roleLabel}</strong>.</p>`,
+      `<p><a href="${link}" style="display:inline-block;background:#087A50;color:#fff;padding:.75rem 1.25rem;border-radius:.375rem;text-decoration:none">Accept invitation</a></p>`,
+      `<p style="font-size:.875rem;color:#555">If the button does not work, open this address:<br><a href="${link}">${link}</a></p>`,
+      '<p style="font-size:.875rem;color:#555">This invitation works once and expires in 72 hours.</p>',
+      "<p>SEctOr</p>",
+      "</div>",
+    ].join(""),
+    idempotencyKey: `invitation:${createHash("sha256").update(input.token).digest("hex")}`,
+  });
+
+  return true;
+}

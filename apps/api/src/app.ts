@@ -20,6 +20,7 @@ import { registerResearchAuditRoutes, type ResearchQueue } from "./routes/resear
 import { bullReportQueue } from "./lib/report-queue.js";
 import { servedOverHttps, HSTS_HEADER } from "./lib/https.js";
 import { registerPlanRequestRoutes } from "./routes/plan-requests.js";
+import { registerInvitationRoutes } from "./routes/invitations.js";
 
 // Single place the server is assembled, so tests exercise the exact production wiring.
 export async function buildApp(opts: { logger?: boolean; adsGateway?: GoogleAdsGateway; llmProvider?: LlmProvider; reportQueue?: ReportQueue; researchQueue?: ResearchQueue } = {}): Promise<FastifyInstance> {
@@ -54,6 +55,7 @@ export async function buildApp(opts: { logger?: boolean; adsGateway?: GoogleAdsG
   await registerCalendarRoutes(app);
   await registerReportRoutes(app, opts.reportQueue ?? bullReportQueue());
   await registerFcraReportRoutes(app);
+  await registerInvitationRoutes(app);
   await registerResearchAuditRoutes(app, opts.researchQueue);
   return app;
 }

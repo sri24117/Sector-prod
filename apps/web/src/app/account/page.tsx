@@ -30,6 +30,19 @@ interface OrganizationProfile {
   fcraConfirmedAt: string | null;
 }
 
+interface PendingInvitation {
+  id: string;
+  email: string;
+  role: "owner" | "staff" | "viewer";
+  expiresAt: string;
+}
+
+interface InvitationsResponse {
+  invitations: PendingInvitation[];
+  memberCount: number;
+  seatLimit: number | null;
+}
+
 const ORG_TYPES = [
   { value: "ngo", label: "Non-Governmental Organization / Charity" },
   { value: "trust", label: "Public Charitable Trust" },
@@ -59,6 +72,13 @@ function AccountSettingsView({ me }: { me: Me }) {
   const [fcraSelfDeclared, setFcraSelfDeclared] = useState(false);
   const [fcraRegistrationNo, setFcraRegistrationNo] = useState("");
 
+  // Team invitations (owner-only)
+  const isOwner = me.role === "owner";
+  const [invitesData, setInvitesData] = useState<InvitationsResponse | null>(null);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"staff" | "owner" | "viewer">("staff");
+  const [inviting, setInviting] = useState(false);
+
   const guard = useGuard((m) => {
     setMsg(m);
     if (m) setOk(null);
@@ -77,10 +97,14 @@ function AccountSettingsView({ me }: { me: Me }) {
       setSection80GNumber(data.section80GNumber || "");
       setFcraSelfDeclared(data.fcraSelfDeclared ?? false);
       setFcraRegistrationNo(data.fcraRegistrationNo || "");
+      if (isOwner) {
+        const inv = await api<InvitationsResponse>("/invitations").catch(() => null);
+        if (inv) setInvitesData(inv);
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isOwner]);
 
   useEffect(() => {
     void guard(loadProfile);
@@ -146,6 +170,41 @@ function AccountSettingsView({ me }: { me: Me }) {
     } finally {
       setDownloadingPdf(false);
     }
+  };
+
+  const canInviteTeam = isOwner && hasFeature(profile?.plan, "team_invite");
+
+  const handleSendInvite = () => {
+    if (!canInviteTeam || inviting || !inviteEmail.trim()) return;
+    void guard(async () => {
+      setInviting(true);
+      setOk(null);
+      try {
+        const created = await api<{ email: string; emailSent: boolean }>("/invitations", {
+          method: "POST",
+          body: { email: inviteEmail.trim(), role: inviteRole },
+        });
+        setInviteEmail("");
+        const inv = await api<InvitationsResponse>("/invitations");
+        setInvitesData(inv);
+        setOk(
+          created.emailSent
+            ? `Invitation sent to ${created.email}.`
+            : `Invitation saved for ${created.email} (email delivery not configured locally).`,
+        );
+      } finally {
+        setInviting(false);
+      }
+    });
+  };
+
+  const handleRevokeInvite = (id: string) => {
+    if (!isOwner) return;
+    void guard(async () => {
+      await api(`/invitations/${id}`, { method: "DELETE" });
+      const inv = await api<InvitationsResponse>("/invitations");
+      setInvitesData(inv);
+    });
   };
 
   return (
@@ -360,6 +419,98 @@ function AccountSettingsView({ me }: { me: Me }) {
               </div>
             </div>
           </Section>
+
+          {/* Section 5: Team Invitations (Owner only) */}
+          {isOwner && (
+            <Section title="Team invitations" id="team-invitations">
+              <div className="card">
+                <div className="card-head">
+                  <div>
+                    <p className="finding-title">Invite colleagues</p>
+                    <p className="prose small muted" style={{ marginTop: "var(--s-1)" }}>
+                      Add comms or programme staff so your team can review audits and draft content together.
+                    </p>
+                  </div>
+                  {invitesData?.seatLimit !== null && invitesData?.seatLimit !== undefined && invitesData.seatLimit > 0 && (
+                    <span className="chip" style={{ fontSize: "12px" }}>
+                      {invitesData.memberCount + invitesData.invitations.length}/{invitesData.seatLimit} seats used
+                    </span>
+                  )}
+                </div>
+
+                {!canInviteTeam ? (
+                  <p className="prose small muted" style={{ marginTop: "var(--s-3)" }}>
+                    Available on Starter —{" "}
+                    <Link href="/plan" style={{ color: "var(--pine)", textDecoration: "underline" }}>
+                      Contact SEctOr to upgrade
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  <>
+                    <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: "var(--s-3)", alignItems: "end", marginTop: "var(--s-4)" }}>
+                      <Field label="Colleague email">
+                        <input
+                          className="input"
+                          type="email"
+                          placeholder="comms@ngo.org"
+                          disabled={inviting}
+                          data-testid="invite-email-input"
+                          value={inviteEmail}
+                          onChange={(e) => setInviteEmail(e.target.value)}
+                        />
+                      </Field>
+                      <Field label="Role">
+                        <select
+                          className="input"
+                          disabled={inviting}
+                          data-testid="invite-role-select"
+                          value={inviteRole}
+                          onChange={(e) => setInviteRole(e.target.value as "staff" | "owner" | "viewer")}
+                        >
+                          <option value="staff">Staff</option>
+                          <option value="owner">Owner</option>
+                          <option value="viewer">Viewer</option>
+                        </select>
+                      </Field>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={inviting || !inviteEmail.trim()}
+                        data-testid="send-invite-btn"
+                        onClick={handleSendInvite}
+                      >
+                        {inviting ? "Sending…" : "Send invite"}
+                      </button>
+                    </div>
+
+                    {invitesData && invitesData.invitations.length > 0 && (
+                      <ul className="plain-list" style={{ marginTop: "var(--s-4)", borderTop: "1px solid var(--line)", paddingTop: "var(--s-3)" }}>
+                        {invitesData.invitations.map((inv) => (
+                          <li key={inv.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "var(--s-2) 0" }}>
+                            <div>
+                              <span className="small"><strong>{inv.email}</strong> ({inv.role})</span>
+                              <span className="small muted" style={{ marginLeft: "var(--s-2)" }}>
+                                expires {when(inv.expiresAt)}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-quiet"
+                              data-testid={`revoke-invite-${inv.id}`}
+                              onClick={() => handleRevokeInvite(inv.id)}
+                            >
+                              Revoke
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </div>
+            </Section>
+          )}
         </form>
       )}
     </>

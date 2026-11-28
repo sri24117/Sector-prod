@@ -27,7 +27,7 @@ export const PLAN_PRICES: Readonly<Record<Plan, { monthly: number; annual: numbe
   pro: { monthly: 21_999, annual: 197_999 },
 };
 
-export type Feature = "full_report" | "wordpress_fix" | "content" | "research_report" | "ad_grants";
+export type Feature = "full_report" | "wordpress_fix" | "content" | "research_report" | "team_invite" | "ad_grants";
 
 // The lowest plan that includes each feature. Higher plans include everything below them.
 export const FEATURES: Readonly<Record<Feature, { label: string; minPlan: Plan }>> = {
@@ -35,8 +35,12 @@ export const FEATURES: Readonly<Record<Feature, { label: string; minPlan: Plan }
   wordpress_fix: { label: "Live WordPress fixes", minPlan: "starter" },
   content: { label: "Brand kit, consent records and content drafting", minPlan: "starter" },
   research_report: { label: "Website research report", minPlan: "starter" },
+  team_invite: { label: "Team invitations", minPlan: "starter" },
   ad_grants: { label: "Ad Grants monitoring", minPlan: "pro" },
 };
+
+// Total team seats (active members + pending invites); null = no cap.
+export const INVITE_SEAT_LIMIT: Readonly<Record<Plan, number | null>> = { free: 0, starter: 3, growth: null, pro: null };
 
 // Generated pieces of content a month; null = no cap.
 // TODO(founder): the Growth and Pro allowances are undecided until real AI cost is known. Do not guess.

@@ -64,6 +64,13 @@
       "when": 1794891021518,
       "tag": "0008_skinny_wrecker",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794900000000,
+      "tag": "0009_invitations",
+      "breakpoints": true
     }
   ]
 }

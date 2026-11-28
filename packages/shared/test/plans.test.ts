@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CONTENT_ALLOWANCE, PLAN_PRICES, SETTABLE_PLANS, hasFeature, monthStartIst, normalizePlan, planRequiredMessage } from "../src/plans.js";
+import { CONTENT_ALLOWANCE, INVITE_SEAT_LIMIT, PLAN_PRICES, SETTABLE_PLANS, hasFeature, monthStartIst, normalizePlan, planRequiredMessage } from "../src/plans.js";
 
 describe("plans", () => {
   it("treats legacy pilot and paid as starter; unknown values get no paid access", () => {
@@ -16,6 +16,7 @@ describe("plans", () => {
       wordpress_fix: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
       content: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
       research_report: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
+      team_invite: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
       ad_grants: ["free:no", "starter:no", "growth:no", "pro:yes"],
     } as const;
     for (const [feature, cells] of Object.entries(table)) {
@@ -30,6 +31,7 @@ describe("plans", () => {
 
   it("content allowance: starter 15, growth and pro unset (no cap)", () => {
     expect(CONTENT_ALLOWANCE).toMatchObject({ free: 0, starter: 15, growth: null, pro: null });
+    expect(INVITE_SEAT_LIMIT).toMatchObject({ free: 0, starter: 3, growth: null, pro: null });
   });
 
   it("names the plan that is needed", () => {

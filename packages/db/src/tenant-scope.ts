@@ -82,6 +82,60 @@ export function scopedDb(organizationId: string) {
           .then((rows) => rows[0] ?? null),
     },
 
+    invitations: {
+      create: (input: {
+        email: string;
+        role: "owner" | "staff" | "viewer";
+        tokenHash: string;
+        expiresAt: Date;
+        createdBy: string;
+      }) =>
+        rawDb
+          .insert(schema.invitations)
+          .values({
+            organizationId,
+            email: input.email.toLowerCase(),
+            role: input.role,
+            tokenHash: input.tokenHash,
+            expiresAt: input.expiresAt,
+            createdBy: input.createdBy,
+          })
+          .returning({
+            id: schema.invitations.id,
+            email: schema.invitations.email,
+            role: schema.invitations.role,
+            expiresAt: schema.invitations.expiresAt,
+            createdAt: schema.invitations.createdAt,
+          })
+          .then((r) => r[0]!),
+
+      listPending: () =>
+        rawDb
+          .select({
+            id: schema.invitations.id,
+            email: schema.invitations.email,
+            role: schema.invitations.role,
+            expiresAt: schema.invitations.expiresAt,
+            createdAt: schema.invitations.createdAt,
+          })
+          .from(schema.invitations)
+          .where(
+            and(
+              eq(schema.invitations.organizationId, organizationId),
+              isNull(schema.invitations.usedAt),
+              gt(schema.invitations.expiresAt, new Date()),
+            ),
+          )
+          .orderBy(desc(schema.invitations.createdAt)),
+
+      revoke: (invitationId: string) =>
+        rawDb
+          .delete(schema.invitations)
+          .where(and(eq(schema.invitations.id, invitationId), eq(schema.invitations.organizationId, organizationId)))
+          .returning({ id: schema.invitations.id })
+          .then((r) => r[0] ?? null),
+    },
+
     // ---- Slice 3 ----
     audits: {
       // Persists an audit and its findings atomically, both stamped with this org.
