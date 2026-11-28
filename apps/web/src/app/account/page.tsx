@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../../lib/api";
+import Link from "next/link";
+import { hasFeature } from "@sector/shared/plans";
+import { API_URL, api } from "../../lib/api";
 import {
   AppShell,
   Field,
@@ -43,6 +45,7 @@ function AccountSettingsView({ me }: { me: Me }) {
   const [profile, setProfile] = useState<OrganizationProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
 
@@ -114,6 +117,36 @@ function AccountSettingsView({ me }: { me: Me }) {
   };
 
   const isFcraVerified = profile?.fcraConfirmedAt !== null && profile?.fcraConfirmedAt !== undefined;
+  const canDownloadEligibilityPdf = hasFeature(profile?.plan, "full_report");
+
+  const handleDownloadEligibilityPdf = async () => {
+    if (!canDownloadEligibilityPdf || downloadingPdf) return;
+    setDownloadingPdf(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`${API_URL}/organization/fcra-report/pdf`, {
+        method: "GET",
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(errJson?.message || "Could not generate report — try again in a moment.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `sector-eligibility-${new Date().toISOString().slice(0, 10)}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Could not generate report — try again in a moment.");
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   return (
     <>
@@ -292,6 +325,41 @@ function AccountSettingsView({ me }: { me: Me }) {
               </button>
             </div>
           )}
+
+          {/* Section 4: Eligibility Summary PDF */}
+          <Section title="Eligibility summary" id="eligibility-summary">
+            <div className="card">
+              <div className="card-head">
+                <div>
+                  <p className="finding-title">Website &amp; FCRA Eligibility PDF</p>
+                  <p className="prose small muted" style={{ marginTop: "var(--s-2)" }}>
+                    Download a single-page summary of your statutory records and latest website readiness checks to share with trustees or grant reviewers.
+                  </p>
+                </div>
+              </div>
+              <div className="actions" style={{ marginTop: "var(--s-4)" }}>
+                {canDownloadEligibilityPdf ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    data-testid="download-eligibility-pdf"
+                    disabled={downloadingPdf}
+                    onClick={() => void handleDownloadEligibilityPdf()}
+                  >
+                    {downloadingPdf ? "Preparing PDF…" : "Download Eligibility PDF"}
+                  </button>
+                ) : (
+                  <div className="prose small muted" data-testid="eligibility-pdf-locked">
+                    Available on Starter —{" "}
+                    <Link href="/plan" style={{ color: "var(--pine)", textDecoration: "underline" }}>
+                      Contact SEctOr to upgrade
+                    </Link>
+                    .
+                  </div>
+                )}
+              </div>
+            </div>
+          </Section>
         </form>
       )}
     </>

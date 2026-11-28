@@ -122,7 +122,7 @@ function PlanView({ me }: { me: Me }) {
                     )}
                     {isGrowthOrPro && (
                       <span className="chip" style={{ fontSize: "11px", padding: "1px 8px" }}>
-                        Founding-member waitlist
+                        Founding-member pricing
                       </span>
                     )}
                     {isFree && (

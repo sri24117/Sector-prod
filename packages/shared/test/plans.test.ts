@@ -15,6 +15,7 @@ describe("plans", () => {
       full_report: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
       wordpress_fix: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
       content: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
+      research_report: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
       ad_grants: ["free:no", "starter:no", "growth:no", "pro:yes"],
     } as const;
     for (const [feature, cells] of Object.entries(table)) {

@@ -15,6 +15,7 @@ import {
   type Me,
 } from "../../lib/ui";
 import { type Pillar, PILLARS } from "@sector/shared/research-score";
+import { planRequiredMessage } from "@sector/shared/plans";
 
 interface AuditSummaryItem {
   id: string;
@@ -100,7 +101,7 @@ function ResearchAuditView({ me }: { me: Me }) {
     },
     (e: ApiError) => {
       if (e.body?.error === "plan_required") {
-        setMsg("The research audit is part of the paid plan. Contact SEctOr to upgrade.");
+        setMsg(planRequiredMessage("research_report"));
         return true;
       }
       if (e.body?.error === "site_not_verified") {
@@ -156,7 +157,7 @@ function ResearchAuditView({ me }: { me: Me }) {
           In-depth research across search engines, AI answer engines, site experience, and brand clarity.
         </PageHead>
         <PlanLocked
-          feature="full_report"
+          feature="research_report"
           title="Website Research"
         />
       </>

@@ -110,6 +110,24 @@ pnpm --filter @sector/api plan-request -- <requestId> activate <organizationId>
 - [ ] Run `pnpm --filter @sector/api funnel -- 7` weekly and record the outcome
       North Star, not only signups.
 
+### Founding-member activation (Growth / Pro)
+
+Prerequisite: payment confirmed by bank transfer or Razorpay dashboard.
+
+1. Identify the `organizationId` from the plan request or funnel output.
+2. Activate the agreed plan manually:
+   ```sh
+   pnpm --filter @sector/api set-plan -- <organizationId> growth
+   # or: pro
+   ```
+3. Confirm in the app: sign in as the NGO, open **Plan & Usage**, and verify the
+   plan badge shows **Growth** (or **Pro**) and `Founding-member pricing`.
+4. Record the activation in the private founding-members register (not
+   committed to the repo): org name, `organizationId`, plan, activation date,
+   agreed founding price, and next renewal date.
+5. Set a calendar reminder 7 days before the first renewal date. Agreed founding
+   prices are honoured manually until self-serve billing is live.
+
 ## 6. Legal and human operations
 
 - [ ] Publish founder/legal-approved Terms, Privacy Policy, and DPDP processing

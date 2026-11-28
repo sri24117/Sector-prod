@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { scopedDb, type ScopedDb } from "@sector/db";
 import { authenticate, requireRole } from "../auth/middleware.js";
+import { requireFeature } from "../auth/plan.js";
 import { siteHost } from "../lib/site-verification.js";
 
 // Research audit (docs/superpowers/specs/2026-10-13-research-audit-design.md): plan and ownership gate,
@@ -10,7 +11,6 @@ export interface ResearchQueue { add(job: { auditId: string; organizationId: str
 
 type AuditRow = Awaited<ReturnType<ScopedDb["researchAudits"]["findById"]>> & object;
 
-const PAID_PLANS = new Set(["pilot", "paid"]);
 const DAILY_LIMIT = 3;
 
 // What the organization may see. Scores, summary and weights appear only once the owner has released
@@ -42,10 +42,8 @@ export async function registerResearchAuditRoutes(app: FastifyInstance, queue?: 
 
   // Registered only when a queue exists, so production cannot create audits nothing will process.
   if (queue) {
-    app.post("/research-audits", { preHandler: write, config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, async (req, reply) => {
+    app.post("/research-audits", { preHandler: [...write, requireFeature("research_report")], config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, async (req, reply) => {
       const auth = req.auth!; const db = scopedDb(auth.organizationId);
-      const org = await db.organization.get();
-      if (!org || !PAID_PLANS.has(org.plan)) return reply.status(403).send({ error: "plan_required", message: "The research audit is part of the paid plan. Contact SEctOr to upgrade." });
       const siteUrl = await ownVerifiedSite(db);
       if (!siteUrl) return reply.status(403).send({ error: "site_not_verified", message: "Verify that you own your website first." });
       if ((await db.researchAudits.activeCount()) > 0) return reply.status(409).send({ error: "research_in_progress", message: "A research audit is already being prepared. It can take a while." });

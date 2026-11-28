@@ -15,6 +15,7 @@ import type { GoogleAdsGateway } from "@sector/ad-grants";
 import { registerAuthDecorators } from "./auth/middleware.js";
 import { registerFunnelRoutes } from "./lib/funnel.js";
 import { registerReportRoutes, type ReportQueue } from "./routes/reports.js";
+import { registerFcraReportRoutes } from "./routes/fcra-report.js";
 import { registerResearchAuditRoutes, type ResearchQueue } from "./routes/research-audits.js";
 import { bullReportQueue } from "./lib/report-queue.js";
 import { servedOverHttps, HSTS_HEADER } from "./lib/https.js";
@@ -52,6 +53,7 @@ export async function buildApp(opts: { logger?: boolean; adsGateway?: GoogleAdsG
   await registerContentRoutes(app, opts.llmProvider);
   await registerCalendarRoutes(app);
   await registerReportRoutes(app, opts.reportQueue ?? bullReportQueue());
+  await registerFcraReportRoutes(app);
   await registerResearchAuditRoutes(app, opts.researchQueue);
   return app;
 }
