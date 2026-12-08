@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useState } from "react";
 import { api } from "../../lib/api";
@@ -29,7 +30,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <main className="page page-narrow">
-      <a className="wordmark" href="/">SEctOr</a>
+      <Link className="wordmark" href="/">SEctOr</Link>
       <div className="page-head" style={{ marginTop: "var(--s-7)" }}>
         <h1 className="headline">Reset your password</h1>
         <p className="muted prose">Enter the email you signed up with. SEctOr will send you a link to choose a new password.</p>
@@ -47,7 +48,7 @@ export default function ForgotPasswordPage() {
           </div>
         </form>
       )}
-      <p className="small" style={{ marginTop: "var(--s-5)" }}>Remembered it? <a href="/login">Log in</a></p>
+      <p className="small" style={{ marginTop: "var(--s-5)" }}>Remembered it? <Link href="/login">Log in</Link></p>
     </main>
   );
 }

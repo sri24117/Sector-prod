@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { AppShell, Field, Message, PageHead, PlanLocked, Section, useGuard, type Me } from "../../lib/ui";
@@ -12,6 +14,7 @@ const slotDay = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateStri
 const STATUS: Record<string, string> = { draft: "Draft — needs approval", ready_to_post: "Ready to post manually", consent_required: "Blocked — consent required" };
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 function Calendar({ me }: { me: Me }) {
+  const router = useRouter();
   const canWrite = me.role !== "viewer";
   const [items, setItems] = useState<Item[]>([]), [assets, setAssets] = useState<Asset[]>([]);
   const [month, setMonth] = useState(() => today().slice(0, 7));
@@ -26,7 +29,7 @@ function Calendar({ me }: { me: Me }) {
   function chooseSlot(s: Slot) {
     // With no draft yet, carry the selected slot through the drafting URL.
     if (assets.length === 0) {
-      window.location.href = slotDraftHref(s); return;
+      router.push(slotDraftHref(s)); return;
     }
     applySlot(s); setOk(`Slot chosen: ${slotDay(s.date)}. Pick the draft below, then save.`);
     document.getElementById("add")?.scrollIntoView({ behavior: "smooth" });
@@ -65,13 +68,13 @@ function Calendar({ me }: { me: Me }) {
       {starter && <ol className="starter-weeks" id="starter-weeks">{starterSlots(plan.slots).map((s, week) => <li key={s.date} className="starter-week">
         <div className="card-head"><span className="status-badge">Week {week + 1}</span><span className="small">{slotDay(s.date)}</span></div>
         <h3 className="finding-title">{s.objective}</h3><p className="small">{s.hint}</p>
-        {canWrite && <a className="btn-link" href={slotDraftHref(s)}>Write this post <span aria-hidden="true">↗</span></a>}
+        {canWrite && <Link className="btn-link" href={slotDraftHref(s)}>Write this post <span aria-hidden="true">↗</span></Link>}
       </li>)}</ol>}
     </Section>}
     <div style={{ marginBottom: "var(--s-6)" }}><Field label="Month"><input className="input" style={{ maxWidth: 240 }} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Field></div>
     <Section title="Your plan" id="plan">
       {monthItems.length === 0 ? <p className="muted">No content planned for this month. Create a draft, then choose its date and purpose.</p> : <ul className="rows">{monthItems.map((i) => <li key={i.id} style={{ alignItems: "start", flexWrap: "wrap" }}>
-        <div className="row-main stack-2"><p className="finding-title">{i.title}</p><p>{i.date} · {CHANNELS[i.channel as keyof typeof CHANNELS] ?? i.channel}</p><p className="small">{i.objective} · Responsible: {i.assignee}</p><p className="status-badge" data-tone={i.status === "ready_to_post" ? "success" : i.status === "consent_required" ? "attention" : undefined}>{STATUS[i.status] ?? i.status}</p><a href="/content#drafts">Open content to review or download</a></div>
+        <div className="row-main stack-2"><p className="finding-title">{i.title}</p><p>{i.date} · {CHANNELS[i.channel as keyof typeof CHANNELS] ?? i.channel}</p><p className="small">{i.objective} · Responsible: {i.assignee}</p><p className="status-badge" data-tone={i.status === "ready_to_post" ? "success" : i.status === "consent_required" ? "attention" : undefined}>{STATUS[i.status] ?? i.status}</p><Link href="/content#drafts">Open content to review or download</Link></div>
         {canWrite && <div className="actions" style={{ marginTop: 0 }}><button className="btn-link" onClick={() => { setEditing(i.id); setForm({ contentAssetId: i.contentAssetId, date: i.date, channel: i.channel, objective: i.objective, assignee: i.assignee }); }}>Edit plan</button><button className="btn-link" disabled={busy} onClick={() => { if (window.confirm("Remove this calendar entry? Your content draft will stay saved.")) void guard(async () => { await api(`/calendar/${i.id}`, { method: "DELETE" }); await load(); }); }}>Remove</button></div>}
       </li>)}</ul>}
     </Section>
@@ -94,7 +97,7 @@ function Calendar({ me }: { me: Me }) {
       </details>)}
     </Section>}
     {canWrite && <Section title={editing ? "Edit calendar entry" : "Plan a post"} id="add">
-      {assets.length === 0 ? <p><a href="/content#generate">Create your first draft</a> before planning a post. Manual drafts work without AI.</p> : <form style={{ maxWidth: 560 }} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      {assets.length === 0 ? <p><Link href="/content#generate">Create your first draft</Link> before planning a post. Manual drafts work without AI.</p> : <form style={{ maxWidth: 560 }} onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Field label="Content draft"><select className="input" disabled={!!editing} value={form.contentAssetId} required onChange={(e) => setForm({ ...form, contentAssetId: e.target.value })}><option value="">Choose a draft</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}</select></Field>
         <Field label="Posting date"><input className="input" type="date" value={form.date} required onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
         <Field label="Channel"><select className="input" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}>{Object.entries(CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>

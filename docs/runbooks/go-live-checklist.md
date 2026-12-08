@@ -25,6 +25,11 @@ credential, website, legal decision, or human verification.
       approval, export, and the 15-piece monthly Starter allowance.
 - [x] Calendar: manual entries plus a reviewed one-month suggested plan. A
       three-month plan unlocks after eight exports. It never claims to publish.
+- [x] Team invitations with three total Starter seats, atomic seat reservations,
+      renewable expired links, and safe rejection of unsupported multi-org accounts.
+- [x] Campaign packs and public website peer comparison. Four-pillar research
+      scan requests remain unavailable until processing is deployed; existing
+      released research reports remain readable.
 - [x] Pilot telemetry: finished reports, content created/approved/exported,
       calendar use, verified fixes, seven-day activity, seven-day outcome North
       Star, and paid Starter activation.
@@ -51,13 +56,17 @@ the first pilot; manual drafting is a complete fallback and needs no model key.
 ## 3. Database and deployment
 
 - [ ] Take a database backup before deployment.
-- [ ] Apply the complete migration chain through `0008_skinny_wrecker.sql`
+- [ ] Apply the complete migration chain through `0009_invitations.sql`
       (`0007_regular_redwing.sql` creates plan requests; `0008` enforces its
-      plan, billing-cycle, and lifecycle constraints):
+      plan, billing-cycle, and lifecycle constraints; `0009` creates invitations):
       `pnpm db:migrate` locally or
       `docker compose run --rm api npm run migrate` on the server.
 - [ ] Run `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm build` against
       the exact release commit.
+      On managed Windows environments, run browser and local-network integration
+      checks with process/network access. A restricted renderer can hang at
+      `browser.newPage()`; rerun with the execution sandbox's permission rather
+      than disabling Chromium's renderer sandbox or weakening egress assertions.
 - [ ] Deploy API, web, worker, Postgres, and Redis using the deployment runbook.
 - [ ] Confirm `/health` returns 200 and includes a healthy database check.
 - [ ] Create external uptime alerts for web and API.
@@ -83,6 +92,9 @@ the first pilot; manual drafting is a complete fallback and needs no model key.
       the user email, internal notification, links, and reply-to address.
 - [ ] Test on a phone, keyboard only, and slow network. Check empty, loading,
       error, success, and retry states—not only the happy path.
+- [ ] Invite a new teammate, replace an expired invite, and confirm simultaneous
+      requests cannot exceed the plan's seat count. An account already in another
+      organization must receive a clear conflict and retain its existing access.
 
 ## 5. Manual billing operations
 

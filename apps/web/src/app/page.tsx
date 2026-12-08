@@ -1,3 +1,4 @@
+import Link from "next/link";
 // Slice 1 v1: see docs/plans/feature-spec-slice1-audit-funnel-v1.md.
 // Real audit-funnel entry point: URL in, live score + findings out. Form and
 // result rendering live in AuditForm.tsx (client component).
@@ -17,7 +18,7 @@ export default function HomePage() {
       </div>
       <AuditForm />
       <p className="small" style={{ marginTop: "var(--s-8)" }}>
-        Already working with us? <a href="/login">Log in</a>. View <a href="/pricing">Plans &amp; Pricing</a>. New organization? <a href="/signup">Create an account</a>.
+        Already working with us? <Link href="/login">Log in</Link>. View <Link href="/pricing">Plans &amp; Pricing</Link>. New organization? <Link href="/signup">Create an account</Link>.
       </p>
     </main>
   );

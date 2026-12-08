@@ -1,7 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { scopedDb, rawDb, schema } from "@sector/db";
-import { eq } from "drizzle-orm";
+import { scopedDb, schema } from "@sector/db";
 import { authenticate, requireRole, logSecurityEvent } from "../auth/middleware.js";
 import { normalizeUrl } from "./audit.js";
 import { requireFeature } from "../auth/plan.js";
@@ -69,7 +68,7 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
   // fcraConfirmedAt is never editable through API routes (internal ops only).
   app.patch("/organization/profile", { preHandler: write }, async (req, reply) => {
     const p = z.object({
-      name: z.string().min(2).max(200).optional(),
+      name: z.string().trim().min(2).max(200).optional(),
       orgType: z.string().max(50).nullable().optional(),
       websiteUrl: z.string().max(500).nullable().optional(),
       panNumber: z.string().max(30).nullable().optional(),
@@ -86,11 +85,7 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
     const { name, ...profileFields } = p.data;
     const db = scopedDb(req.auth!.organizationId);
 
-    if (name) {
-      await rawDb.update(schema.organizations).set({ name: name.trim(), updatedAt: new Date() }).where(eq(schema.organizations.id, req.auth!.organizationId));
-    }
-
-    const updates: Partial<typeof schema.organizationProfiles.$inferInsert> = {};
+    const updates: Partial<Omit<typeof schema.organizationProfiles.$inferInsert, "id" | "organizationId">> = {};
     if (profileFields.orgType !== undefined) updates.orgType = profileFields.orgType;
     if (profileFields.panNumber !== undefined) updates.panNumber = profileFields.panNumber?.trim() || null;
     if (profileFields.section12ANumber !== undefined) updates.section12ANumber = profileFields.section12ANumber?.trim() || null;
@@ -107,9 +102,8 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
       updates.websiteUrl = url;
     }
 
-    if (Object.keys(updates).length > 0) {
-      await db.organizationProfile.upsert(updates);
-    }
+    // No writes until every field is validated; commit the name and profile together.
+    await db.organizationProfile.save(name, updates);
 
     const [updatedOrg, updatedProfile] = await Promise.all([db.organization.get(), db.organizationProfile.get()]);
     return {

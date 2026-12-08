@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { hasFeature } from "@sector/shared/plans";
 import { API_URL, api } from "../../lib/api";
 import {
   AppShell,
+  WorkspaceSession,
   Field,
   Mark,
   Message,
@@ -54,6 +55,7 @@ const ORG_TYPES = [
 ];
 
 function AccountSettingsView({ me }: { me: Me }) {
+  const workspace = useContext(WorkspaceSession);
   const canWrite = me.role !== "viewer";
   const [profile, setProfile] = useState<OrganizationProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -133,6 +135,7 @@ function AccountSettingsView({ me }: { me: Me }) {
           },
         });
         setProfile(updated);
+        await workspace?.refresh();
         setOk("Organization profile updated successfully.");
       } finally {
         setBusy(false);

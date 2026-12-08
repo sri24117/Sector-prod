@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 // Slice 1 v1: see docs/plans/feature-spec-slice1-audit-funnel-v1.md.
 // Calls apps/api's POST /audit directly; nothing here is persisted.
@@ -50,7 +51,7 @@ export default function AuditForm() {
   // goes to signup with the audited site carried over.
   const signupFor = (r: AuditResult) => `/signup?url=${encodeURIComponent(r.url)}`;
   const fixLink = (r: AuditResult) => (
-    <a href={signupFor(r)} onClick={() => track("fix_clicked", r.url)}>Create an account to fix this</a>
+    <Link href={signupFor(r)} onClick={() => track("fix_clicked", r.url)}>Create an account to fix this</Link>
   );
 
   return (
@@ -95,9 +96,9 @@ export default function AuditForm() {
               </div>
 
               <div className="actions" style={{ marginTop: "var(--s-6)" }}>
-                <a className="btn btn-quiet" href={signupFor(result)} onClick={() => track("connect_cta_clicked", result.url)}>
+                <Link className="btn btn-quiet" href={signupFor(result)} onClick={() => track("connect_cta_clicked", result.url)}>
                   {failing.length ? "Create an account to fix these" : "Create an account to keep watch"}
-                </a>
+                </Link>
                 <span className="small">Takes about a minute.</span>
               </div>
 

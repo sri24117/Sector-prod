@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
@@ -33,7 +34,7 @@ export default function ResetPasswordPage() {
 
   return (
     <main className="page page-narrow">
-      <a className="wordmark" href="/">SEctOr</a>
+      <Link className="wordmark" href="/">SEctOr</Link>
       <div className="page-head" style={{ marginTop: "var(--s-7)" }}>
         <h1 className="headline">Choose a new password</h1>
       </div>
@@ -41,7 +42,7 @@ export default function ResetPasswordPage() {
       {done && (
         <div className="stack-4">
           <Message text={done} tone="ok" />
-          <a className="btn" href="/login">Log in</a>
+          <Link className="btn" href="/login">Log in</Link>
         </div>
       )}
       {token && !done && (

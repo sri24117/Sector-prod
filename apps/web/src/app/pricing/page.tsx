@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useState, useEffect } from "react";
 import type { Plan } from "@sector/shared/plans";
@@ -56,11 +57,11 @@ export default function PricingPage() {
     <main className="page">
       {/* Top Navigation */}
       <header className="shell-top" style={{ marginBottom: "var(--s-7)" }}>
-        <a className="wordmark" href="/">SEctOr</a>
+        <Link className="wordmark" href="/">SEctOr</Link>
         <div className="shell-user">
-          <a className="small" href="/">Run audit</a>
-          <a className="small" href="/login">Log in</a>
-          <a className="btn btn-quiet" href="/signup" style={{ padding: "4px 12px", fontSize: "13px" }}>Create account</a>
+          <Link className="small" href="/">Run audit</Link>
+          <Link className="small" href="/login">Log in</Link>
+          <Link className="btn btn-quiet" href="/signup" style={{ padding: "4px 12px", fontSize: "13px" }}>Create account</Link>
         </div>
       </header>
 
@@ -148,9 +149,9 @@ export default function PricingPage() {
 
               <div className="pricing-card-bottom">
                 {isFree ? (
-                  <a href="/" className="btn btn-quiet">
+                  <Link href="/" className="btn btn-quiet">
                     {plan.cta}
-                  </a>
+                  </Link>
                 ) : (
                   <button
                     type="button"
@@ -240,8 +241,8 @@ export default function PricingPage() {
           See your current score across search engines and AI assistants in 30 seconds.
         </p>
         <div className="actions" style={{ justifyContent: "center", marginTop: "var(--s-4)" }}>
-          <a className="btn" href="/">Run free audit</a>
-          <a className="btn btn-quiet" href="/signup">Create account</a>
+          <Link className="btn" href="/">Run free audit</Link>
+          <Link className="btn btn-quiet" href="/signup">Create account</Link>
         </div>
       </section>
 

@@ -1,3 +1,4 @@
 export * from "./types.js";
 export * from "./wordpress/index.js";
 export * from "./email/index.js";
+export * from "./postiz/index.js";

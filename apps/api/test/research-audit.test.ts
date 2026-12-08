@@ -124,6 +124,24 @@ describe("research audit API", () => {
     const [row] = await scopedDb(B.orgId).researchAudits.list();
     expect(row!.status).toBe("failed");
   });
+
+  it("advertises scan availability from actual queue wiring and refuses default-server requests explicitly", async () => {
+    expect((await call(A.cookie, "GET", "/research-audits")).json().requestsAvailable).toBe(true);
+    expect((await call(A.cookie, "GET", "/organization/capabilities")).json().research.requestsAvailable).toBe(true);
+    const production = await buildApp({ reportQueue: { add: async () => {} } });
+    try {
+      const before = (await production.inject({ method: "GET", url: "/research-audits", headers: { cookie: A.cookie } })).json();
+      expect(before.requestsAvailable).toBe(false);
+      expect(before.audits.some((audit: { status: string }) => audit.status === "released")).toBe(true);
+      const rejected = await production.inject({ method: "POST", url: "/research-audits", headers: { cookie: A.cookie } });
+      expect(rejected.statusCode).toBe(503);
+      expect(rejected.json().error).toBe("research_unavailable");
+      const after = (await production.inject({ method: "GET", url: "/research-audits", headers: { cookie: A.cookie } })).json();
+      expect(after).toEqual(before);
+      expect((await production.inject({ method: "GET", url: "/organization/capabilities", headers: { cookie: A.cookie } })).json().research.requestsAvailable).toBe(false);
+      expect((await production.inject({ method: "POST", url: "/research-audits" })).statusCode).toBe(401);
+    } finally { await production.close(); }
+  });
 });
 
 describe("presentAudit", () => {

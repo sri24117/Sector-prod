@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { api, ApiError } from "../../lib/api";
 import {
   AppShell,
@@ -15,7 +16,7 @@ import {
   type Me,
 } from "../../lib/ui";
 import { type Pillar, PILLARS } from "@sector/shared/research-score";
-import { planRequiredMessage } from "@sector/shared/plans";
+import { hasFeature, planRequiredMessage } from "@sector/shared/plans";
 
 interface AuditSummaryItem {
   id: string;
@@ -87,6 +88,7 @@ function formatCheckTitle(checkId: string): string {
 function ResearchAuditView({ me }: { me: Me }) {
   const canWrite = me.role !== "viewer";
   const [audits, setAudits] = useState<AuditSummaryItem[] | null>(null);
+  const [requestsAvailable, setRequestsAvailable] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [currentDetail, setCurrentDetail] = useState<AuditDetailResponse | null>(null);
   const [activePillar, setActivePillar] = useState<Pillar>("seo");
@@ -108,13 +110,19 @@ function ResearchAuditView({ me }: { me: Me }) {
         setMsg("Verify ownership of your website in Audits before requesting a research report.");
         return true;
       }
+      if (e.body?.error === "research_unavailable") {
+        setRequestsAvailable(false);
+        setMsg("New research scans are not available yet. Your existing reports stay available below.");
+        return true;
+      }
       return false;
     }
   );
 
   const loadAudits = useCallback(async () => {
-    const res = await api<{ audits: AuditSummaryItem[] }>("/research-audits");
+    const res = await api<{ audits: AuditSummaryItem[]; requestsAvailable: boolean }>("/research-audits");
     setAudits(res.audits);
+    setRequestsAvailable(res.requestsAvailable === true);
     if (res.audits.length > 0) {
       setSelectedId((curr) => {
         if (curr) return curr;
@@ -150,15 +158,15 @@ function ResearchAuditView({ me }: { me: Me }) {
     });
 
   // Plan locked state for Free plan users
-  if (me.plan === "free") {
+  if (!hasFeature(me.plan, "research_report")) {
     return (
       <>
         <PageHead title="Website research">
-          In-depth research across search engines, AI answer engines, site experience, and brand clarity.
+          New four-pillar research scans are coming soon. Public website comparison is available in Brand &amp; Peers.
         </PageHead>
         <PlanLocked
           feature="research_report"
-          title="Website Research"
+          title="Brand & Peers and released research reports"
         />
       </>
     );
@@ -194,8 +202,22 @@ function ResearchAuditView({ me }: { me: Me }) {
       <Message text={msg} />
       <Message text={ok} tone="ok" />
 
-      {/* Top Action Bar when audits already exist */}
-      {audits && audits.length > 0 && canWrite && (
+      {audits !== null && !requestsAvailable && (
+        <div className="card report-card" style={{ maxWidth: "68ch", marginBottom: "var(--s-5)" }}>
+          <h2 className="section-heading">New research scans are coming soon</h2>
+          <p className="prose muted" style={{ marginTop: "var(--s-2)" }}>
+            Four-pillar scan processing is being prepared. Any released reports remain available here.
+            You can run a website audit or compare public websites now.
+          </p>
+          <div className="actions" style={{ marginTop: "var(--s-4)" }}>
+            <Link className="btn" href="/audits">Open Audits &amp; Fixes</Link>
+            <Link className="btn btn-quiet" href="/competitors">Compare Brand &amp; Peers</Link>
+          </div>
+        </div>
+      )}
+
+      {/* Existing reports stay readable even while new requests are unavailable. */}
+      {audits && audits.length > 0 && (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--s-5)" }}>
           <div style={{ display: "flex", gap: "var(--s-3)", alignItems: "center" }}>
             <span className="small muted">Report:</span>
@@ -213,14 +235,14 @@ function ResearchAuditView({ me }: { me: Me }) {
             </select>
           </div>
 
-          <button
+          {canWrite && requestsAvailable && <button
             type="button"
             className="btn btn-quiet"
             disabled={busy === "request" || isUnderReview}
             onClick={() => void requestAudit()}
           >
             {busy === "request" ? "Requesting…" : isUnderReview ? "Audit in progress" : "Request new research scan"}
-          </button>
+          </button>}
         </div>
       )}
 
@@ -228,14 +250,14 @@ function ResearchAuditView({ me }: { me: Me }) {
       {audits === null && <p className="muted" role="status">Loading research reports…</p>}
 
       {/* State B: No audits yet */}
-      {audits !== null && audits.length === 0 && (
+      {audits !== null && audits.length === 0 && requestsAvailable && (
         <div className="card report-card" style={{ maxWidth: "68ch" }}>
           <h2 className="section-heading">No research report requested yet</h2>
           <p className="prose" style={{ marginTop: "var(--s-2)" }}>
             A research audit evaluates your website against our four pillars: <strong>SEO</strong>, <strong>AI Visibility (GEO)</strong>, <strong>UI/UX</strong>, and <strong>Content &amp; Brand</strong>.
           </p>
           <p className="prose muted small" style={{ marginTop: "var(--s-2)" }}>
-            Because this involves multi-page crawls, structured checks, and human verification before release, reports typically complete in 15–30 minutes.
+            Reports require collection and a human review before release. Your findings will appear here when that review is complete.
           </p>
 
           <div className="chips" style={{ marginTop: "var(--s-4)" }}>

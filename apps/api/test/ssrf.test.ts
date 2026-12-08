@@ -5,7 +5,7 @@ import { pool, rawDb, schema } from "@sector/db";
 
 // Roadmap §2 at the API boundary: private targets refused on every entry point,
 // fail-closed DNS, rate limit on the public audit, and a concurrency cap.
-vi.mock("@sector/crawler", () => ({ runAudit: vi.fn() }));
+vi.mock("@sector/crawler", async (importOriginal) => ({ ...await importOriginal<typeof import("@sector/crawler")>(), runAudit: vi.fn() }));
 const { runAudit } = await import("@sector/crawler");
 const { buildApp } = await import("../src/app.js");
 

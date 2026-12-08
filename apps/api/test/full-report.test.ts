@@ -54,6 +54,30 @@ describe("full report", () => {
     expect(res.json().error).toBe("own_site_only");
   });
 
+  it("validates the complete profile before writing any fields", async () => {
+    const before = (await call(A.cookie, "GET", "/organization/profile")).json();
+    const invalid = await call(A.cookie, "PATCH", "/organization/profile", {
+      name: "Must not persist", websiteUrl: "http://", panNumber: "MUST-NOT-PERSIST",
+    });
+    expect(invalid.statusCode).toBe(400);
+    const after = (await call(A.cookie, "GET", "/organization/profile")).json();
+    expect(after).toEqual(before);
+    expect((await call(A.cookie, "PATCH", "/organization/profile", { name: "   " })).statusCode).toBe(400);
+    expect((await call(A.cookie, "GET", "/organization/profile")).json()).toEqual(before);
+  });
+
+  it("saves valid name and profile fields together within the signed-in organization", async () => {
+    const aBefore = (await call(A.cookie, "GET", "/organization/profile")).json();
+    const saved = await call(B.cookie, "PATCH", "/organization/profile", {
+      organizationId: A.orgId, name: "  Other NGO updated  ", panNumber: "  LOCAL-TEST-PAN  ", fcraConfirmedAt: new Date().toISOString(),
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toMatchObject({ organizationId: B.orgId, name: "Other NGO updated", panNumber: "LOCAL-TEST-PAN", fcraConfirmedAt: null });
+    expect((await call(A.cookie, "GET", "/organization/profile")).json()).toEqual(aBefore);
+    expect((await call(B.cookie, "GET", "/auth/me")).json().organizationName).toBe("Other NGO updated");
+    expect((await app.inject({ method: "PATCH", url: "/organization/profile", payload: { name: "Unauthorized" } })).statusCode).toBe(401);
+  });
+
   it("a free-plan organization cannot create a full report", async () => {
     const res = await call(A.cookie, "POST", "/reports");
     expect(res.statusCode).toBe(403);

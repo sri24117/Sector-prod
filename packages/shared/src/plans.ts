@@ -27,7 +27,7 @@ export const PLAN_PRICES: Readonly<Record<Plan, { monthly: number; annual: numbe
   pro: { monthly: 21_999, annual: 197_999 },
 };
 
-export type Feature = "full_report" | "wordpress_fix" | "content" | "research_report" | "team_invite" | "ad_grants";
+export type Feature = "full_report" | "wordpress_fix" | "content" | "research_report" | "team_invite" | "ad_grants" | "distribution";
 
 // The lowest plan that includes each feature. Higher plans include everything below them.
 export const FEATURES: Readonly<Record<Feature, { label: string; minPlan: Plan }>> = {
@@ -37,6 +37,7 @@ export const FEATURES: Readonly<Record<Feature, { label: string; minPlan: Plan }
   research_report: { label: "Website research report", minPlan: "starter" },
   team_invite: { label: "Team invitations", minPlan: "starter" },
   ad_grants: { label: "Ad Grants monitoring", minPlan: "pro" },
+  distribution: { label: "Assisted Postiz distribution", minPlan: "growth" },
 };
 
 // Total team seats (active members + pending invites); null = no cap.

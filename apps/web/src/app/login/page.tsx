@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -39,7 +40,7 @@ export default function LoginPage() {
 
   return (
     <main className="page page-narrow">
-      <a className="wordmark" href="/">SEctOr</a>
+      <Link className="wordmark" href="/">SEctOr</Link>
       <div className="page-head" style={{ marginTop: "var(--s-7)" }}>
         <h1 className="headline">Log in</h1>
       </div>
@@ -55,8 +56,8 @@ export default function LoginPage() {
           <button type="submit" className="btn btn-block" disabled={loading}>{loading ? "Logging in…" : "Log in"}</button>
         </div>
       </form>
-      <p className="small" style={{ marginTop: "var(--s-5)" }}><a href="/forgot-password">Forgot your password?</a></p>
-      <p className="small" style={{ marginTop: "var(--s-2)" }}>No account yet? <a href="/signup">Create one</a></p>
+      <p className="small" style={{ marginTop: "var(--s-5)" }}><Link href="/forgot-password">Forgot your password?</Link></p>
+      <p className="small" style={{ marginTop: "var(--s-2)" }}>No account yet? <Link href="/signup">Create one</Link></p>
     </main>
   );
 }

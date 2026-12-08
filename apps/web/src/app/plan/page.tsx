@@ -1,7 +1,9 @@
 "use client";
+import Link from "next/link";
 
 import { useEffect, useState, useCallback } from "react";
 import { api } from "../../lib/api";
+import { PlanReadiness } from "../../lib/plan-readiness";
 import {
   AppShell,
   PageHead,
@@ -58,20 +60,6 @@ function PlanView({ me }: { me: Me }) {
     try {
       const res = await api<PlanDetails>("/organization/plan");
       setData(res);
-    } catch {
-      // Fallback to me.plan if the endpoint encounters an issue
-      const norm = normalizePlan(me.plan);
-      setData({
-        organizationId: me.organizationId,
-        organizationName: me.organizationName,
-        plan: norm,
-        planName: PLAN_NAMES[norm],
-        contentAllowance: CONTENT_ALLOWANCE[norm],
-        contentUsedThisMonth: 0,
-        resetDate: new Date(Date.now() + 30 * 86400000).toISOString(),
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
     } finally {
       setLoading(false);
     }
@@ -101,6 +89,8 @@ function PlanView({ me }: { me: Me }) {
       </PageHead>
 
       <Message text={msg} />
+      {msg && <button className="btn btn-quiet" onClick={() => void guard(loadPlan)}>Retry plan details</button>}
+      <PlanReadiness />
 
       {loading && <p className="muted" role="status">Loading plan details…</p>}
 
@@ -227,9 +217,9 @@ function PlanView({ me }: { me: Me }) {
                     Your organization has drafted <strong>{used} pieces</strong> this month. As a founding-member on the <strong>{data.planName}</strong> plan, there is no monthly cap applied to your content drafts.
                   </p>
                   <div style={{ marginTop: "var(--s-3)" }}>
-                    <a href="/content" className="btn btn-quiet">
+                    <Link href="/content" className="btn btn-quiet">
                       Go to Content workspace →
-                    </a>
+                    </Link>
                   </div>
                 </div>
               ) : (
@@ -263,9 +253,9 @@ function PlanView({ me }: { me: Me }) {
                   )}
 
                   <div style={{ display: "flex", gap: "var(--s-3)", marginTop: "var(--s-4)" }}>
-                    <a href="/content" className="btn btn-quiet">
+                    <Link href="/content" className="btn btn-quiet">
                       Create new draft
-                    </a>
+                    </Link>
                     {isAtLimit && (
                       <button
                         type="button"

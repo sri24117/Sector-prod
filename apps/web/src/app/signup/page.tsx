@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 // Slice 2: see docs/plans/phase-0-1-roadmap.md. Calls apps/api's
 // POST /auth/signup with credentials so the session cookie is stored.
@@ -71,7 +72,7 @@ export default function SignupPage() {
 
   return (
     <main className="page page-narrow">
-      <a className="wordmark" href="/">SEctOr</a>
+      <Link className="wordmark" href="/">SEctOr</Link>
       <div style={{ marginTop: "var(--s-6)" }}><JourneySteps current={3} /></div>
       <div className="page-head">
         <h1 className="headline">Create your organization account</h1>
@@ -128,7 +129,7 @@ export default function SignupPage() {
           <button type="submit" className="btn btn-block" disabled={loading}>{loading ? "Creating account…" : "Create account"}</button>
         </div>
       </form>
-      <p className="small" style={{ marginTop: "var(--s-5)" }}>Already have an account? <a href="/login">Log in</a></p>
+      <p className="small" style={{ marginTop: "var(--s-5)" }}>Already have an account? <Link href="/login">Log in</Link></p>
     </main>
   );
 }

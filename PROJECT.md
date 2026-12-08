@@ -5,6 +5,13 @@ exists so the full-stack team has a single, current source for what SEctOr
 is, what's actually built versus scaffolded, what's decided versus still
 open, and what to build first.
 
+**Current status — 28 November 2026:** the repository now contains a local MVP,
+including authentication, tenant-scoped workflows, reports, WordPress remediation,
+content approval/consent, manual campaigns, peer comparison and manual invoicing.
+Read `docs/runbooks/go-live-checklist.md` for deployment acceptance and
+`docs/plans/mvp-review-2026-11-28.md` for the review and subsequent fixes. The
+scaffold-origin narrative below is historical context, not the current release state.
+
 ## 0. A direct note on how this repo came to exist
 
 The founder's own `SEctOr_Claude_Project_Structure_and_Spec_Prompt.docx`
@@ -50,11 +57,11 @@ automation. Full product spec: `docs/product/product.md`. Full domain detail:
 | `docs/`, `CLAUDE.md`, `skills/*.md`, ADRs | **Real, complete, ready to review and use as-is.** This is genuine engineering/product knowledge, not placeholder text. |
 | `docker-compose.yml`, Dockerfiles, `package.json`s, `tsconfig`s | **Real, working configuration**, sized specifically to the confirmed KVM hosting spec (§5). Not yet run end-to-end in this session — verify with `docker compose build` before trusting it blindly. |
 | `services/crawler/src/audit.ts` | **Real, runnable logic** — a reconstruction of the previously-validated Skill 1 audit checks (schema, robots.txt, llms.txt, headings, FAQ pairs, front-loaded stat, freshness). See the reconstruction note in `services/crawler/README.md`: if the founder still has the original `audit-engine.js` file, diff against it and prefer the original. |
-| `apps/api`, `apps/web` | **Boots, has one real route (`/health`) and one real page.** No auth, no database calls, no business logic. This is intentionally a skeleton — Slice 1 in `docs/plans/phase-0-1-roadmap.md` is what fills it in. |
-| `packages/connectors/*` | **Real interface, stub implementations.** Every method throws `NotImplementedError` with a pointer to why (usually a partner-approval gate, see `docs/integrations/integrations.md`). Nothing here can actually call Google/Meta/LinkedIn yet. The exception is `email/` (Resend), which really sends SEctOr's own password-reset mail. |
-| `packages/ai`, `packages/content`, `packages/analytics` | **Real types and structure, no working generation/analytics logic yet.** |
-| Database schema / migrations | **Not created.** The conceptual model is in `docs/architecture/architecture.md` §11 — no Prisma schema or migration exists yet. This is deliberate: writing real migrations before ADR-0002 and ADR-0005 are confirmed would be inventing schema ahead of a human decision. |
-| Auth | **Not implemented.** ADR-0005 proposes an approach; nothing is built. |
+| `apps/api`, `apps/web` | **Implemented local MVP.** Auth, organization/plan workflows, audits, full reports, WordPress fixes, content approval/consent, calendar, campaign packs, product guide and public peer comparison. Four-pillar research scans remain unavailable; released research reports are readable. Real-provider and deployment acceptance remains in the go-live checklist. |
+| `packages/connectors/*` | **Mixed readiness.** WordPress, Resend and Postiz adapters are implemented. Postiz hands off drafts only. Google Ads and other platform adapters remain incomplete; keys alone do not enable them. |
+| `packages/ai`, `packages/content`, `packages/analytics` | **Used by working workflows.** Configurable AI content generation, source/consent rules and pilot funnel metrics. Live provider quality, privacy and cost acceptance remains required. |
+| Database schema / migrations | **Drizzle/Postgres schema and migrations through `0009_invitations.sql`.** Organization repositories scope tenant data; API/DB integration tests cover the primary workflows. |
+| Auth | **Implemented.** Server-side sessions, password reset, owner/staff/viewer roles, and team invitations. One organization per account; conflicting invitations are rejected without changing membership. |
 
 If anyone on the team assumes more of this works than the table above says,
 that's the single most likely source of wasted time in week one.
@@ -149,7 +156,8 @@ permissions, or money. Full detail: `docs/architecture/architecture.md` §5.
 
 One folder per provider under `packages/connectors/`, all implementing the
 same interface (`connect/disconnect/health/fetch/publish/schedule/
-analytics`). Every provider currently throws `NotImplementedError` — see §2.
+analytics`). Read the current readiness table in §2 before using a provider;
+several platform adapters still throw `NotImplementedError`.
 Gate status per provider (what's blocked, on what, for how long): the living
 table in `docs/integrations/integrations.md`.
 

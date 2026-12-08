@@ -132,8 +132,9 @@ Rs, quoted "+ GST" (exclusive of 18% GST).
   waitlist**, not self-serve: ops assigns them by hand, and founding members
   keep their price for 12 months.
 - Payments are **manual invoicing only** (ADR-0006). Ops sets the plan with
-  `apps/api/src/scripts/set-plan.ts` after invoicing. There is no billing
-  code, no Razorpay and no pricing page.
+  `apps/api/src/scripts/set-plan.ts` after invoicing. There is no integrated
+  payment processor or subscription billing. The pricing page persists requests
+  for manual invoicing; there is no Razorpay checkout.
 - There are **no monthly report counts**. Caps follow marginal cost, so only
   AI-generated content has an allowance.
 
@@ -148,13 +149,25 @@ Rs, quoted "+ GST" (exclusive of 18% GST).
 | Researcher (grants and tenders watchlist) | no | no | coming soon | coming soon |
 | Manual content calendar: dates, channels, objectives, responsible person, linked draft and readiness | no | yes | yes | yes |
 | Automatic social publishing and advanced assisted posting | no | no | coming soon | coming soon |
+| Manual campaign packs and multi-channel calendar planning | no | yes | yes | yes |
+| Assisted Postiz draft handoff (dedicated workspace and key required) | no | no | yes | yes |
+| Public website peer comparison, with observed evidence | no | yes | yes | yes |
+| Four-pillar website research scans | coming soon | coming soon | coming soon | coming soon |
 | Ad Grants monitoring (account link, compliance checks, alerts) | locked | locked | locked | yes |
 | Periodic human review by the SEctOr team | no | no | no | coming soon |
 
 - Each plan includes everything in the plan before it. **Pro is everything that is
   live, including new features as they ship.**
+- The 2026-11-28 workspace build adds manual campaign packs and optional Postiz
+  draft handoff. The provider handoff creates drafts for final review in Postiz;
+  automatic scheduling/publishing in SEctOr remains coming soon. Public website
+  peer comparison reads delivered homepage evidence without estimating traffic or
+  social reach. See `docs/plans/workspace-studio-2026-11-28.md`.
 - Ad Grants stays behind the existing ops-confirmed FCRA gate, and also needs Google
-  Ads API access, which is not yet applied for. Pro does not bypass either.
+  Ads API access and a completed live gateway implementation. Pro does not bypass either.
+- New four-pillar Website Research requests are unavailable until processing is
+  deployed. Released reports remain readable. Public website peer comparison and
+  the queued full-site report are separate, implemented workflows.
 - Automatic posting to Facebook and Instagram happens only when SEctOr's own
   platform approval clears. LinkedIn is included in Growth once its approval clears.
   No dates are promised. Social scheduling is promised only "as platform approvals clear".
@@ -188,5 +201,6 @@ human review. These are labelled "coming soon" and have no gating in code.
 
 ### Not built in this decision
 
-Billing, a pricing page, per-skill purchases, per-skill entitlements. Future ideas
+Automatic billing and checkout, per-skill purchases, per-skill entitlements. The
+pricing page and manual invoice-request lifecycle are implemented. Future ideas
 are logged in `docs/plans/future-ideas-2026-10.md`.

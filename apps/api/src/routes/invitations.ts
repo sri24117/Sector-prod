@@ -50,52 +50,26 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
       const db = scopedDb(auth.organizationId);
       const email = parsed.data.email.toLowerCase();
 
-      const [org, members, pending] = await Promise.all([
-        db.organization.get(),
-        db.memberships.findMany(),
-        db.invitations.listPending(),
-      ]);
+      const org = await db.organization.get();
 
       if (!org) {
         return reply.status(404).send({ error: "not_found", message: "Organization not found." });
       }
 
       const limit = INVITE_SEAT_LIMIT[normalizePlan(org.plan)];
-      if (limit !== null && members.length + pending.length >= limit) {
-        return reply.status(429).send({
-          error: "seat_limit_reached",
-          message: `Your plan includes up to ${limit} team seats (members plus pending invites). Contact SEctOr if you need more.`,
-        });
-      }
-
-      // Check if email is already a member of this organization.
-      const [existingMember] = await rawDb
-        .select({ id: schema.memberships.id })
-        .from(schema.memberships)
-        .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
-        .where(and(eq(schema.memberships.organizationId, auth.organizationId), eq(schema.users.email, email)))
-        .limit(1);
-
-      if (existingMember) {
-        return reply.status(409).send({
-          error: "already_member",
-          message: "This person is already a member of your organization.",
-        });
-      }
-
       const rawToken = generateSessionToken();
       const tokenHash = hashSessionToken(rawToken);
       const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
 
-      let created: Awaited<ReturnType<typeof db.invitations.create>>;
+      let admission: Awaited<ReturnType<typeof db.invitations.admit>>;
       try {
-        created = await db.invitations.create({
+        admission = await db.invitations.admit({
           email,
           role: parsed.data.role,
           tokenHash,
           expiresAt,
           createdBy: auth.userId,
-        });
+        }, limit);
       } catch (err) {
         if (isPgUniqueViolation(err)) {
           return reply.status(409).send({
@@ -105,6 +79,14 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
         }
         throw err;
       }
+      if (admission.error === "seat_limit_reached") {
+        return reply.status(429).send({ error: admission.error, message: `Your plan includes up to ${limit} team seats (members plus pending invites). Contact SEctOr if you need more.` });
+      }
+      if (admission.error) {
+        return reply.status(409).send({ error: admission.error, message: admission.error === "already_member"
+          ? "This person is already a member of your organization." : "An active invitation already exists for this email." });
+      }
+      const created = admission.invitation;
 
       let emailSent = false;
       try {
@@ -185,12 +167,20 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
       const tokenHash = hashSessionToken(parsed.data.token);
 
       const outcome = await rawDb.transaction(async (tx) => {
+        const [candidate] = await tx.select().from(schema.invitations)
+          .where(and(eq(schema.invitations.tokenHash, tokenHash), isNull(schema.invitations.usedAt), gt(schema.invitations.expiresAt, new Date()))).limit(1);
+        if (!candidate) return { status: "invalid_token" as const };
+        // Same lock/order as invitation admission: converting a pending seat to
+        // a membership must be atomic with concurrent owner invitations.
+        await tx.select({ id: schema.organizations.id }).from(schema.organizations)
+          .where(eq(schema.organizations.id, candidate.organizationId)).for("update");
         const [invite] = await tx
           .update(schema.invitations)
           .set({ usedAt: new Date() })
           .where(
             and(
               eq(schema.invitations.tokenHash, tokenHash),
+              eq(schema.invitations.organizationId, candidate.organizationId),
               isNull(schema.invitations.usedAt),
               gt(schema.invitations.expiresAt, new Date()),
             ),
@@ -203,10 +193,17 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
           .select()
           .from(schema.users)
           .where(eq(schema.users.email, invite.email.toLowerCase()))
-          .limit(1);
+          .limit(1).for("update");
 
         let userId: string;
         if (existingUser) {
+          const memberships = await tx.select({ organizationId: schema.memberships.organizationId }).from(schema.memberships)
+            .where(eq(schema.memberships.userId, existingUser.id));
+          if (memberships.some((membership) => membership.organizationId !== invite.organizationId)) {
+            // Roll back the token claim too. Keep the existing account usable
+            // rather than creating a second, unsupported membership.
+            throw new Error("ACCOUNT_ORGANIZATION_CONFLICT");
+          }
           userId = existingUser.id;
         } else {
           if (!parsed.data.name || !parsed.data.password || parsed.data.acceptTerms !== true) {
@@ -253,6 +250,12 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
         if (err instanceof Error && err.message === "REGISTRATION_REQUIRED") {
           return { status: "registration_required" as const };
         }
+        // Two invitations for a previously unregistered email can race across
+        // organizations. The user-email unique constraint lets only one join;
+        // the losing transaction must also leave its invite unconsumed.
+        if ((err instanceof Error && err.message === "ACCOUNT_ORGANIZATION_CONFLICT") || isPgUniqueViolation(err)) {
+          return { status: "account_organization_conflict" as const };
+        }
         throw err;
       });
 
@@ -265,6 +268,10 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
           error: "registration_required",
           message: "Enter your name, a password of at least 10 characters, and accept the terms to join.",
         });
+      }
+      if (outcome.status === "account_organization_conflict") {
+        return reply.status(409).send({ error: "account_organization_conflict",
+          message: "This account already belongs to another organization. Sign in to your existing workspace or ask the inviting owner to use a different email address." });
       }
 
       setSessionCookie(reply, outcome.sessionToken);

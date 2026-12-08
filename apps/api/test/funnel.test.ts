@@ -5,7 +5,7 @@ import { pool, rawDb, schema } from "@sector/db";
 
 // Goal #1 instrumentation: the free audit funnel records audit runs, clicks on
 // the fix/connect calls to action, and signups that came from an audit.
-vi.mock("@sector/crawler", () => ({ runAudit: vi.fn() }));
+vi.mock("@sector/crawler", async (importOriginal) => ({ ...await importOriginal<typeof import("@sector/crawler")>(), runAudit: vi.fn() }));
 const { runAudit } = await import("@sector/crawler");
 const { buildApp } = await import("../src/app.js");
 

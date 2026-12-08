@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { createContext, useContext, useCallback, useEffect, useRef, useState, useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { api, ApiError } from "./api";
 import { checkCopy, pointsFor } from "./checks";
@@ -116,8 +117,12 @@ const NAV_PLATFORM = [
   { href: "/research", label: "Website Research", icon: ResearchIcon },
   { href: "/calendar", label: "Editorial Calendar", icon: CalendarIcon },
   { href: "/content", label: "Content Studio", icon: ContentIcon },
+  { href: "/campaigns", label: "Campaign Studio", icon: CalendarIcon },
+  { href: "/competitors", label: "Brand & Peers", icon: ResearchIcon },
   { href: "/ad-grants", label: "Google Ad Grants", icon: AdGrantsIcon },
 ];
+
+export const WorkspaceSession = createContext<{ me: Me; refresh: () => Promise<void> } | null>(null);
 
 const NAV_ORG = [
   { href: "/account", label: "Organization Profile", icon: AccountIcon },
@@ -128,27 +133,66 @@ const NAV_ORG = [
 export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
   const router = useRouter();
   const path = usePathname();
+  const parent = useContext(WorkspaceSession);
   const [me, setMe] = useState<Me | null>(null);
+  const [sessionError, setSessionError] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+
+  const refresh = useCallback(async () => {
+    try { setMe(await api<Me>("/auth/me")); setSessionError(false); }
+    catch (error) {
+      if (error instanceof ApiError && error.status === 401) { setMe(null); router.replace("/login"); }
+      else setSessionError(true);
+    }
+  }, [router]);
 
   useEffect(() => {
-    api<Me>("/auth/me").then(setMe).catch(() => router.replace("/login"));
-  }, [router]);
+    if (parent) return;
+    void refresh();
+    const onFocus = () => { void refresh(); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [parent, refresh]);
 
   // Close mobile sidebar on route change
   useEffect(() => {
     setSidebarOpen(false);
+    setPendingHref(null);
   }, [path]);
 
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    sidebarRef.current?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setSidebarOpen(false);
+      if (event.key !== "Tab") return;
+      const elements = sidebarRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+      const first = elements?.[0], last = elements?.[elements.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === sidebarRef.current)) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = overflow; document.removeEventListener("keydown", onKey); previous?.focus(); };
+  }, [sidebarOpen]);
+
   async function logOut() {
-    await api("/auth/logout", { method: "POST" }).catch(() => undefined);
-    router.push("/login");
+    try { await api("/auth/logout", { method: "POST" }); setMe(null); router.replace("/login"); }
+    catch { setSessionError(true); }
   }
 
+  // The root workspace keeps navigation and identity mounted. Existing page wrappers
+  // consume the same session instead of making another request or nesting shells.
+  if (parent) return <>{children(parent.me)}</>;
   if (!me) {
     return (
       <main className="page" style={{ textAlign: "center", paddingTop: "var(--s-8)" }}>
-        <p className="muted" role="status">Loading your organization…</p>
+        <p className="muted" role="status">{sessionError ? "Could not reach your workspace." : "Loading your organization…"}</p>
+        {sessionError && <button className="btn" onClick={() => void refresh()}>Try again</button>}
       </main>
     );
   }
@@ -158,17 +202,20 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
   const initials = me.name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "NGO";
 
   return (
+    <WorkspaceSession.Provider value={{ me, refresh }}>
     <div className="app-layout">
+      <a className="skip-link" href="#workspace-main">Skip to content</a>
       {/* Mobile Drawer Backdrop */}
       {sidebarOpen && (
         <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
       )}
 
       {/* Modern Left Sidebar */}
-      <aside className={`app-sidebar ${sidebarOpen ? "open" : ""}`} aria-label="Sidebar">
+      <aside ref={sidebarRef} tabIndex={-1} id="workspace-navigation" className={`app-sidebar ${sidebarOpen ? "open" : ""}`} aria-label="Workspace navigation" role={sidebarOpen ? "dialog" : undefined} aria-modal={sidebarOpen || undefined}>
+        <button type="button" className="mobile-nav-close" onClick={() => setSidebarOpen(false)} aria-label="Close navigation menu">×</button>
         {/* Brand Header */}
         <div className="sidebar-header">
-          <a href="/dashboard" className="sidebar-brand">
+          <Link href="/dashboard" className="sidebar-brand">
             <div className="sidebar-brand-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
@@ -178,7 +225,7 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
               <span className="sidebar-brand-name">SEctOr</span>
               <span className="sidebar-brand-sub">NGO Growth Platform</span>
             </div>
-          </a>
+          </Link>
         </div>
 
         {/* Current Organization Info & Plan */}
@@ -188,9 +235,9 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
           </div>
           <div className="sidebar-org-meta">
             <span className="sidebar-org-name" title={me.organizationName}>{me.organizationName}</span>
-            <a href="/plan" className="sidebar-plan-pill" title="View plan and limits">
+            <Link href="/plan" className="sidebar-plan-pill" title="View plan and limits">
               {PLAN_NAMES[normalizePlan(me.plan)]}
-            </a>
+            </Link>
           </div>
         </div>
 
@@ -202,15 +249,16 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
               const Icon = n.icon;
               const isActive = path === n.href;
               return (
-                <a
+                <Link
                   key={n.href}
                   href={n.href}
-                  className={`sidebar-nav-item ${isActive ? "active" : ""}`}
+                  className={`sidebar-nav-item ${isActive ? "active" : ""} ${pendingHref === n.href ? "pending" : ""}`}
+                  onClick={() => { if (n.href !== path) setPendingHref(n.href); else setSidebarOpen(false); }}
                   aria-current={isActive ? "page" : undefined}
                 >
                   <Icon className="sidebar-icon" />
                   <span className="sidebar-item-label">{n.label}</span>
-                </a>
+                </Link>
               );
             })}
           </div>
@@ -221,15 +269,16 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
               const Icon = n.icon;
               const isActive = path === n.href;
               return (
-                <a
+                <Link
                   key={n.href}
                   href={n.href}
-                  className={`sidebar-nav-item ${isActive ? "active" : ""}`}
+                  className={`sidebar-nav-item ${isActive ? "active" : ""} ${pendingHref === n.href ? "pending" : ""}`}
+                  onClick={() => { if (n.href !== path) setPendingHref(n.href); else setSidebarOpen(false); }}
                   aria-current={isActive ? "page" : undefined}
                 >
                   <Icon className="sidebar-icon" />
                   <span className="sidebar-item-label">{n.label}</span>
-                </a>
+                </Link>
               );
             })}
           </div>
@@ -268,6 +317,8 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
               className="mobile-menu-btn"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open navigation menu"
+              aria-expanded={sidebarOpen}
+              aria-controls="workspace-navigation"
             >
               <MenuIcon />
             </button>
@@ -279,22 +330,25 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
           </div>
 
           <div className="topbar-right">
-            <a href="/" className="btn btn-quiet" style={{ padding: "6px 14px", minHeight: "34px", fontSize: "12.5px" }}>
+            <Link href="/" className="btn btn-quiet" style={{ padding: "6px 14px", minHeight: "34px", fontSize: "12.5px" }}>
               <span>New Audit</span>
-            </a>
-            <a href="/plan" className="topbar-plan-chip" title="Active Plan">
+            </Link>
+            <Link href="/plan" className="topbar-plan-chip" title="Active Plan">
               <span className="chip-dot" />
               <span>{PLAN_NAMES[normalizePlan(me.plan)]} Plan</span>
-            </a>
+            </Link>
           </div>
         </header>
 
         {/* Page Content */}
-        <main className="app-content-body">
+        {pendingHref && <div className="route-progress" role="status" aria-label="Opening page" />}
+        <main id="workspace-main" className="app-content-body" aria-busy={!!pendingHref}>
+          {sessionError && <Message text="Could not refresh your session. Check your connection and try again." />}
           {children(me)}
         </main>
       </div>
     </div>
+    </WorkspaceSession.Provider>
   );
 }
 

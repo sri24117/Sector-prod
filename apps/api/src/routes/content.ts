@@ -15,6 +15,11 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
   const read = [authenticate, plan];
   const write = [authenticate, requireRole(["owner", "staff"]), plan];
   const getProvider = () => providerOverride ?? providerFromEnv();
+  app.get("/content/workspace", { preHandler: read }, async (req) => {
+    const db = scopedDb(req.auth!.organizationId);
+    const [assets, consents, brandKit] = await Promise.all([db.contentAssets.list(), db.consentRecords.list(), db.brandKit.get()]);
+    return { assets, consents, brandKit };
+  });
 
   // ---- Brand kit ----
   app.get("/brand-kit", { preHandler: read }, async (req, reply) => (await scopedDb(req.auth!.organizationId).brandKit.get()) ?? reply.status(404).send({ error: "not_found", message: "No brand kit yet." }));

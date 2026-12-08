@@ -1,18 +1,20 @@
 "use client";
+import Link from "next/link";
 
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../../lib/api";
 import { AppShell, FindingList, Mark, RenderCaveat, when, type FindingLike, type Me } from "../../lib/ui";
 import { checkCopy, pointsFor } from "../../lib/checks";
-import { normalizePlan, PLAN_NAMES } from "@sector/shared/plans";
+import { hasFeature, normalizePlan, PLAN_NAMES } from "@sector/shared/plans";
 
 interface NextStep { title: string; body: string; href: string; label: string }
 
 /** Spec 2026-10-04 section 4: exactly one next action, chosen deterministically from real state. */
-function nextStepFor(audits: Audit[], findings: FindingLike[] | null, connected: boolean): NextStep {
+function nextStepFor(audits: Audit[], findings: FindingLike[] | null, connected: boolean, canFixLive: boolean): NextStep {
   if (audits.length === 0) return { title: "Run your first audit", body: "It takes a few seconds and shows exactly what to fix, in plain words.", href: "/audits", label: "Run your first audit" };
   const failing = (findings ?? []).filter((f) => !f.passed).sort((a, b) => pointsFor(b) - pointsFor(a));
   const schema = failing.find((f) => f.checkId === "schema");
+  if (schema && !canFixLive) return { title: "Make your organization easier to understand", body: "Review the structured-data example and manual steps for your website. Live WordPress changes are available on Starter.", href: "/audits", label: "Review the manual steps" };
   if (schema && !connected) return { title: "Connect WordPress for supported improvements", body: "Once connected, SEctOr adds the missing organization details to your site for you and re-checks it.", href: "/audits#wordpress", label: "Connect WordPress" };
   if (schema && connected) return { title: "Review your first website improvement", body: "Your WordPress site is connected. Review the target and organization details before approving the change.", href: "/audits", label: "Review the change" };
   const top = failing[0];
@@ -36,7 +38,7 @@ interface Alert { id: string; ruleId: string; message: string }
 function Overview({ me }: { me: Me }) {
   const [audits, setAudits] = useState<Audit[] | null>(null);
   const [latest, setLatest] = useState<FindingLike[] | null>(null);
-  const [alerts, setAlerts] = useState<Alert[] | "unavailable" | null>(null);
+  const [alerts, setAlerts] = useState<Alert[] | "plan_required" | "fcra_required" | "unavailable" | null>(null);
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
@@ -45,8 +47,9 @@ function Overview({ me }: { me: Me }) {
       if (list[0]) setLatest(((await api(`/audits/${list[0].id}`)) as { findings: FindingLike[] }).findings);
     }).catch(() => setAudits([]));
     api("/connections/wordpress").then(() => setConnected(true)).catch(() => setConnected(false));
-    api<Alert[]>("/ad-grants/alerts").then(setAlerts)
-      .catch((e) => setAlerts(e instanceof ApiError && e.status === 403 ? "unavailable" : []));
+    if (!hasFeature(me.plan, "ad_grants")) setAlerts("plan_required");
+    else api<Alert[]>("/ad-grants/alerts").then(setAlerts)
+      .catch((e) => setAlerts(e instanceof ApiError && e.status === 403 ? "fcra_required" : "unavailable"));
   }, []);
 
   const last = audits?.[0];
@@ -66,12 +69,12 @@ function Overview({ me }: { me: Me }) {
           </p>
         </div>
         <div style={{ display: "flex", gap: "var(--s-3)" }}>
-          <a href="/audits" className="btn btn-quiet" style={{ fontSize: "13px" }}>
+          <Link href="/audits" className="btn btn-quiet" style={{ fontSize: "13px" }}>
             View Full Audits
-          </a>
-          <a href="/" className="btn" style={{ fontSize: "13px" }}>
+          </Link>
+          <Link href="/" className="btn" style={{ fontSize: "13px" }}>
             Run New Audit
-          </a>
+          </Link>
         </div>
       </div>
 
@@ -120,9 +123,9 @@ function Overview({ me }: { me: Me }) {
         <div className="metric-card">
           <div className="metric-header">
             <span className="metric-title">Content Studio</span>
-            <a href="/plan" className="metric-badge-icon" title="View plan details" style={{ textDecoration: "none" }}>
+            <Link href="/plan" className="metric-badge-icon" title="View plan details" style={{ textDecoration: "none" }}>
               ⚡
-            </a>
+            </Link>
           </div>
           <div className="metric-value-wrap">
             <span className="metric-value" style={{ fontSize: "24px", paddingTop: "6px" }}>{planName}</span>
@@ -136,22 +139,22 @@ function Overview({ me }: { me: Me }) {
         <div className="metric-card">
           <div className="metric-header">
             <span className="metric-title">Google Ad Grants</span>
-            <a href="/ad-grants" className="metric-badge-icon" style={{ color: "var(--status-info)", textDecoration: "none" }}>
+            <Link href="/ad-grants" className="metric-badge-icon" style={{ color: "var(--status-info)", textDecoration: "none" }}>
               ⓘ
-            </a>
+            </Link>
           </div>
           <div className="metric-value-wrap">
             <span className="metric-value" style={{ fontSize: "20px", paddingTop: "8px" }}>
-              {alerts === "unavailable" ? "FCRA Check" : Array.isArray(alerts) ? (alerts.length === 0 ? "Compliant" : `${alerts.length} Alerts`) : "Monitoring"}
+              {alerts === "plan_required" ? "Pro plan" : alerts === "fcra_required" ? "FCRA check" : alerts === "unavailable" ? "Unavailable" : Array.isArray(alerts) ? (alerts.length === 0 ? "No open alerts" : `${alerts.length} Alerts`) : "Checking…"}
             </span>
           </div>
           <div className="metric-footer">
-            {alerts === "unavailable" ? (
-              <span className="muted">Pending MHA Ops review</span>
+            {typeof alerts === "string" ? (
+              <span className="muted">{alerts === "plan_required" ? "Upgrade required" : alerts === "fcra_required" ? "Ops confirmation required" : "Could not load alerts"}</span>
             ) : Array.isArray(alerts) && alerts.length > 0 ? (
               <span style={{ color: "var(--status-warning)" }}>Attention required</span>
             ) : (
-              <span style={{ color: "var(--status-success)" }}>Rules verified</span>
+              <span className="muted">{alerts === null ? "Loading records" : "Saved records · live API access required"}</span>
             )}
           </div>
         </div>
@@ -165,7 +168,7 @@ function Overview({ me }: { me: Me }) {
 
           {/* Next Action Priority Card */}
           {audits !== null && (audits.length === 0 || latest !== null) && (() => {
-            const step = nextStepFor(audits, latest, connected);
+            const step = nextStepFor(audits, latest, connected, hasFeature(me.plan, "wordpress_fix"));
             return (
               <section
                 className="card"
@@ -191,9 +194,9 @@ function Overview({ me }: { me: Me }) {
                   {step.body}
                 </p>
                 <div className="actions" style={{ marginTop: "var(--s-4)" }}>
-                  <a className="btn" href={step.href}>
+                  <Link className="btn" href={step.href}>
                     {step.label}
-                  </a>
+                  </Link>
                 </div>
               </section>
             );
@@ -209,9 +212,9 @@ function Overview({ me }: { me: Me }) {
                     Domain: <strong>{last.url}</strong> · Audited {when(last.createdAt)}
                   </p>
                 </div>
-                <a href="/audits" className="small" style={{ fontWeight: 600 }}>
+                <Link href="/audits" className="small" style={{ fontWeight: 600 }}>
                   View All Checks →
-                </a>
+                </Link>
               </div>
 
               <RenderCaveat />
@@ -229,12 +232,12 @@ function Overview({ me }: { me: Me }) {
                     <h3 style={{ fontSize: "15px", fontWeight: 600, marginBottom: "var(--s-3)", color: "var(--ink)" }}>
                       Top Fixes with Highest Score Gain
                     </h3>
-                    <FindingList items={top} fix={() => <a href="/audits">Fix this on the Audits page</a>} />
+                    <FindingList items={top} fix={() => <Link href="/audits">Fix this on the Audits page</Link>} />
                     {attention > 3 && (
                       <p style={{ marginTop: "var(--s-4)", fontSize: "13px" }}>
-                        <a href="/audits" style={{ fontWeight: 600 }}>
+                        <Link href="/audits" style={{ fontWeight: 600 }}>
                           See all {attention} findings on the Audits page →
-                        </a>
+                        </Link>
                       </p>
                     )}
                   </div>
@@ -298,7 +301,7 @@ function Overview({ me }: { me: Me }) {
                 <span className="muted small" style={{ display: "block" }}>Active Tier</span>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                   <strong>{planName}</strong>
-                  <a href="/plan" className="small" style={{ fontWeight: 600 }}>Change →</a>
+                  <Link href="/plan" className="small" style={{ fontWeight: 600 }}>Change →</Link>
                 </span>
               </div>
               <div>
@@ -315,9 +318,9 @@ function Overview({ me }: { me: Me }) {
             </h2>
             <div style={{ fontSize: "13px" }}>
               {alerts === null && <p className="small muted">Checking compliance…</p>}
-              {alerts === "unavailable" && (
+              {typeof alerts === "string" && (
                 <p className="small muted">
-                  Available once your FCRA registration is confirmed by SEctOr operations.
+                  {alerts === "plan_required" ? "Ad Grants is included in Pro. FCRA confirmation and Google API access are also required." : alerts === "fcra_required" ? "Operations must confirm your FCRA registration before these tools are available." : "Could not load alert records. Try the Ad Grants page again."}
                 </p>
               )}
               {Array.isArray(alerts) && alerts.length === 0 && (
@@ -329,9 +332,9 @@ function Overview({ me }: { me: Me }) {
                 <p className="notice notice-attention" style={{ marginTop: "var(--s-2)" }}>
                   <Mark passed={false} />
                   <span>
-                    <a href="/ad-grants" style={{ fontWeight: 600 }}>
+                    <Link href="/ad-grants" style={{ fontWeight: 600 }}>
                       {alerts.length} open {alerts.length === 1 ? "alert" : "alerts"}
-                    </a>{" "}
+                    </Link>{" "}
                     need attention.
                   </span>
                 </p>

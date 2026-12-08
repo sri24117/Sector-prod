@@ -45,6 +45,15 @@ export function scopedDb(organizationId: string) {
     },
 
     organizationProfile: {
+      save: (name: string | undefined, fields: Partial<Omit<typeof schema.organizationProfiles.$inferInsert, "id" | "organizationId">>) => rawDb.transaction(async (tx) => {
+        if (name !== undefined) {
+          await tx.update(schema.organizations).set({ name, updatedAt: new Date() }).where(eq(schema.organizations.id, organizationId));
+        }
+        if (Object.keys(fields).length > 0) {
+          await tx.insert(schema.organizationProfiles).values({ ...fields, organizationId })
+            .onConflictDoUpdate({ target: schema.organizationProfiles.organizationId, set: { ...fields, organizationId, updatedAt: new Date() } });
+        }
+      }),
       get: () =>
         rawDb
           .select()
@@ -83,6 +92,36 @@ export function scopedDb(organizationId: string) {
     },
 
     invitations: {
+      // Lock the organization before counting reservations. Accepting an invitation
+      // takes the same lock, so pending -> member never creates a free seat mid-read.
+      admit: (input: { email: string; role: "owner" | "staff" | "viewer"; tokenHash: string; expiresAt: Date; createdBy: string }, seatLimit: number | null) => rawDb.transaction(async (tx) => {
+        await tx.select({ id: schema.organizations.id }).from(schema.organizations)
+          .where(eq(schema.organizations.id, organizationId)).for("update");
+        const email = input.email.toLowerCase(), now = new Date();
+        const [member] = await tx.select({ id: schema.memberships.id }).from(schema.memberships)
+          .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
+          .where(and(eq(schema.memberships.organizationId, organizationId), eq(schema.users.email, email))).limit(1);
+        if (member) return { error: "already_member" } as const;
+        const pending = await tx.select().from(schema.invitations)
+          .where(and(eq(schema.invitations.organizationId, organizationId), isNull(schema.invitations.usedAt)));
+        const previous = pending.find((invite) => invite.email === email);
+        if (previous && previous.expiresAt > now) return { error: "invite_already_pending" } as const;
+        const members = await tx.select({ id: schema.memberships.id }).from(schema.memberships)
+          .where(eq(schema.memberships.organizationId, organizationId));
+        if (seatLimit !== null && members.length + pending.filter((invite) => invite.expiresAt > now).length >= seatLimit) {
+          return { error: "seat_limit_reached" } as const;
+        }
+        const publicFields = { id: schema.invitations.id, email: schema.invitations.email, role: schema.invitations.role,
+          expiresAt: schema.invitations.expiresAt, createdAt: schema.invitations.createdAt };
+        // Rotate an expired reservation instead of leaving an invisible unique-index
+        // conflict. The old link stops matching; the replacement gets a fresh TTL.
+        const [invitation] = previous
+          ? await tx.update(schema.invitations).set({ ...input, email, createdAt: now })
+            .where(and(eq(schema.invitations.organizationId, organizationId), eq(schema.invitations.id, previous.id), isNull(schema.invitations.usedAt)))
+            .returning(publicFields)
+          : await tx.insert(schema.invitations).values({ ...input, email, organizationId }).returning(publicFields);
+        return { invitation: invitation! };
+      }),
       create: (input: {
         email: string;
         role: "owner" | "staff" | "viewer";
@@ -214,6 +253,8 @@ export function scopedDb(organizationId: string) {
         rawDb.update(schema.consentRecords).set({ revokedAt: new Date() }).where(and(eq(schema.consentRecords.id, consentId), eq(schema.consentRecords.organizationId, organizationId))).returning().then((r) => r[0] ?? null),
     },
     calendar: {
+      createMany: (entries: Omit<typeof schema.calendarItems.$inferInsert, "id" | "organizationId" | "createdAt">[]) =>
+        entries.length ? rawDb.insert(schema.calendarItems).values(entries.map((entry) => ({ ...entry, organizationId }))).returning() : Promise.resolve([]),
       list: () => rawDb.select({ item: schema.calendarItems, asset: schema.contentAssets }).from(schema.calendarItems)
         .innerJoin(schema.contentAssets, and(eq(schema.calendarItems.contentAssetId, schema.contentAssets.id), eq(schema.contentAssets.organizationId, organizationId)))
         .where(eq(schema.calendarItems.organizationId, organizationId)).orderBy(schema.calendarItems.date),

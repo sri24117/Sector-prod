@@ -45,6 +45,7 @@ export const PLANS_CONFIG: PlanConfig[] = [
       "Verified full-site deep crawl & download-ready PDF report",
       "15 drafted content pieces a month (DPDP consent gated)",
       "Manual posting calendar with team member assignment",
+      "Campaign packs and public website peer comparisons",
     ],
     cta: "Ask for an invoice",
   },
@@ -57,6 +58,7 @@ export const PLANS_CONFIG: PlanConfig[] = [
     audience: "For established non-profits building multi-channel digital authority and donor outreach.",
     live: [
       "Everything in Starter",
+      "Assisted Postiz draft handoff (connection required)",
       "Drafted content with no monthly cap yet",
     ],
     comingSoon: [
@@ -115,12 +117,15 @@ export const COMPARISON_MATRIX: MatrixCategory[] = [
       { name: "DPDP Act beneficiary consent manager", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
       { name: "AI-assisted content drafting allowance", free: "—", starter: "15 pieces/mo", growth: "No cap yet", pro: "No cap yet", highlight: true },
       { name: "Publishing calendar (manual posting)", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
+      { name: "Campaign packs & manual multi-channel planning", free: "?", starter: "Yes", growth: "Yes", pro: "Yes" },
+      { name: "Assisted Postiz draft handoff", free: "?", starter: "?", growth: "Connection required", pro: "Connection required" },
       { name: "Direct social auto-publishing", free: "—", starter: "—", growth: "Coming soon", pro: "Coming soon" },
     ],
   },
   {
     title: "Research & Ad Grants",
     rows: [
+      { name: "Public website peer comparison", free: "?", starter: "Yes", growth: "Yes", pro: "Yes" },
       { name: "4-pillar research report (SEO, GEO, UI/UX, Brand)", free: "—", starter: "Planned", growth: "Planned", pro: "Planned" },
       { name: "Grants & CSR RFQs discovery watchlist", free: "—", starter: "—", growth: "Coming soon", pro: "Coming soon" },
       { name: "Google Ad Grants compliance monitoring", free: "—", starter: "—", growth: "—", pro: "Yes (FCRA required)" },
