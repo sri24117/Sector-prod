@@ -76,10 +76,9 @@ export const PLANS_CONFIG: PlanConfig[] = [
     audience: "For high-impact organizations unlocking and defending Google Ad Grants ad spend.",
     live: [
       "Everything in Growth",
-      "Google Ad Grants compliance checker (requires confirmed FCRA)",
     ],
     comingSoon: [
-      "Automated ad compliance alerts and MCC actions",
+      "Live Google Ad Grants compliance monitoring (FCRA and API access required)",
       "Periodic human review by the SEctOr team",
     ],
     cta: "Join the waitlist",
@@ -117,18 +116,18 @@ export const COMPARISON_MATRIX: MatrixCategory[] = [
       { name: "DPDP Act beneficiary consent manager", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
       { name: "AI-assisted content drafting allowance", free: "—", starter: "15 pieces/mo", growth: "No cap yet", pro: "No cap yet", highlight: true },
       { name: "Publishing calendar (manual posting)", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "Campaign packs & manual multi-channel planning", free: "?", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "Assisted Postiz draft handoff", free: "?", starter: "?", growth: "Connection required", pro: "Connection required" },
+      { name: "Campaign packs & manual multi-channel planning", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
+      { name: "Assisted Postiz draft handoff", free: "—", starter: "—", growth: "Connection required", pro: "Connection required" },
       { name: "Direct social auto-publishing", free: "—", starter: "—", growth: "Coming soon", pro: "Coming soon" },
     ],
   },
   {
     title: "Research & Ad Grants",
     rows: [
-      { name: "Public website peer comparison", free: "?", starter: "Yes", growth: "Yes", pro: "Yes" },
+      { name: "Public website peer comparison", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
       { name: "4-pillar research report (SEO, GEO, UI/UX, Brand)", free: "—", starter: "Planned", growth: "Planned", pro: "Planned" },
       { name: "Grants & CSR RFQs discovery watchlist", free: "—", starter: "—", growth: "Coming soon", pro: "Coming soon" },
-      { name: "Google Ad Grants compliance monitoring", free: "—", starter: "—", growth: "—", pro: "Yes (FCRA required)" },
+      { name: "Live Google Ad Grants compliance monitoring", free: "—", starter: "—", growth: "—", pro: "Coming soon · FCRA required" },
       { name: "Periodic human review by SEctOr ops team", free: "—", starter: "—", growth: "—", pro: "Coming soon" },
     ],
   },
@@ -146,7 +145,7 @@ export function StatusCell({ val }: { val: string }) {
     return <span className="matrix-status matrix-status-locked" aria-label="Not included">—</span>;
   }
   if (val.includes("Coming soon")) {
-    return <span className="matrix-status matrix-status-soon"><span aria-hidden="true">•</span> Coming soon</span>;
+    return <span className="matrix-status matrix-status-soon"><span aria-hidden="true">•</span> {val}</span>;
   }
   if (val.includes("Planned")) {
     return <span className="matrix-status matrix-status-soon"><span aria-hidden="true">•</span> Planned</span>;

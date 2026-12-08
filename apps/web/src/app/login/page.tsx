@@ -58,6 +58,7 @@ export default function LoginPage() {
       </form>
       <p className="small" style={{ marginTop: "var(--s-5)" }}><Link href="/forgot-password">Forgot your password?</Link></p>
       <p className="small" style={{ marginTop: "var(--s-2)" }}>No account yet? <Link href="/signup">Create one</Link></p>
+      {process.env.NODE_ENV !== "production" && <p className="small" style={{ marginTop: "var(--s-5)" }}><Link href="/demo">Try the four local plan demos →</Link></p>}
     </main>
   );
 }

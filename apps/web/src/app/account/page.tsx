@@ -39,6 +39,7 @@ interface PendingInvitation {
 }
 
 interface InvitationsResponse {
+  emailConfigured: boolean;
   invitations: PendingInvitation[];
   memberCount: number;
   seatLimit: number | null;
@@ -178,7 +179,7 @@ function AccountSettingsView({ me }: { me: Me }) {
   const canInviteTeam = isOwner && hasFeature(profile?.plan, "team_invite");
 
   const handleSendInvite = () => {
-    if (!canInviteTeam || inviting || !inviteEmail.trim()) return;
+    if (!canInviteTeam || inviting || !inviteEmail.trim() || !invitesData?.emailConfigured) return;
     void guard(async () => {
       setInviting(true);
       setOk(null);
@@ -451,7 +452,8 @@ function AccountSettingsView({ me }: { me: Me }) {
                   </p>
                 ) : (
                   <>
-                    <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: "var(--s-3)", alignItems: "end", marginTop: "var(--s-4)" }}>
+                    {!invitesData?.emailConfigured && <p className="readiness-note" role="status">Email delivery is not configured. Operations must set up transactional email before invitations can be sent. Your existing members and pending invitations are unchanged.</p>}
+                    <div className="team-invite-form">
                       <Field label="Colleague email">
                         <input
                           className="input"
@@ -479,7 +481,7 @@ function AccountSettingsView({ me }: { me: Me }) {
                       <button
                         type="button"
                         className="btn"
-                        disabled={inviting || !inviteEmail.trim()}
+                        disabled={inviting || !inviteEmail.trim() || !invitesData?.emailConfigured}
                         data-testid="send-invite-btn"
                         onClick={handleSendInvite}
                       >

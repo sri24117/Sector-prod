@@ -41,7 +41,7 @@ interface PlanDetails {
 function formatResetDate(isoDate: string): string {
   try {
     const d = new Date(isoDate);
-    return d.toLocaleDateString("en-IN", { day: "numeric", month: "long" });
+    return d.toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
   } catch {
     return "the 1st of next month";
   }
@@ -78,7 +78,7 @@ function PlanView({ me }: { me: Me }) {
 
   const allowance = data?.contentAllowance ?? CONTENT_ALLOWANCE[activePlan];
   const used = data?.contentUsedThisMonth ?? 0;
-  const isAtLimit = allowance !== null && used >= allowance;
+  const isAtLimit = !isFree && allowance !== null && used >= allowance;
   const usagePct = allowance ? Math.min(100, Math.round((used / allowance) * 100)) : 0;
   const resetFormatted = data?.resetDate ? formatResetDate(data.resetDate) : "1st of next month";
 

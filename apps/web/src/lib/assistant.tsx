@@ -39,6 +39,6 @@ export function Assistant() {
       <form className="assistant-compose" onSubmit={(e) => { e.preventDefault(); void send(message); }}><input ref={input} className="input" aria-label="Ask the SEctOr guide" placeholder="Ask about your next step…" value={message} maxLength={1200} onChange={(e) => setMessage(e.target.value)} /><button className="btn" disabled={busy || !message.trim()}>Send</button></form>
       <p className="assistant-footnote">Product guidance, not external AI. Messages stay in this session.</p>
     </section>}
-    <button ref={trigger} className="assistant-trigger" aria-label={open ? "Hide SEctOr guide" : "Open SEctOr guide"} aria-expanded={open} onClick={() => setOpen((v) => !v)}><span aria-hidden="true">✦</span> Ask SEctOr</button>
+    <button ref={trigger} className="assistant-trigger" aria-label={open ? "Hide SEctOr guide" : "Open SEctOr guide"} aria-expanded={open} onClick={() => setOpen((v) => !v)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.8 9a2.3 2.3 0 0 1 4.5.6c0 1.7-2.3 1.7-2.3 3.4M12 16h.01" /></svg><span className="assistant-label">Ask SEctOr</span></button>
   </div>;
 }

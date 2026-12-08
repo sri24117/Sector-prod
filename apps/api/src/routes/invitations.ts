@@ -7,7 +7,7 @@ import { authenticate, logSecurityEvent, requireRole } from "../auth/middleware.
 import { requireFeature } from "../auth/plan.js";
 import { hashPassword } from "../auth/password.js";
 import { generateSessionToken, hashSessionToken, sessionExpiry, setSessionCookie } from "../auth/session.js";
-import { sendInvitationEmail } from "../lib/email.js";
+import { emailTransportFromEnv, sendInvitationEmail } from "../lib/email.js";
 import { LEGAL_VERSION } from "../lib/legal.js";
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000; // 72 hours
@@ -130,6 +130,7 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
       invitations: pending,
       memberCount: members.length,
       seatLimit: limit,
+      emailConfigured: emailTransportFromEnv() !== null,
     };
   });
 

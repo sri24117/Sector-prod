@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useContext, useCallback, useEffect, useRef, useState, useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { DEMO_ACCOUNTS } from "@sector/shared/demo";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { api, ApiError } from "./api";
@@ -130,7 +131,7 @@ const NAV_ORG = [
 ];
 
 /** Modern Application Shell: Fixed Sidebar + Top Navigation + Responsive Modular Workspace */
-export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
+export function AppShell({ children, tools }: { children: (me: Me) => ReactNode; tools?: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const parent = useContext(WorkspaceSession);
@@ -330,6 +331,7 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
           </div>
 
           <div className="topbar-right">
+            {tools}
             <Link href="/" className="btn btn-quiet" style={{ padding: "6px 14px", minHeight: "34px", fontSize: "12.5px" }}>
               <span>New Audit</span>
             </Link>
@@ -344,6 +346,7 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
         {pendingHref && <div className="route-progress" role="status" aria-label="Opening page" />}
         <main id="workspace-main" className="app-content-body" aria-busy={!!pendingHref}>
           {sessionError && <Message text="Could not refresh your session. Check your connection and try again." />}
+          {process.env.NODE_ENV !== "production" && DEMO_ACCOUNTS.some((account) => account.userId === me.userId) && <aside className="workspace-demo-banner" aria-label="Demo workspace"><span><strong>Fictional {PLAN_NAMES[normalizePlan(me.plan)]} demo.</strong> Scores, stories and alerts are samples. External services need their own connections.</span><Link href="/demo">Try another plan <span aria-hidden="true">↗</span></Link></aside>}
           {children(me)}
         </main>
       </div>

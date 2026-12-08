@@ -31,8 +31,8 @@ export async function registerAdGrantsRoutes(app: FastifyInstance, gateway: Goog
     return reply.status(201).send({
       status: account.status, googleCustomerId: account.googleCustomerId,
       nextSteps: [
-        `In Google Ads, accept the manager-account link request${process.env.SECTOR_MCC_ID ? ` from ${process.env.SECTOR_MCC_ID}` : ""}.`,
-        "Once linked, SEctOr will monitor compliance read-only and alert you — it never changes your campaigns.",
+        "Your customer ID has been recorded. Saving it does not send a manager-account link request or enable monitoring.",
+        "Live Google Ads integration is not enabled yet. Operations must complete provider setup before read-only compliance checks can run.",
       ],
     });
   });

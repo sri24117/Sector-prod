@@ -11,10 +11,12 @@
   "packageManager": "pnpm@9.12.0",
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev --parallel",
+    "dev": "turbo run dev",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "demo:seed": "pnpm --filter @sector/api seed:plans",
+    "demo": "pnpm demo:seed && pnpm dev",
     "clean": "turbo run clean && rm -rf node_modules",
     "db:migrate": "pnpm --filter @sector/db migrate",
     "db:generate": "pnpm --filter @sector/db generate",
