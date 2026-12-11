@@ -17,7 +17,7 @@ a month for it. Starter is already built (PR #24). This spec is about **proving 
 ## User
 
 The comms or marketing generalist at an FCRA-registered Indian NGO (often one person, no web
-developer), plus the director who approves spending. See `docs/reference/sector-competitor-usp.md` §5.
+developer), plus the director who approves spending. See the competitor and USP analysis (§5), kept outside the repo with the other business documents.
 
 ## Why
 
