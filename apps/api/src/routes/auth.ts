@@ -1,12 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, gt, ne } from "drizzle-orm";
 import { rawDb, scopedDb, schema } from "@sector/db";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { generateSessionToken, hashSessionToken, sessionExpiry, setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME } from "../auth/session.js";
 import { authenticate, logSecurityEvent } from "../auth/middleware.js";
 import { consumeResetToken, createResetToken } from "../auth/password-reset.js";
-import { sendPasswordResetEmail } from "../lib/email.js";
+import { sendPasswordResetEmail, sendSignupAttemptEmail } from "../lib/email.js";
+import type { EmailTransport } from "@sector/connectors";
 import { recordFunnelEvent } from "../lib/funnel.js";
 import { LEGAL_VERSION } from "../lib/legal.js";
 
@@ -52,7 +53,14 @@ const LoginSchema = z.object({
 const DUMMY_HASH =
   "$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
-export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
+// Answer to a signup whose email already has an account. It must not confirm that the
+// account exists (docs/specs/backend.md B1); the account holder is emailed instead.
+const SIGNUP_UNAVAILABLE = {
+  error: "signup_unavailable",
+  message: "We could not create an account with these details. If you already use SEctOr, log in or reset your password.",
+};
+
+export async function registerAuthRoutes(app: FastifyInstance, deps: { emailTransport?: EmailTransport | null } = {}): Promise<void> {
   app.post(
     "/auth/signup",
     {
@@ -130,8 +138,20 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         });
       } catch (err) {
         // Postgres unique_violation on users.email.
+        // The password was hashed before the insert, so this path costs the same argon2 work as a success.
         if (typeof err === "object" && err !== null && "code" in err && (err as { code: string }).code === "23505") {
-          return reply.status(409).send({ error: "email_taken", message: "An account with that email already exists." });
+          const [existing] = await rawDb.select().from(schema.users).where(eq(schema.users.email, input.email.toLowerCase())).limit(1);
+          let detail = "no_notice";
+          if (existing) {
+            try {
+              detail = (await sendSignupAttemptEmail({ to: existing.email, name: existing.name, userId: existing.id }, { transport: deps.emailTransport })) ? "notice_sent" : "email_not_configured";
+            } catch (mailErr) {
+              request.log.error(mailErr, "signup attempt email failed");
+              detail = "notice_failed";
+            }
+          }
+          await logSecurityEvent({ userId: existing?.id, action: "signup_duplicate_email", result: "denied", detail });
+          return reply.status(409).send(SIGNUP_UNAVAILABLE);
         }
         request.log.error(err, "signup failed");
         return reply.status(500).send({ error: "server_error", message: "Could not create account." });
@@ -228,6 +248,41 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     }
     clearSessionCookie(reply);
     return reply.status(204).send();
+  });
+
+  // ---- Session revocation (docs/specs/backend.md B2) ----
+  // Sessions belong to a user, not an organization, so every query below is scoped by
+  // sessions.user_id = request.auth.userId. Another user's session id is answered
+  // exactly like an unknown id.
+  const currentTokenHash = (request: { cookies: Record<string, string | undefined> }) => hashSessionToken(request.cookies[SESSION_COOKIE_NAME] ?? "");
+
+  app.get("/auth/sessions", { preHandler: authenticate }, async (request) => {
+    const auth = request.auth!;
+    const current = currentTokenHash(request);
+    const rows = await rawDb.select().from(schema.sessions)
+      .where(and(eq(schema.sessions.userId, auth.userId), gt(schema.sessions.expiresAt, new Date())))
+      .orderBy(desc(schema.sessions.createdAt));
+    return rows.map((r) => ({ id: r.id, createdAt: r.createdAt, expiresAt: r.expiresAt, current: r.tokenHash === current }));
+  });
+
+  app.delete<{ Params: { id: string } }>("/auth/sessions/:id", { preHandler: authenticate }, async (request, reply) => {
+    const auth = request.auth!;
+    const [row] = await rawDb.delete(schema.sessions)
+      .where(and(eq(schema.sessions.id, request.params.id), eq(schema.sessions.userId, auth.userId)))
+      .returning();
+    if (!row) return reply.status(404).send({ error: "not_found", message: "Session not found." });
+    await logSecurityEvent({ organizationId: auth.organizationId, userId: auth.userId, action: "session_revoked", result: "success", detail: row.id });
+    if (row.tokenHash === currentTokenHash(request)) clearSessionCookie(reply);
+    return reply.status(204).send();
+  });
+
+  app.post("/auth/sessions/revoke-others", { preHandler: authenticate }, async (request) => {
+    const auth = request.auth!;
+    const rows = await rawDb.delete(schema.sessions)
+      .where(and(eq(schema.sessions.userId, auth.userId), ne(schema.sessions.tokenHash, currentTokenHash(request))))
+      .returning({ id: schema.sessions.id });
+    await logSecurityEvent({ organizationId: auth.organizationId, userId: auth.userId, action: "sessions_revoked_others", result: "success", detail: `count=${rows.length}` });
+    return { revoked: rows.length };
   });
 
   app.get("/auth/me", { preHandler: authenticate }, async (request, reply) => {

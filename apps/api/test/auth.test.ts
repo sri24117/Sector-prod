@@ -6,6 +6,7 @@ import { registerAuthRoutes } from "../src/routes/auth.js";
 import { registerAuthDecorators } from "../src/auth/middleware.js";
 import { LEGAL_VERSION } from "../src/lib/legal.js";
 import { eq } from "drizzle-orm";
+import type { EmailMessage, EmailTransport } from "@sector/connectors";
 
 // Runs against a REAL Postgres (DATABASE_URL), same as packages/db's
 // tenant-isolation tests — signup/login hit argon2 and real transactions,
@@ -13,12 +14,14 @@ import { eq } from "drizzle-orm";
 // failure path, and unauthorized/cross-tenant access, all covered below.
 
 let app: FastifyInstance;
+const sent: EmailMessage[] = [];
+const fakeEmail: EmailTransport = { async send(m) { sent.push(m); return { id: "e" }; }, async health() { return { ok: true }; } };
 
 beforeAll(async () => {
   app = Fastify();
   await app.register(cookie);
   registerAuthDecorators(app);
-  await registerAuthRoutes(app);
+  await registerAuthRoutes(app, { emailTransport: fakeEmail });
   await app.ready();
 });
 
@@ -68,7 +71,26 @@ describe("POST /auth/signup", () => {
       },
     });
     expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe("email_taken");
+    expect(res.json().error).toBe("signup_unavailable");
+  });
+
+  it("a duplicate signup does not confirm the account exists, and the account holder is told instead", async () => {
+    sent.length = 0;
+    const res = await app.inject({
+      method: "POST",
+      url: "/auth/signup",
+      payload: { acceptTerms: true, organizationName: "Probe Org", name: "Prober", email: "OWNER@test-ngo.org", password: "another-long-password" },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).not.toMatch(/already exists|email_taken|taken/i);
+    expect(res.cookies.some((c) => c.name === "sector_session")).toBe(false);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.to).toBe("owner@test-ngo.org");
+    expect(sent[0]!.idempotencyKey).toMatch(/^signup-attempt:/);
+    const orgs = await rawDb.select().from(schema.organizations).where(eq(schema.organizations.name, "Probe Org"));
+    expect(orgs).toHaveLength(0);
+    const events = await rawDb.select().from(schema.securityEventLog).where(eq(schema.securityEventLog.action, "signup_duplicate_email"));
+    expect(events.at(-1)?.detail).toBe("notice_sent");
   });
 
   it("rejects a too-short password with 400 before touching the database", async () => {
@@ -213,5 +235,78 @@ describe("POST /auth/logout", () => {
 
     const meAfter = await app.inject({ method: "GET", url: "/auth/me", headers: { cookie: sessionCookie } });
     expect(meAfter.statusCode).toBe(401);
+  });
+});
+
+describe("session revocation", () => {
+  async function signupCookie(email: string, org: string): Promise<string> {
+    const res = await app.inject({ method: "POST", url: "/auth/signup", payload: { acceptTerms: true, organizationName: org, name: "Person", email, password: "a-long-enough-password" } });
+    expect(res.statusCode).toBe(201);
+    return cookieHeaderFrom(res.cookies.map((c) => `${c.name}=${c.value}`));
+  }
+  async function loginCookie(email: string): Promise<string> {
+    const res = await app.inject({ method: "POST", url: "/auth/login", payload: { email, password: "a-long-enough-password" } });
+    return cookieHeaderFrom(res.cookies.map((c) => `${c.name}=${c.value}`));
+  }
+  const me = (cookie: string) => app.inject({ method: "GET", url: "/auth/me", headers: { cookie } });
+
+  it("lists only the caller's live sessions and marks the current one", async () => {
+    const laptop = await signupCookie("sessions-a@test-ngo.org", "Sessions A");
+    const phone = await loginCookie("sessions-a@test-ngo.org");
+    await signupCookie("sessions-b@test-ngo.org", "Sessions B");
+    const res = await app.inject({ method: "GET", url: "/auth/sessions", headers: { cookie: phone } });
+    expect(res.statusCode).toBe(200);
+    const rows = res.json() as { id: string; current: boolean }[];
+    expect(rows).toHaveLength(2);
+    expect(rows.filter((r) => r.current)).toHaveLength(1);
+    expect(rows[0]!.current).toBe(true); // newest first: the phone login
+    expect((await me(laptop)).statusCode).toBe(200);
+  });
+
+  it("requires a session", async () => {
+    expect((await app.inject({ method: "GET", url: "/auth/sessions" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/auth/sessions/revoke-others" })).statusCode).toBe(401);
+  });
+
+  it("revokes one session; the revoked token stops working", async () => {
+    const laptop = await loginCookie("sessions-a@test-ngo.org");
+    const phone = await loginCookie("sessions-a@test-ngo.org");
+    const list = (await app.inject({ method: "GET", url: "/auth/sessions", headers: { cookie: laptop } })).json() as { id: string; current: boolean }[];
+    const laptopId = list.find((r) => r.current)!.id;
+    const del = await app.inject({ method: "DELETE", url: `/auth/sessions/${laptopId}`, headers: { cookie: phone } });
+    expect(del.statusCode).toBe(204);
+    expect((await me(laptop)).statusCode).toBe(401);
+    expect((await me(phone)).statusCode).toBe(200);
+  });
+
+  it("cannot revoke another user's session: 404, and it keeps working", async () => {
+    const victim = await loginCookie("sessions-b@test-ngo.org");
+    const attacker = await loginCookie("sessions-a@test-ngo.org");
+    const victimId = ((await app.inject({ method: "GET", url: "/auth/sessions", headers: { cookie: victim } })).json() as { id: string; current: boolean }[]).find((r) => r.current)!.id;
+    const del = await app.inject({ method: "DELETE", url: `/auth/sessions/${victimId}`, headers: { cookie: attacker } });
+    expect(del.statusCode).toBe(404);
+    expect((await me(victim)).statusCode).toBe(200);
+  });
+
+  it("revoke-others signs out every other device of the caller only", async () => {
+    const keep = await loginCookie("sessions-a@test-ngo.org");
+    const other = await loginCookie("sessions-a@test-ngo.org");
+    const otherUser = await loginCookie("sessions-b@test-ngo.org");
+    const res = await app.inject({ method: "POST", url: "/auth/sessions/revoke-others", headers: { cookie: keep } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().revoked).toBeGreaterThanOrEqual(1);
+    expect((await me(keep)).statusCode).toBe(200);
+    expect((await me(other)).statusCode).toBe(401);
+    expect((await me(otherUser)).statusCode).toBe(200);
+  });
+
+  it("deletes an expired session row when it is presented", async () => {
+    const cookie = await loginCookie("sessions-b@test-ngo.org");
+    const token = cookie.split("=")[1]!;
+    const { hashSessionToken } = await import("../src/auth/session.js");
+    await rawDb.update(schema.sessions).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(schema.sessions.tokenHash, hashSessionToken(token)));
+    expect((await me(cookie)).statusCode).toBe(401);
+    const left = await rawDb.select().from(schema.sessions).where(eq(schema.sessions.tokenHash, hashSessionToken(token)));
+    expect(left).toHaveLength(0);
   });
 });
