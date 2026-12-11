@@ -118,10 +118,13 @@ human approval and an active consent record.
    computed by the deterministic gate, so a reviewer sees consent problems
    before approving. Read role is enough to view; approval stays
    owner/staff.
-2. **Approval checks consent too.** `POST /content/:id/approve` refuses
-   (`403 consent_required`) when a named beneficiary has no active consent
-   with the right scope. Export and Postiz keep their own checks, because
-   consent can be revoked after approval.
+2. **Approval shows consent gaps.** `POST /content/:id/approve` now returns
+   `missingConsentFor` with the approved asset. It does not refuse: the Slice 5
+   design (and its test) lets a person approve the wording before the consent
+   form is collected, and export and Postiz enforce consent at send time, so a
+   consent revoked after approval still blocks.
+   HUMAN DECISION REQUIRED (optional): should approval itself be blocked until
+   consent is on file? That would change the Slice 5 rule.
 3. **Usage logging.** The provider returns `usage` (input and output tokens)
    from the API response. The content route logs
    `{ organizationId, model, inputTokens, outputTokens }` on every generation,

@@ -111,6 +111,38 @@ describe("Slice 5: content + consent gate", () => {
   });
 });
 
+describe("AI drafting approval queue (docs/specs/backend.md B3)", () => {
+  let Q: Awaited<ReturnType<typeof signup>>; let R: Awaited<ReturnType<typeof signup>>;
+  it("an AI draft lands in the review queue with its consent gaps; other orgs never see it", async () => {
+    Q = await signup("Queue NGO", "q@queue.org"); R = await signup("Rival NGO", "r@rival.org");
+    const draft = (await gen(Q.cookie)).json();
+    const queue = await call(Q.cookie, "GET", "/content/review-queue");
+    expect(queue.statusCode).toBe(200);
+    const item = (queue.json() as { id: string; aiGenerated: boolean; missingConsentFor: string[] }[]).find((x) => x.id === draft.id)!;
+    expect(item).toMatchObject({ aiGenerated: true, missingConsentFor: ["Asha Devi"] });
+    expect((await call(R.cookie, "GET", "/content/review-queue")).json()).toEqual([]);
+    expect((await app.inject({ method: "GET", url: "/content/review-queue" })).statusCode).toBe(401);
+  });
+
+  it("an unapproved AI draft cannot be sent to Postiz or exported", async () => {
+    await rawDb.update(schema.organizations).set({ plan: "growth" }).where(eq(schema.organizations.name, "Queue NGO"));
+    await call(Q.cookie, "POST", "/consents", { subjectName: "Asha Devi", scope: "story", evidenceNote: "signed form 2025-02-01" });
+    const draft = (await gen(Q.cookie)).json();
+    const postiz = await call(Q.cookie, "POST", `/content/${draft.id}/postiz-draft`, { revision: draft.revision, integrationIds: ["x"], confirm: true });
+    expect(postiz.statusCode).toBe(409); expect(postiz.json().error).toBe("review_required");
+    expect((await call(Q.cookie, "POST", `/content/${draft.id}/export`)).statusCode).toBe(409);
+  });
+
+  it("approval leaves the queue and reports any consent still missing", async () => {
+    const draft = (await gen(Q.cookie, { beneficiaries: ["Ravi Kumar"], facts: ["Ravi Kumar finished school"], topic: "Ravi" })).json();
+    const approved = await call(Q.cookie, "POST", `/content/${draft.id}/approve`);
+    expect(approved.statusCode).toBe(200);
+    expect(approved.json()).toMatchObject({ status: "approved", missingConsentFor: ["Ravi Kumar"] });
+    const ids = (await call(Q.cookie, "GET", "/content/review-queue")).json().map((x: { id: string }) => x.id);
+    expect(ids).not.toContain(draft.id);
+  });
+});
+
 describe("anthropicProvider request shape (stubbed fetch; no live call was possible in the build sandbox)", () => {
   it("sends the documented Messages API request and parses text blocks", async () => {
     const f = vi.fn(async () => new Response(JSON.stringify({ model: "m-1", content: [{ type: "text", text: "hello " }, { type: "text", text: "world" }] }), { status: 200 }));
@@ -122,6 +154,9 @@ describe("anthropicProvider request shape (stubbed fetch; no live call was possi
     expect((init.headers as Record<string, string>)["anthropic-version"]).toBe("2023-06-01");
     expect(JSON.parse(init.body as string)).toMatchObject({ model: "m-1", system: "S", messages: [{ role: "user", content: "P" }] });
     expect(out.text).toBe("hello world");
+    expect(out.usage).toBeUndefined();
+    f.mockImplementationOnce(async () => new Response(JSON.stringify({ model: "m-1", content: [{ type: "text", text: "x" }], usage: { input_tokens: 120, output_tokens: 45 } }), { status: 200 }));
+    expect((await anthropicProvider("KEY", "m-1").complete({ system: "S", prompt: "P" })).usage).toEqual({ inputTokens: 120, outputTokens: 45 });
     vi.unstubAllGlobals();
   });
 });
