@@ -1,46 +1,87 @@
 # Throwaway WordPress to test the SEctOr Companion plugin. Nothing here touches a real site.
-# Usage (from this folder):  docker compose up -d db wordpress
-#                            docker compose run --rm setup
-#                            docker compose run --rm test
-#                            docker compose down -v      (deletes everything)
-# Run from plugins/wordpress/test-kit; the plugin is mounted read-only from ../sector-companion.
+# Easiest: ./run.sh  (runs everything below and always deletes it afterwards)
+# By hand, from this folder:
+#   docker compose up -d --wait db wordpress
+#   docker compose run --rm setup
+#   docker compose run --rm test
+#   docker compose run --rm uninstall
+#   docker compose down -v      (deletes everything)
+# WP_VERSION picks the WordPress release (default: current). The plugin is mounted
+# read-only from ../sector-companion into every container that needs it.
+x-plugin: &plugin ../sector-companion:/var/www/html/wp-content/plugins/sector-companion:ro
+x-db-env: &db-env
+  WORDPRESS_DB_HOST: db
+  WORDPRESS_DB_USER: wp
+  WORDPRESS_DB_PASSWORD: wp
+  WORDPRESS_DB_NAME: wp
+
 services:
   db:
-    image: mariadb:11
+    image: mariadb:11.8
     environment: { MARIADB_ROOT_PASSWORD: root, MARIADB_DATABASE: wp, MARIADB_USER: wp, MARIADB_PASSWORD: wp }
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
   wordpress:
-    image: wordpress:php8.3-apache
-    depends_on: [db]
+    image: wordpress:${WP_VERSION:-7.2}-php8.3-apache
+    depends_on: { db: { condition: service_healthy } }
     environment:
-      WORDPRESS_DB_HOST: db
-      WORDPRESS_DB_USER: wp
-      WORDPRESS_DB_PASSWORD: wp
-      WORDPRESS_DB_NAME: wp
+      <<: *db-env
       # Application Passwords need https unless WordPress knows it is a local site.
       WORDPRESS_CONFIG_EXTRA: "define('WP_ENVIRONMENT_TYPE','local');"
-    volumes:
-      - wp:/var/www/html
-      - ../sector-companion:/var/www/html/wp-content/plugins/sector-companion:ro
+    volumes: [wp:/var/www/html, *plugin]
+    healthcheck:
+      # Healthy once the entrypoint has copied WordPress into the volume and Apache serves it.
+      test: ["CMD-SHELL", "test -f /var/www/html/wp-settings.php && curl -fso /dev/null http://localhost/readme.html"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
   setup:
     image: wordpress:cli-php8.3
-    depends_on: [wordpress]
-    # Runs as root so it can write the password into the kit volume; it only changes the database.
+    depends_on: { wordpress: { condition: service_healthy } }
+    # Runs as root so it can write the passwords into the kit volume; it only changes the database.
     user: "0:0"
-    environment: { WORDPRESS_DB_HOST: db, WORDPRESS_DB_USER: wp, WORDPRESS_DB_PASSWORD: wp, WORDPRESS_DB_NAME: wp, WP_CLI_ALLOW_ROOT: "1" }
-    volumes: [wp:/var/www/html, kit:/out]
-    entrypoint: ["sh", "-c"]
+    environment: { <<: *db-env, WP_CLI_ALLOW_ROOT: "1" }
+    volumes: [wp:/var/www/html, *plugin, kit:/out]
+    entrypoint: ["sh", "-ec"]
     command:
       - |
-        set -e
-        for i in 1 2 3 4 5 6 7 8 9 10 11 12; do wp db check >/dev/null 2>&1 && break; echo "waiting for the database..."; sleep 5; done
+        php -l wp-content/plugins/sector-companion/sector-companion.php
+        php -l wp-content/plugins/sector-companion/uninstall.php
         wp core is-installed || wp core install --url=http://wordpress --title=SEctOrTest --admin_user=admin --admin_password=admin-$$RANDOM --admin_email=test@example.invalid --skip-email
+        echo "WordPress $$(wp core version)"
         wp plugin activate sector-companion
+        wp option delete sector_jsonld >/dev/null 2>&1 || true
         wp user application-password delete admin --all >/dev/null 2>&1 || true
         wp user application-password create admin sector-test --porcelain > /out/app-password.txt
+        # A non-admin account: the plugin must refuse anyone without manage_options.
+        wp user get editor >/dev/null 2>&1 || wp user create editor editor@example.invalid --role=editor --user_pass=editor-$$RANDOM
+        wp user application-password delete editor --all >/dev/null 2>&1 || true
+        wp user application-password create editor sector-test --porcelain > /out/editor-password.txt
         echo "Setup done. Plugin active:"; wp plugin list --name=sector-companion
+
   test:
     image: curlimages/curl:8.10.1
-    depends_on: [wordpress]
+    depends_on: { wordpress: { condition: service_healthy } }
     volumes: [./test.sh:/test.sh:ro, kit:/out:ro]
     entrypoint: ["sh", "/test.sh"]
+
+  # Runs uninstall.php the way WordPress does on delete, then checks nothing is left.
+  uninstall:
+    image: wordpress:cli-php8.3
+    user: "0:0"
+    environment: { <<: *db-env, WP_CLI_ALLOW_ROOT: "1" }
+    volumes: [wp:/var/www/html, *plugin]
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        wp option update sector_jsonld '{"@type":"NGO"}' >/dev/null
+        wp eval 'define("WP_UNINSTALL_PLUGIN", "sector-companion/sector-companion.php"); include WP_PLUGIN_DIR . "/sector-companion/uninstall.php";'
+        if wp option get sector_jsonld >/dev/null 2>&1; then echo "FAIL  uninstall left sector_jsonld behind"; exit 1; fi
+        echo "PASS  uninstall removes sector_jsonld"
+
 volumes: { wp: {}, kit: {} }
