@@ -14,6 +14,22 @@ repo-specific rule set. It does not repeat that methodology.
 SEctOr is a digital-visibility platform for NGOs and social enterprises
 (India-first). Full context: `PROJECT.md`, `docs/product/product.md`.
 
+## 1a. Commands
+
+- Install: `pnpm install` (Node 20+, pnpm 9 via corepack).
+- All checks, as CI runs them: `pnpm exec turbo run typecheck lint test build`.
+  One package: add `--filter @sector/<name>` (api, web, workers, db, shared, …).
+- Tests in `api` and `db` need Postgres and Redis:
+  `docker compose up -d postgres redis` and `DATABASE_URL` / `REDIS_URL` from
+  `.env.example`.
+- Whole stack on localhost: `docker compose -f docker-compose.yml -f infra/compose.local.yml up --build`.
+- WordPress plugin: `plugins/wordpress/test-kit/run.sh`.
+- Hooks in `.claude/settings.json` lint and typecheck each edited file and run the
+  changed packages' tests before you finish (`.claude/hooks/README.md`). Do not
+  disable them to get past a failure.
+- Work is split into specs in `docs/specs/` (backend, frontend, database, tools).
+  Stay inside the spec you were given; another area's files belong to its spec.
+
 ## 2. Architecture principles
 
 - Modular monolith. One API, one web app, one worker process, one Postgres,
