@@ -24,11 +24,16 @@ the shell take precedence. The web app needs nothing from it for local dev
 (`NEXT_PUBLIC_API_URL` defaults to `http://localhost:4000`).
 
 See docs/runbooks/pilot-onboarding.md for env vars and pilot setup. Postgres and Redis are expected to be running (see `docker-compose.yml`, or
-run them locally). The full stack, including the reverse proxy, runs via:
+run them locally: `docker compose up -d postgres redis`).
+
+The whole stack in containers on `localhost` (web on :3000, API on :4000, no Caddy):
 
 ```bash
-docker compose up -d --build
+docker compose -f docker-compose.yml -f infra/compose.local.yml up -d --build
+docker compose -f docker-compose.yml -f infra/compose.local.yml run --rm api npm run migrate
 ```
+
+On a server, follow `docs/runbooks/deployment-runbook.md` instead.
 
 ## Repository map
 
