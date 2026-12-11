@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { rawDb, schema } from "./client.js";
 
@@ -178,9 +178,10 @@ export function scopedDb(organizationId: string) {
     // ---- Slice 3 ----
     audits: {
       // Persists an audit and its findings atomically, both stamped with this org.
-      create: (input: { url: string; score: number; runAt: Date; checks: { checkId: string; weight: number; passed: boolean; detail: string }[] }) =>
+      // scoreModel defaults to the 7-check free-audit formula (docs/specs/database.md §2).
+      create: (input: { url: string; score: number; runAt: Date; scoreModel?: string; checks: { checkId: string; weight: number; passed: boolean; detail: string }[] }) =>
         rawDb.transaction(async (tx) => {
-          const [audit] = await tx.insert(schema.audits).values({ organizationId, url: input.url, score: input.score, runAt: input.runAt }).returning();
+          const [audit] = await tx.insert(schema.audits).values({ organizationId, url: input.url, score: input.score, runAt: input.runAt, ...(input.scoreModel ? { scoreModel: input.scoreModel } : {}) }).returning();
           const rows = input.checks.length
             ? await tx.insert(schema.findings).values(input.checks.map((c) => ({ ...c, organizationId, auditId: audit!.id }))).returning()
             : [];
@@ -271,8 +272,9 @@ export function scopedDb(organizationId: string) {
         return tx.insert(schema.contentAssets).values({ ...data, organizationId }).returning().then((r) => r[0]!);
       }),
       edit: (assetId: string, revision: number, data: Pick<typeof schema.contentAssets.$inferInsert, "title" | "body" | "beneficiaryRefs" | "facts">) => rawDb.update(schema.contentAssets)
-        .set({ ...data, revision: revision + 1, status: "draft" }).where(and(eq(schema.contentAssets.id, assetId), eq(schema.contentAssets.organizationId, organizationId), eq(schema.contentAssets.revision, revision))).returning().then((r) => r[0] ?? null),
-      transition: (assetId: string, revision: number, from: string[], status: string) => rawDb.update(schema.contentAssets).set({ status })
+        .set({ ...data, revision: revision + 1, status: "draft", approvedBy: null, approvedAt: null }).where(and(eq(schema.contentAssets.id, assetId), eq(schema.contentAssets.organizationId, organizationId), eq(schema.contentAssets.revision, revision))).returning().then((r) => r[0] ?? null),
+      // Moving to "approved" through here stamps approvedAt (approvedBy stays null); prefer approve() below.
+      transition: (assetId: string, revision: number, from: string[], status: string) => rawDb.update(schema.contentAssets).set(status === "approved" ? { status, approvedAt: new Date() } : { status })
         .where(and(eq(schema.contentAssets.id, assetId), eq(schema.contentAssets.organizationId, organizationId), eq(schema.contentAssets.revision, revision), inArray(schema.contentAssets.status, from))).returning().then((r) => r[0] ?? null),
       create: (data: Omit<typeof schema.contentAssets.$inferInsert, "organizationId" | "id" | "createdAt">) =>
         rawDb.insert(schema.contentAssets).values({ ...data, organizationId }).returning().then((r) => r[0]!),
@@ -283,8 +285,28 @@ export function scopedDb(organizationId: string) {
         .where(and(eq(schema.contentAssets.organizationId, organizationId), gte(schema.contentAssets.createdAt, since))).then((r) => r.length),
       countWithStatus: (status: string) => rawDb.select({ id: schema.contentAssets.id }).from(schema.contentAssets)
         .where(and(eq(schema.contentAssets.organizationId, organizationId), eq(schema.contentAssets.status, status))).then((r) => r.length),
+      // The human approval gate (docs/specs/database.md §3): draft -> approved only at the revision the
+      // reviewer saw, stamped with who and when. Null if stale, not a draft, or another org's asset.
+      approve: (assetId: string, revision: number, userId: string) => rawDb.update(schema.contentAssets)
+        .set({ status: "approved", approvedBy: userId, approvedAt: new Date() })
+        .where(and(eq(schema.contentAssets.id, assetId), eq(schema.contentAssets.organizationId, organizationId), eq(schema.contentAssets.revision, revision), eq(schema.contentAssets.status, "draft")))
+        .returning().then((r) => r[0] ?? null),
+      // Drafts waiting for a person, oldest first.
+      reviewQueue: () => rawDb.select().from(schema.contentAssets)
+        .where(and(eq(schema.contentAssets.organizationId, organizationId), eq(schema.contentAssets.status, "draft"))).orderBy(asc(schema.contentAssets.createdAt)),
       setStatus: (assetId: string, status: string) =>
         rawDb.update(schema.contentAssets).set({ status }).where(and(eq(schema.contentAssets.id, assetId), eq(schema.contentAssets.organizationId, organizationId))).returning().then((r) => r[0] ?? null),
+    },
+
+    // Per-organization LLM usage for the monthly cap (docs/specs/database.md §3).
+    aiUsage: {
+      record: (row: { userId: string; contentAssetId?: string | null; provider: string; model: string; inputTokens: number; outputTokens: number }) =>
+        rawDb.insert(schema.aiUsage).values({ ...row, organizationId }).returning().then((r) => r[0]!),
+      tokensSince: (since: Date) => rawDb.select({
+        inputTokens: sql<number>`coalesce(sum(${schema.aiUsage.inputTokens}), 0)::int`,
+        outputTokens: sql<number>`coalesce(sum(${schema.aiUsage.outputTokens}), 0)::int`,
+        calls: sql<number>`count(*)::int`,
+      }).from(schema.aiUsage).where(and(eq(schema.aiUsage.organizationId, organizationId), gte(schema.aiUsage.createdAt, since))).then((r) => r[0]!),
     },
 
     // ---- Full report (spec 2026-10-04-full-report-design.md) ----
@@ -345,10 +367,10 @@ export function scopedDb(organizationId: string) {
         .where(and(eq(schema.researchAudits.organizationId, organizationId), inArray(schema.researchAudits.status, ["queued", "running"]), gt(schema.researchAudits.createdAt, new Date(Date.now() - 60 * 60_000)))).then((r) => r.length),
       countSince: (since: Date) => rawDb.select({ id: schema.researchAudits.id }).from(schema.researchAudits)
         .where(and(eq(schema.researchAudits.organizationId, organizationId), gt(schema.researchAudits.createdAt, since))).then((r) => r.length),
-      update: (auditId: string, set: Partial<Pick<typeof schema.researchAudits.$inferInsert, "error" | "platform" | "seoScore" | "aioScore" | "uiuxScore" | "brandScore" | "overallScore" | "layerWeights" | "pillarWeights" | "summary"> & { status: "queued" | "running" | "in_review" | "failed" }>) => {
+      update: (auditId: string, set: Partial<Pick<typeof schema.researchAudits.$inferInsert, "error" | "platform" | "seoScore" | "aioScore" | "uiuxScore" | "brandScore" | "overallScore" | "layerWeights" | "pillarWeights" | "summary" | "scoreModel"> & { status: "queued" | "running" | "in_review" | "failed" }>) => {
         if ((set.status as string | undefined) === "released") throw new Error("release_forbidden"); // release goes through research-release.ts only
-        const { status, error, platform, seoScore, aioScore, uiuxScore, brandScore, overallScore, layerWeights, pillarWeights, summary } = set;
-        const allowed = Object.fromEntries(Object.entries({ status, error, platform, seoScore, aioScore, uiuxScore, brandScore, overallScore, layerWeights, pillarWeights, summary }).filter(([, v]) => v !== undefined));
+        const { status, error, platform, seoScore, aioScore, uiuxScore, brandScore, overallScore, layerWeights, pillarWeights, summary, scoreModel } = set;
+        const allowed = Object.fromEntries(Object.entries({ status, error, platform, seoScore, aioScore, uiuxScore, brandScore, overallScore, layerWeights, pillarWeights, summary, scoreModel }).filter(([, v]) => v !== undefined));
         return rawDb.update(schema.researchAudits).set(allowed).where(and(eq(schema.researchAudits.id, auditId), eq(schema.researchAudits.organizationId, organizationId))).returning({ id: schema.researchAudits.id }).then((r) => r[0] ?? null);
       },
       addFindings: async (auditId: string, rows: Omit<typeof schema.researchFindings.$inferInsert, "id" | "auditId" | "organizationId">[]) => {

@@ -42,6 +42,9 @@ the first pilot; manual drafting is a complete fallback and needs no model key.
 - [ ] Copy `.env.example` to the production secret store. Never commit `.env`.
 - [ ] Set `DATABASE_URL`, `POSTGRES_PASSWORD`, `REDIS_URL`, `APP_URL`,
       `API_URL`, `NEXT_PUBLIC_API_URL`, `SESSION_SECRET`, and `JWT_SECRET`.
+- [ ] Set `WORKER_DATABASE_URL` with its own random password (user
+      `sector_worker`). The worker connects with it, never with `DATABASE_URL`
+      (`docs/specs/database.md` §1).
 - [ ] Generate `CREDENTIAL_ENCRYPTION_KEY` once, store it outside the server,
       and include it in the disaster-recovery record. Losing it makes saved
       WordPress connections unreadable.
@@ -56,11 +59,13 @@ the first pilot; manual drafting is a complete fallback and needs no model key.
 ## 3. Database and deployment
 
 - [ ] Take a database backup before deployment.
-- [ ] Apply the complete migration chain through `0009_invitations.sql`
+- [ ] Apply the complete migration chain through `0010_db_hardening.sql`
       (`0007_regular_redwing.sql` creates plan requests; `0008` enforces its
-      plan, billing-cycle, and lifecycle constraints; `0009` creates invitations):
-      `pnpm db:migrate` locally or
-      `docker compose run --rm api npm run migrate` on the server.
+      plan, billing-cycle, and lifecycle constraints; `0009` creates invitations;
+      `0010` adds score models, the approval stamp, AI usage, session revocation
+      and indexes): `pnpm db:migrate` locally or
+      `docker compose run --rm api npm run migrate` on the server. The output
+      must end with `Worker role sector_worker applied.`
 - [ ] Run `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm build` against
       the exact release commit.
       On managed Windows environments, run browser and local-network integration

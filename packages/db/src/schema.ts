@@ -92,9 +92,21 @@ export const sessions = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Set by packages/db/src/sessions.ts, which also pulls expiresAt back to now so any check on
+    // expiresAt alone already rejects a revoked session (docs/specs/database.md §4).
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedReason: text("revoked_reason").$type<SessionRevokeReason>(),
   },
-  (table) => [index("sessions_user_idx").on(table.userId), index("sessions_expires_idx").on(table.expiresAt)],
+  (table) => [
+    index("sessions_user_idx").on(table.userId),
+    index("sessions_expires_idx").on(table.expiresAt),
+    index("sessions_user_active_idx").on(table.userId).where(sql`revoked_at is null`),
+    check("sessions_revoked_reason_ck", sql`${table.revokedReason} is null or ${table.revokedReason} in ('logout','logout_all','password_reset','membership_removed','admin')`),
+  ],
 );
+
+export const SESSION_REVOKE_REASONS = ["logout", "logout_all", "password_reset", "membership_removed", "admin"] as const;
+export type SessionRevokeReason = (typeof SESSION_REVOKE_REASONS)[number];
 
 // Team invitations (Slice 4). Only SHA-256 hash of the invite token is stored.
 export const invitations = pgTable(
@@ -238,10 +250,17 @@ const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
 const orgRef = () => text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" });
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
+// score_model names the formula behind `score` (docs/specs/database.md §2): scores from different
+// models must not be compared. 'quick-2026-10' is the 7-check free-audit formula.
+export const QUICK_AUDIT_SCORE_MODEL = "quick-2026-10";
 export const audits = pgTable("audits", {
   id: id(), organizationId: orgRef(), url: text("url").notNull(), score: integer("score").notNull(),
+  scoreModel: text("score_model").notNull().default(QUICK_AUDIT_SCORE_MODEL),
   runAt: timestamp("run_at", { withTimezone: true }).notNull(), createdAt: created(),
-}, (t) => [index("audits_org_idx").on(t.organizationId)]);
+}, (t) => [
+  index("audits_org_created_idx").on(t.organizationId, t.createdAt),
+  check("audits_score_range_ck", sql`${t.score} between 0 and 100`),
+]);
 
 export const findings = pgTable("findings", {
   id: id(), organizationId: orgRef(),
@@ -263,7 +282,7 @@ export const remediationLogs = pgTable("remediation_logs", {
   platform: text("platform").notNull(), action: text("action").notNull(),
   payload: jsonb("payload"), beforeScore: integer("before_score"), afterScore: integer("after_score"),
   status: text("status").notNull(), detail: text("detail"), createdAt: created(),
-}, (t) => [index("remediation_org_idx").on(t.organizationId)]);
+}, (t) => [index("remediation_org_idx").on(t.organizationId), index("remediation_org_finding_created_idx").on(t.organizationId, t.findingId, t.createdAt)]);
 
 // ---------------- Slice 4: Ad Grants ----------------
 export const adGrantAccounts = pgTable("ad_grant_accounts", {
@@ -277,7 +296,10 @@ export const complianceAlerts = pgTable("compliance_alerts", {
   ruleId: text("rule_id").notNull(), metric: text("metric").notNull(), metricValue: text("metric_value").notNull(),
   threshold: text("threshold").notNull(), message: text("message").notNull(),
   createdAt: created(), resolvedAt: timestamp("resolved_at", { withTimezone: true }),
-}, (t) => [index("compliance_alerts_org_idx").on(t.organizationId)]);
+}, (t) => [
+  index("compliance_alerts_org_idx").on(t.organizationId),
+  index("compliance_alerts_account_open_idx").on(t.accountId).where(sql`resolved_at is null`),
+]);
 
 // ---------------- Slice 5: brand kit, consent, content ----------------
 export const brandKits = pgTable("brand_kits", {
@@ -299,7 +321,28 @@ export const contentAssets = pgTable("content_assets", {
   model: text("model"), createdAt: created(),
   revision: integer("revision").notNull().default(1),
   facts: jsonb("facts").$type<string[]>().notNull().default([]),
-}, (t) => [index("content_org_idx").on(t.organizationId)]);
+  // Who approved this revision and when (docs/specs/database.md §3). Null while a draft;
+  // editing resets both with the status.
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+}, (t) => [
+  index("content_org_created_idx").on(t.organizationId, t.createdAt),
+  index("content_org_status_created_idx").on(t.organizationId, t.status, t.createdAt),
+  check("content_assets_status_ck", sql`${t.status} in ('draft','approved','exported')`),
+]);
+
+// One row per LLM call, for the per-organization monthly cap. Counts and model names only:
+// never prompt or output text (CLAUDE.md §5).
+export const aiUsage = pgTable("ai_usage", {
+  id: id(), organizationId: orgRef(), userId: text("user_id").notNull(),
+  contentAssetId: text("content_asset_id").references(() => contentAssets.id, { onDelete: "set null" }),
+  provider: text("provider").notNull(), model: text("model").notNull(),
+  inputTokens: integer("input_tokens").notNull(), outputTokens: integer("output_tokens").notNull(),
+  createdAt: created(),
+}, (t) => [
+  index("ai_usage_org_created_idx").on(t.organizationId, t.createdAt),
+  check("ai_usage_tokens_ck", sql`${t.inputTokens} >= 0 and ${t.outputTokens} >= 0`),
+]);
 
 // ---------------- Full report (docs/superpowers/specs/2026-10-04-full-report-design.md) ----------------
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
@@ -338,9 +381,11 @@ export const researchAudits = pgTable("research_audits", {
   layerWeights: jsonb("layer_weights"), pillarWeights: jsonb("pillar_weights"), summary: jsonb("summary"),
   createdBy: text("created_by").notNull(), createdAt: created(),
   releasedAt: timestamp("released_at", { withTimezone: true }),
+  scoreModel: text("score_model"), // null = scored before score models were recorded
 }, (t) => [
   index("research_audits_org_created_idx").on(t.organizationId, t.createdAt),
   check("research_audits_status_ck", sql`${t.status} in ('queued','running','in_review','released','failed')`),
+  check("research_audits_score_range_ck", sql`coalesce(${t.seoScore}, 0) between 0 and 100 and coalesce(${t.aioScore}, 0) between 0 and 100 and coalesce(${t.uiuxScore}, 0) between 0 and 100 and coalesce(${t.brandScore}, 0) between 0 and 100 and coalesce(${t.overallScore}, 0) between 0 and 100`),
 ]);
 
 export const researchFindings = pgTable("research_findings", {
@@ -372,4 +417,4 @@ export const calendarItems = pgTable("calendar_items", {
   date: text("date").notNull(), channel: text("channel").notNull(),
   objective: text("objective").notNull(), assignee: text("assignee").notNull(),
   createdAt: created(),
-}, (t) => [index("calendar_org_date_idx").on(t.organizationId, t.date)]);
+}, (t) => [index("calendar_org_date_idx").on(t.organizationId, t.date), index("calendar_content_asset_idx").on(t.contentAssetId)]);

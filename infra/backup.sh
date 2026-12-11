@@ -15,6 +15,12 @@ dump() {
   stamp=$(date -u +%Y-%m-%dT%H%MZ)
   file="$DIR/sector-$stamp.dump"
   pg_dump --format=custom --no-owner --file="$file.tmp"
+  # A dump only gets its final name if pg_restore can read it back (catches a truncated archive).
+  if ! pg_restore --list "$file.tmp" > /dev/null; then
+    rm -f "$file.tmp"
+    echo "$(date -u +%FT%TZ) backup archive unreadable, discarded" >&2
+    return 1
+  fi
   mv "$file.tmp" "$file"
   echo "$(date -u +%FT%TZ) backup ok: $(basename "$file") ($(du -h "$file" | cut -f1))"
   find "$DIR" -name 'sector-*.dump' -mtime +"$KEEP_DAYS" -print -delete | sed 's/^/pruned: /'
