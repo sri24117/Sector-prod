@@ -1,6 +1,6 @@
 # Frontend spec: `apps/web`
 
-Status: draft, 2026-12-11. Owner: the frontend workstream. Scope: `apps/web` only. The backend, database and tools workstreams own everything else.
+Status: draft, 2026-12-11 (score section updated for backend PR #33). Owner: the frontend workstream. Scope: `apps/web` only. The backend, database and tools workstreams own everything else.
 
 ## 1. Goal
 
@@ -31,21 +31,29 @@ Pending input from the owner: the logo (the `BrandMark` in `src/lib/ui.tsx` is a
 
 ## 3. Unified score display
 
-One component, `Score` in `src/lib/ui.tsx`, renders every 0–100 score in the product. Today two scores exist:
+One component, `Score` in `src/lib/ui.tsx`, renders the one headline score everywhere. Decided 2026-12-11 by the founder (backend PR sri24117/Sector-prod#33, `docs/specs/backend.md` B4): **the headline is the visibility score**. It is made of the 7 weighted checks (schema 20, robots/AI 15, llms.txt 5, headings 15, FAQ 20, front-loaded stat 15, freshness 10), computed by `packages/shared/src/visibility-score.ts`. The free audit and the full report now return the same number for the same homepage.
 
-- **Audit score** (`/audits`, overview, AuditForm, print summary): a 0–100 value from the seven weighted checks.
-- **Research `overallScore`** (`/research`): a 0–100 value or `null`, derived from four pillars. It currently uses a separate `.research-overall-num` and the 40px `.score-num`.
+**API contract (from #33):**
 
-Rules for the display, whatever the backend unifies:
+| Source | Fields the frontend reads |
+|---|---|
+| `POST /audit` (free audit, `/audits`) | `score` (0–100), `scoreModel` (e.g. `"visibility-2026-12.1"`), `checks[]` |
+| Full report `summary` | `scoreModel`, `overall` (visibility score or `null`), `checks` (the same 7 ids), `health` (Lighthouse mean, shown as **website health**), `areas`, `coverage`, `pages`, `actions`, `topActions` |
+| Research `overallScore` | Unchanged for now (0–100 or `null`, four pillars). It renders through the same `<Score>`, but it is a different measure, so it keeps its own label. |
 
-1. **Ring**: a 148px SVG ring (128px on mobile) with a 9px stroke and round caps. In the centre is the number (44px, 700) and "out of 100" below it. `role="img"` with `aria-label="Score N out of 100"`.
-2. **Tone**: `good` at 70 or more (brand), `fair` from 40 to 69 (amber), `low` below 40 (rust #c2571f). `GOOD_SCORE = 70` stays the single threshold constant. The ring is never red, because a low score is guidance, not an alarm.
-3. **Arithmetic**: the score is never shown alone. Next to it sit "N checks passing · N failing · N points available" (or the pillar equivalents) and the render caveat (`RenderCaveat`).
-4. **Animation**: count up from 0 only when a result is fresh (`animate`). History, overview and print show the final value instantly.
-5. **Compact form**: in lists and history, the score appears as a `row-score` number (700, tabular) with a tone dot, not as a ring.
-6. **Null or unavailable**: show "—" in the ring with "Not scored yet" in place of "out of 100", and never 0.
+Older reports keep their stored `scoreModel` (`"2026-10.1"` is the Lighthouse mean) and are not recalculated. When `scoreModel` does not start with `visibility-`, label the number "Website health (older report)", not the visibility score.
 
-**Contract with the backend: HUMAN DECISION REQUIRED / UNKNOWN until the backend spec lands.** The frontend needs: `score: number | null` (0–100, an integer); `scoredAt` (ISO date); a breakdown list `{ id, label, weight, earned, passed }`; and an optional `previousScore` for the change line on the overview. Until then the frontend reads `audit.score` and `research.overallScore`, and the adapter lives in one place (`src/lib/api.ts`). Once the backend publishes the unified shape, replace the research page's own number with `<Score>`.
+**Display rules:**
+
+1. **Ring**: a 148px SVG ring (128px on mobile) with a 9px stroke and round caps. In the centre is the number (44px, 700) and "out of 100". The label above is "Visibility score". `role="img"` with `aria-label="Visibility score N out of 100"`.
+2. **Tone**: `good` at 70 or more (brand), `fair` from 40 to 69 (amber), `low` below 40 (rust #c2571f). `GOOD_SCORE = 70` stays the single threshold constant. The ring is never red.
+3. **Arithmetic**: the score is never shown alone. Next to it sits "N of 7 checks passing · N points available", and a weighted strip shows each check's weight. The check ids and weights come from the response, not hard-coded copies.
+4. **Website health**: `summary.health` appears as a secondary metric under the ring (a plain number with a "Website health" label and a short line on what it measures, such as speed and accessibility from Lighthouse). It is never a second ring, and never added to the headline. When it is `null` (no speed test), show "Speed test didn't run" and keep the visibility score.
+5. **Null**: when `summary.overall === null`, show "—" in the ring and "Not scored yet" with the reason ("We couldn't run the 7 checks on your homepage"), and never 0. This replaces the current `FullReport.tsx` notice that keys "no overall score" off a missing speed test.
+6. **Animation**: count up from 0 only on a fresh result (`animate`). History, overview and print show the final value instantly.
+7. **Compact form**: in lists and history, the score is a `row-score` number (700, tabular) with a tone dot.
+
+**Frontend work this creates:** update `FullReport.tsx` (headline from `overall`, health as secondary, the null notice); add the "Visibility score" label to `AuditSummary`; pass `scoreModel` through `src/lib/api.ts` types. This lands after #33 merges.
 
 ## 4. Pages
 
@@ -55,12 +63,12 @@ Status: ✓ = v2 applied, ◐ = inherits tokens but needs a layout pass, ○ = n
 |---|---|---|---|
 | `/dashboard` (Overview) | Run new audit | ✓ | Four metric tiles (an ink score tile and three white tiles with SVG icons), the next-step card, the latest audit, score history and the organization card. The heading matches the nav ("Overview"). |
 | `/audits` | Run audit | ✓ | Score ring summary, weighted strip, check register and finding sheet. Print/PDF stays secondary. |
-| `/` (free audit), `/login`, `/signup`, `/forgot-password`, `/reset-password` | Run audit / Log in | ◐ | Narrow 560px column. These need the brand mark, card framing and v2 inputs. |
+| `/` (free audit), `/login`, `/signup`, `/forgot-password`, `/reset-password` | Run audit / Log in | ◐ | Narrow 560px column. These need the brand mark, card framing and v2 inputs. **New (#33):** signup handles `409 signup_unavailable` with a neutral message that doesn't say whether the email exists, such as "We couldn't create an account with these details. If you already have one, log in or reset your password.", with links to both. |
 | `/research` | Start scan | ◐ | Swap in the unified `Score`; pillar tabs become a segmented control. |
-| `/content` (Content Studio), `/campaigns`, `/calendar` | Create draft / Add item | ◐ | Remove the serif headings from UI chrome, and audit the empty states. |
+| `/content` (Content Studio), `/campaigns`, `/calendar` | Create draft / Add item | ◐ | Remove the serif headings from UI chrome, and audit the empty states. **New (#33):** a "Waiting for review" queue in Content Studio (`GET /content/review-queue`). Each draft shows an "AI draft" chip when `aiGenerated`, and an amber consent notice listing `missingConsentFor` ("No consent recorded for: …"). Approve stays possible, but the approve response's `missingConsentFor` is shown again as a warning, because design, export and publishing still enforce consent. |
 | `/competitors` (Brand & Peers) | Compare | ◐ | |
 | `/ad-grants` | Check eligibility | ◐ | |
-| `/account`, `/plan`, `/pricing` | Save / Upgrade | ◐ | Pricing cards follow the v2 card rules, and the meter uses brand or amber. |
+| `/account`, `/plan`, `/pricing` | Save / Upgrade | ◐ | Pricing cards follow the v2 card rules, and the meter uses brand or amber. **New (#33):** a "Sessions and devices" card on `/account` (`GET /auth/sessions`, `DELETE /auth/sessions/:id`, `POST /auth/sessions/revoke-others`): one row per device with its last-active time, "This device" marked, and a quiet "Sign out" per row plus one "Sign out other devices" action. Revoking asks for confirmation first. |
 | `/privacy`, `/terms`, `/invitations/accept` | – | ◐ | Prose at a 72ch measure. |
 
 Every page must have a designed loading state (skeletons, not a "Loading…" line, where the layout is known), an empty state with one action, and an error state using `Message`.
