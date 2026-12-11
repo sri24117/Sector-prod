@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { socialProfilesFrom, buildActions, bucketOf, overallScore, coverage } from "../src/report/analysis.js";
+import { socialProfilesFrom, buildActions, bucketOf, overallScore, healthScore, coverage } from "../src/report/analysis.js";
+import { visibilityScore } from "@sector/shared/visibility-score";
+import { SCORE_MODEL } from "../src/report/types.js";
 import { renderReportHtml, esc } from "../src/report/render.js";
 import type { PageFacts, ReportData } from "../src/report/types.js";
 
@@ -62,9 +64,18 @@ describe("action plan", () => {
     expect(images[0]!.impact).toBe("high");
   });
 
-  it("overall score is the mean of the four Lighthouse areas on the homepage", () => {
-    expect(overallScore(data())).toBe(94);
-    expect(overallScore(data({ lighthouse: [] }))).toBeNull();
+  it("website health is the mean of the four Lighthouse areas on the homepage", () => {
+    expect(healthScore(data())).toBe(94);
+    expect(healthScore(data({ lighthouse: [] }))).toBeNull();
+  });
+
+  it("the overall score is the shared visibility score, and Lighthouse does not change it", () => {
+    const checks = [{ checkId: "schema", weight: 20, passed: true, detail: "" }, { checkId: "faq_pairs", weight: 20, passed: true, detail: "" }];
+    const visibility = { score: visibilityScore(checks), scoreModel: SCORE_MODEL, checks };
+    expect(overallScore(data({ visibility }))).toBe(40);
+    expect(overallScore(data({ visibility, lighthouse: [] }))).toBe(40);
+    expect(overallScore(data({ visibility: null }))).toBeNull();
+    expect(overallScore(data())).toBeNull();
   });
 });
 
@@ -97,7 +108,7 @@ describe("unknown is not the same as failed or passed", () => {
 
   it("another page never stands in for a homepage speed test that failed", () => {
     const d = data({ lighthouse: [keyOnly] });
-    expect(overallScore(d)).toBeNull();
+    expect(healthScore(d)).toBeNull();
     expect(buildActions(d).map((a) => a.title)).not.toContain("Make your homepage load faster");
     expect(coverage(d)).toMatchObject({ speedTests: 1, homepageSpeedTest: false });
   });
@@ -112,7 +123,7 @@ describe("unknown is not the same as failed or passed", () => {
 
   it("the report states the score model and that automated checks are not a full audit", () => {
     const html = renderReportHtml(data(), buildActions(data()));
-    expect(html).toMatch(/Score model \d{4}-\d{2}\.\d+/);
+    expect(html).toMatch(/Score model (visibility-)?\d{4}-\d{2}\.\d+/);
     expect(html).toContain("not a full accessibility (WCAG) audit");
     expect(html).not.toMatch(/WCAG[- ]compliant|fully accessible/i);
   });

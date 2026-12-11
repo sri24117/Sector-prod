@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Action, ReportData } from "./types.js";
-import { bucketOf, homeLighthouse, overallScore, plainAxe } from "./analysis.js";
+import { bucketOf, healthScore, homeLighthouse, overallScore, plainAxe } from "./analysis.js";
 import { SCORE_MODEL } from "./types.js";
 
 const SERIOUS: Record<string, string> = { critical: "Blocks some people", serious: "Hard for some people", moderate: "Annoying", minor: "Minor" };
@@ -46,6 +46,7 @@ function summary(d: ReportData, actions: Action[]): string[] {
 
 export function renderReportHtml(d: ReportData, actions: Action[]): string {
   const score = overallScore(d);
+  const health = healthScore(d);
   const lh = homeLighthouse(d);
   const date = new Date(d.generatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
   const wins = actions.slice(0, 3);
@@ -78,12 +79,13 @@ ul.plain{padding-left:20px}a{color:var(--pine)}.where{font-size:13px;color:var(-
 <p class="small">SEctOr full report · ${esc(date)}</p>
 <h1>${esc(d.organizationName)}</h1>
 <p class="muted">${esc(d.siteUrl)} · ${d.pages.length} page${d.pages.length === 1 ? "" : "s"} checked</p>
-${score !== null ? `<div style="margin-top:32px"><div class="big">${score}</div><div class="rule"></div><p class="muted">out of 100 · technical summary</p></div>` : `<p class="muted">The speed and accessibility test could not run this time; the rest of the report is complete.</p>`}
+${score !== null ? `<div style="margin-top:32px"><div class="big">${score}</div><div class="rule"></div><p class="muted">out of 100 · visibility score, the same 7 checks as the free audit</p></div>` : `<p class="muted">The visibility checks could not run this time; the rest of the report is complete.</p>`}
+${health !== null ? `<p class="muted" style="margin-top:16px">Website health: ${health} out of 100, the average of the four areas below.</p>` : `<p class="muted" style="margin-top:16px">The speed and accessibility test could not run this time.</p>`}
 ${lh ? `<div class="areas">${(Object.keys(AREA) as (keyof typeof AREA)[]).map((k) => `<div class="card area"><p class="small">${AREA[k]}</p><div class="num">${lh.scores[k]}</div><p class="small">${verdict(lh.scores[k])}</p></div>`).join("")}</div>` : ""}
 ${wins.length ? `<div class="card" style="margin-top:24px"><h3 style="margin-top:0">Your three biggest wins</h3><ol>${wins.map((a) => `<li><strong>${esc(a.title)}</strong>: ${esc(a.why)}</li>`).join("")}</ol></div>` : ""}
 </header>
 
-<section><h2>Scope and limitations</h2><p>This report checks website readiness. The technical summary averages the homepage Lighthouse categories; it does not measure rankings, AI citations, donor confidence or donations. Review findings with your team before making changes.</p><p>Search performance: not connected. Donor readiness: not assessed.</p></section>
+<section><h2>Scope and limitations</h2><p>This report checks website readiness. The visibility score uses the same 7 homepage checks as the free audit, so the two always agree for the same page; website health averages the homepage Lighthouse categories. Neither measures rankings, AI citations, donor confidence or donations. Review findings with your team before making changes.</p><p>Search performance: not connected. Donor readiness: not assessed.</p></section>
 
 <section><h2>Summary</h2>${summary(d, actions).map((s) => `<p>${esc(s)}</p>`).join("")}</section>
 

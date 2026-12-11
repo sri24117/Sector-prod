@@ -184,21 +184,34 @@ agree.
   in the full report becomes the visibility score; a new `summary.health`
   holds the Lighthouse mean for the existing area view.
 
-> HUMAN DECISION REQUIRED: (a) is the headline score the 7 visibility checks
-> (recommended) or a blend with Lighthouse? (b) are the current weights the
-> ones to keep? Old reports keep their stored `scoreModel` and are not
-> recalculated.
+**Decision (founder, 2026-12-11):** the headline score is the 7 visibility
+checks with the current weights. Lighthouse stays as separate website health
+areas. Old reports keep their stored `scoreModel` ("2026-10.1" = Lighthouse
+mean) and are not recalculated.
 
-**API contract for the frontend workstream** (only after the decision):
-`GET /audit` result and full-report `summary` both expose
-`score: number`, `scoreModel: string`, `checks: { checkId, weight, passed, detail }[]`.
+**Built.**
 
-**Done.** One module, both paths call it, a test that the same HTML gives the
-same score in both, and the 6 test NGOs re-run with matching numbers.
+- `packages/shared/src/visibility-score.ts`: weights, `visibilityScore()`,
+  `VISIBILITY_SCORE_MODEL = "visibility-2026-12.1"`.
+- The crawler's `runAudit` takes its weights and its score from that module and
+  returns `scoreModel`.
+- The full-report worker runs `runAudit` on the homepage in parallel with the
+  crawl. `summary.overall` is now the visibility score, `summary.checks` the 7
+  checks, `summary.health` the Lighthouse mean, `summary.areas` unchanged. If
+  the visibility checks fail, `overall` is null and the report says so.
+- The report HTML/PDF labels the big number "visibility score, the same 7
+  checks as the free audit" and shows website health underneath.
 
-Not started in code until the decision above is made.
+**API contract for the frontend workstream.**
 
----
+- `POST /audit`: unchanged plus `scoreModel`.
+- Full report `summary`: `{ scoreModel, overall, checks, health, areas, coverage, pages, actions, topActions }`.
+  `overall` no longer depends on the speed test: the web notice "including the
+  speed test, so there is no overall score" (`apps/web/src/app/audits/FullReport.tsx`)
+  should key off `overall === null` instead.
+
+**Done when** the 6 test NGOs are re-run and both views match. Not yet done:
+this needs the sites reachable (the cloud sandbox cannot reach them).
 
 ## B5. Postiz handoff hardening (if time allows)
 
@@ -222,7 +235,7 @@ of blind retries. Remaining work, lower priority:
 | Database | `sessions.user_agent`, `sessions.last_seen_at` (optional) | B2 device labels |
 | Database | per-org LLM usage table (optional) | B3 rupee cap |
 | Frontend | Show "Signed-in devices" in account settings using B2 endpoints; show the review queue using B3; handle `signup_unavailable` (the message is already user-ready) | |
-| Frontend | Score component for the shared `{ score, scoreModel, checks }` shape | B4, after decision |
+| Frontend | Render the full report's `summary.overall` as the visibility score, `summary.health` as website health; fix the "no overall score" notice | B4 |
 | Tools/infra | Set the three LLM env vars on the VPS once the model is chosen | B3 |
 
 ## Test commands

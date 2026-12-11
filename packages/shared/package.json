@@ -23,6 +23,7 @@
     ".": "./src/index.ts",
     "./net-guard": "./src/net-guard.ts",
     "./research-score": "./src/research-score.ts",
-    "./plans": "./src/plans.ts"
+    "./plans": "./src/plans.ts",
+    "./visibility-score": "./src/visibility-score.ts"
   }
 }

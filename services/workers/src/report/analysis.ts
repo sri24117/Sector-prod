@@ -44,8 +44,13 @@ export function coverage(d: ReportData) {
   };
 }
 
-/** Mean of the four Lighthouse areas on the homepage, or null if that test could not run. */
+/** The headline score: the shared visibility score (same 7 checks as the free audit), or null if they could not run. */
 export function overallScore(d: ReportData): number | null {
+  return d.visibility?.score ?? null;
+}
+
+/** Website health: mean of the four Lighthouse areas on the homepage, or null if that test could not run. */
+export function healthScore(d: ReportData): number | null {
   const home = homeLighthouse(d);
   if (!home) return null;
   const s = home.scores;
