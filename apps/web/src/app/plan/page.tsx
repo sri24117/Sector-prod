@@ -11,6 +11,7 @@ import {
   Message,
   useGuard,
   type Me,
+  Mark,
 } from "../../lib/ui";
 import {
   normalizePlan,
@@ -144,7 +145,7 @@ function PlanView({ me }: { me: Me }) {
                   style={{
                     marginTop: "var(--s-3)",
                     padding: "var(--s-2) var(--s-3)",
-                    background: "rgba(31, 77, 59, 0.05)",
+                    background: "var(--brand-soft)",
                     borderRadius: "var(--radius)",
                     fontSize: "13px",
                     lineHeight: 1.5,
@@ -179,7 +180,7 @@ function PlanView({ me }: { me: Me }) {
                 </p>
                 {allowance === null ? (
                   <span className="status-pill status-pill-pass">
-                    <span aria-hidden="true">✓</span> No monthly cap
+                    <Mark passed /> No monthly cap
                   </span>
                 ) : isAtLimit ? (
                   <span className="status-pill status-pill-attention">
@@ -282,16 +283,16 @@ function PlanView({ me }: { me: Me }) {
                 <thead>
                   <tr>
                     <th scope="col" style={{ width: "36%" }}>Feature</th>
-                    <th scope="col" style={activePlan === "free" ? { background: "rgba(31, 77, 59, 0.08)", fontWeight: 600 } : undefined}>
+                    <th scope="col" style={activePlan === "free" ? { background: "var(--brand-soft)", fontWeight: 600 } : undefined}>
                       Free {activePlan === "free" && "(Current)"}
                     </th>
-                    <th scope="col" style={activePlan === "starter" ? { background: "rgba(31, 77, 59, 0.08)", fontWeight: 600 } : undefined}>
+                    <th scope="col" style={activePlan === "starter" ? { background: "var(--brand-soft)", fontWeight: 600 } : undefined}>
                       Starter {activePlan === "starter" && "(Current)"}
                     </th>
-                    <th scope="col" style={activePlan === "growth" ? { background: "rgba(31, 77, 59, 0.08)", fontWeight: 600 } : undefined}>
+                    <th scope="col" style={activePlan === "growth" ? { background: "var(--brand-soft)", fontWeight: 600 } : undefined}>
                       Growth {activePlan === "growth" && "(Current)"}
                     </th>
-                    <th scope="col" style={activePlan === "pro" ? { background: "rgba(31, 77, 59, 0.08)", fontWeight: 600 } : undefined}>
+                    <th scope="col" style={activePlan === "pro" ? { background: "var(--brand-soft)", fontWeight: 600 } : undefined}>
                       Pro {activePlan === "pro" && "(Current)"}
                     </th>
                   </tr>
@@ -310,16 +311,16 @@ function PlanView({ me }: { me: Me }) {
                         <th scope="row" style={{ fontWeight: row.highlight ? 600 : 400 }}>
                           {row.name}
                         </th>
-                        <td style={activePlan === "free" ? { background: "rgba(31, 77, 59, 0.04)" } : undefined}>
+                        <td style={activePlan === "free" ? { background: "var(--brand-soft)" } : undefined}>
                           <StatusCell val={row.free} />
                         </td>
-                        <td style={activePlan === "starter" ? { background: "rgba(31, 77, 59, 0.04)" } : undefined}>
+                        <td style={activePlan === "starter" ? { background: "var(--brand-soft)" } : undefined}>
                           <StatusCell val={row.starter} />
                         </td>
-                        <td style={activePlan === "growth" ? { background: "rgba(31, 77, 59, 0.04)" } : undefined}>
+                        <td style={activePlan === "growth" ? { background: "var(--brand-soft)" } : undefined}>
                           <StatusCell val={row.growth} />
                         </td>
-                        <td style={activePlan === "pro" ? { background: "rgba(31, 77, 59, 0.04)" } : undefined}>
+                        <td style={activePlan === "pro" ? { background: "var(--brand-soft)" } : undefined}>
                           <StatusCell val={row.pro} />
                         </td>
                       </tr>

@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
-import { Field, Message } from "../../lib/ui";
+import { Wordmark, Field, Message } from "../../lib/ui";
 
 export default function ResetPasswordPage() {
   const [token, setToken] = useState<string | null>(null);
@@ -34,7 +34,7 @@ export default function ResetPasswordPage() {
 
   return (
     <main className="page page-narrow">
-      <Link className="wordmark" href="/">SEctOr</Link>
+      <Wordmark />
       <div className="page-head" style={{ marginTop: "var(--s-7)" }}>
         <h1 className="headline">Choose a new password</h1>
       </div>
@@ -46,7 +46,7 @@ export default function ResetPasswordPage() {
         </div>
       )}
       {token && !done && (
-        <form onSubmit={handleSubmit}>
+        <form className="card auth-card" onSubmit={handleSubmit}>
           <Field label="New password" hint="At least 10 characters. You will be signed out on every other device.">
             <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={10} required />
           </Field>

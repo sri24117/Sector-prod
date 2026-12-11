@@ -43,7 +43,7 @@ function CampaignStudio({ me }: { me: Me }) {
     });
   }
   return <>
-    <div className="workspace-page-head"><PageHead title="Campaign Studio">One story. A clear purpose. The right channels.</PageHead><Link href="/content" className="btn btn-quiet">Open content library ↗</Link></div>
+    <div className="workspace-page-head"><PageHead title="Campaign Studio">One story. A clear purpose. The right channels.</PageHead><Link href="/content" className="btn btn-quiet">Open content library →</Link></div>
     <div className="studio-stats"><div><span>Content pieces</span><strong>{assets.length}</strong></div><div><span>Approved or exported</span><strong>{assets.filter((item) => item.status !== "draft").length}</strong></div><div><span>Planned posts</span><strong>{entries.length}</strong></div><div><span>Distribution</span><strong className="stat-word">{connection.connected ? "Postiz connected" : "Manual handoff"}</strong></div></div>
     <Message text={message} /><Message text={success} tone="ok" />
     {loading ? <p className="workspace-loading" role="status">Opening your campaign workspace…</p> : assets.length === 0 ? <div className="studio-empty"><h2>Start with a story worth sharing</h2><p>Create a draft, bring the facts, and review it before distribution.</p><Link className="btn" href="/content?tab=create">Create your first draft</Link></div> : <div className="campaign-grid">
@@ -73,7 +73,7 @@ function CampaignStudio({ me }: { me: Me }) {
             const result = await api<{ receipts: typeof receipt; duplicate: boolean }>(`/content/${asset!.id}/postiz-draft`, { method: "POST", body: { revision: asset!.revision, integrationIds: selectedChannels, confirm: true } });
             setReceipt(result.receipts); setConfirmed(false); setSuccess(result.duplicate ? "This version was already sent to those channels. Its existing Postiz drafts are ready for review." : "Drafts created in Postiz. Open Postiz to add media, review and publish.");
           })}>{busy ? "Sending…" : "Send as Postiz drafts"}</button></>}
-          {!!receipt.length && <div className="readiness-note"><strong>{receipt.length} Postiz drafts ready for review</strong><ul>{receipt.map((item) => <li key={item.postId} className="small">Draft reference: {item.postId}</li>)}</ul><a href="https://postiz.com" target="_blank" rel="noreferrer">Open Postiz ↗</a></div>}
+          {!!receipt.length && <div className="readiness-note"><strong>{receipt.length} Postiz drafts ready for review</strong><ul>{receipt.map((item) => <li key={item.postId} className="small">Draft reference: {item.postId}</li>)}</ul><a href="https://postiz.com" target="_blank" rel="noreferrer">Open Postiz →</a></div>}
         </>}
       </>}
       {caps && <p className="small muted">Your plan: {caps.plan}. Automatic social publishing remains unavailable in SEctOr.</p>}

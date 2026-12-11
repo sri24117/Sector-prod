@@ -466,3 +466,154 @@ a.metric-badge-icon:hover { background: var(--brand-soft); color: var(--brand); 
 .mobile-menu-btn .sidebar-icon { color: var(--ink); }
 .mobile-menu-btn { border-radius: 8px; }
 .mobile-menu-btn:hover { background: var(--surface-hover); }
+
+/* =====================================================================
+   Frontend spec pass (docs/specs/frontend.md): unified score, public
+   pages, sessions, review queue, and the remaining workspace pages.
+   ===================================================================== */
+
+/* ---------- Score: small size, "not scored", compact row form ---------- */
+.score-ring[data-size="sm"] { width: 104px; height: 104px; }
+.score-ring[data-size="sm"] .score-num { font-size: 30px; }
+.score-ring[data-size="sm"] .score-of { font-size: 11px; }
+.score-ring[data-tone="none"] { --ring: var(--line); }
+.score-ring[data-tone="none"] .score-num { color: var(--ink-muted); }
+.row-score {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 17px; font-variant-numeric: tabular-nums; color: var(--ink);
+}
+.row-score .tone-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); flex: none; }
+.row-score[data-tone="good"] .tone-dot { background: var(--brand); }
+.row-score[data-tone="low"] .tone-dot { background: #c2571f; }
+.row-score[data-tone="none"] { color: var(--ink-muted); }
+
+/* Full report head: ring, then what it is, then website health */
+.report-head { justify-content: flex-start; align-items: center; gap: 20px 28px; }
+.report-head-body { flex: 1; min-width: 220px; display: grid; gap: 6px; }
+.report-health {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+  margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line);
+}
+.report-health b { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--amber); }
+.report-health b[data-good] { color: var(--brand); }
+.research-score-wrap .score-ring { flex: none; }
+.pillar-panel .card-head { align-items: center; }
+
+/* Research pillars: a calm segmented control */
+.pillar-tabs {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow-card);
+}
+.pillar-tab {
+  border: 1px solid transparent; border-radius: 9px; background: none;
+  color: var(--ink-secondary); padding: 8px 14px;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.pillar-tab:hover { color: var(--ink); background: var(--paper); border-color: transparent; }
+.pillar-tab[aria-selected="true"] { background: var(--ink); color: #fff; border-color: var(--ink); box-shadow: none; }
+.pillar-tab-score { border-left-color: currentColor; color: inherit; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.pillar-tab:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* ---------- Public pages: wordmark, auth card ---------- */
+.wordmark-brand {
+  display: inline-flex; align-items: center; gap: 9px;
+  color: var(--ink); text-decoration: none;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-weight: 700; font-size: 17px; letter-spacing: -0.02em;
+}
+.wordmark-brand svg { color: var(--brand); }
+.wordmark-brand:hover { color: var(--ink); }
+.page-narrow { padding-top: 40px; }
+.page-narrow .headline { font-family: var(--font-sans), system-ui, sans-serif; font-weight: 700; letter-spacing: -0.028em; }
+.auth-card { padding: 28px; margin-top: 4px; }
+.auth-card > .field:first-child, .auth-card > :first-child { margin-top: 0; }
+.auth-card .actions { margin-top: 24px; }
+.auth-notice { width: 100%; margin: 0; }
+.auth-notice a { color: var(--brand-strong); font-weight: 600; }
+@media (max-width: 560px) { .auth-card { padding: 20px; border-radius: 14px; } }
+
+/* ---------- Loading skeletons (no "Loading…" lines where layout is known) ---------- */
+.skeleton-rows { display: grid; gap: 10px; margin: 8px 0; }
+.skeleton-rows span {
+  display: block; height: 56px; border-radius: 12px;
+  background: var(--line);
+  animation: skeleton 1.6s ease-in-out infinite alternate;
+}
+@keyframes skeleton { from { opacity: 0.45; } to { opacity: 0.9; } }
+
+/* ---------- Sessions and devices ---------- */
+.sessions-card { display: grid; gap: 14px; }
+.session-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.session-row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 0; border-top: 1px solid var(--line);
+}
+.session-row:first-child { border-top: 0; }
+.session-icon {
+  width: 36px; height: 36px; flex: none; border-radius: 10px;
+  display: grid; place-items: center;
+  background: var(--paper); color: var(--ink-secondary); border: 1px solid var(--line);
+}
+.session-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.session-main strong { font-weight: 600; }
+.sessions-card .actions { margin-top: 0; }
+
+/* ---------- Content Studio: review queue ---------- */
+.review-queue { margin-bottom: 24px; padding: 22px 24px; }
+.review-queue-title { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 650; letter-spacing: -0.015em; margin-top: 4px; }
+.review-count {
+  min-width: 24px; height: 24px; padding: 0 8px; border-radius: 999px;
+  display: inline-grid; place-items: center;
+  background: var(--brand-soft); color: var(--brand-strong); font-size: 12.5px; font-weight: 700;
+}
+.review-list { list-style: none; margin: 14px 0 0; padding: 0; }
+.review-item { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.review-item-main { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.review-item-title { overflow-wrap: anywhere; }
+.review-item .chips { margin: 0; }
+.chip-ai { display: inline-flex; align-items: center; gap: 5px; background: var(--paper); color: var(--ink); border-color: var(--line); }
+.consent-gap {
+  display: inline-flex; align-items: center; gap: 8px; width: fit-content;
+  padding: 6px 10px; border-radius: 8px;
+  background: color-mix(in srgb, var(--amber) 9%, transparent);
+  color: var(--amber); font-size: 13px; font-weight: 500;
+}
+.consent-gap .mark { color: var(--amber); }
+.notice-inline { display: inline-flex; align-items: center; gap: 6px; color: var(--brand); }
+
+/* ---------- Workspace pages: one type family, quieter chrome ---------- */
+.content-sheet h2, .studio-empty h2 {
+  font-family: var(--font-sans), system-ui, sans-serif; font-weight: 650; letter-spacing: -0.022em;
+}
+.content-sheet h2 { font-size: 24px; }
+.content-sheet .draft-body { font-family: var(--font-display), Georgia, serif; font-size: 16.5px; }
+.content-sheet, .content-register-item, .studio-empty { border-radius: var(--radius-card); }
+.content-sheet { box-shadow: var(--shadow-card); }
+.content-register-item { transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out); }
+.content-register-item.selected { border-color: var(--brand); box-shadow: inset 3px 0 var(--brand); }
+.studio-stats { border-radius: 16px; box-shadow: var(--shadow-card); }
+.studio-stats strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.workspace-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--brand); }
+.workspace-tabs button:focus-visible, .content-register-item:focus-visible { outline-color: var(--brand); }
+.studio-empty { border-style: solid; border-color: var(--line); box-shadow: var(--shadow-card); }
+.segmented-control { border-radius: 10px; }
+.segmented-control button[aria-pressed="true"] { box-shadow: var(--shadow-card); }
+.checkbox-row input, .channel-choice input { accent-color: var(--brand); }
+.channel-choice:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+.readiness-note { border-radius: 12px; background: var(--paper); }
+.status-badge[data-tone="success"] { background: var(--brand-soft); color: var(--brand-strong); }
+.status-badge[data-tone="attention"] { border-color: var(--amber); }
+.matrix-status-yes { display: inline-flex; align-items: center; gap: 4px; color: var(--brand); }
+.matrix-status-soon { color: var(--amber); }
+.pricing-card { border-radius: 16px; box-shadow: var(--shadow-card); }
+.pricing-card[data-featured] { border-color: var(--brand); }
+.pricing-features .mark { color: var(--brand); flex: none; }
+
+@media (max-width: 880px) {
+  .review-item, .session-row { flex-wrap: wrap; }
+  .pillar-tabs { display: flex; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-rows span { animation: none; }
+}

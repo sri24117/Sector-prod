@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Mark, Wordmark } from "../../lib/ui";
 
 import { useState, useEffect } from "react";
 import type { Plan } from "@sector/shared/plans";
@@ -57,7 +58,7 @@ export default function PricingPage() {
     <main className="page">
       {/* Top Navigation */}
       <header className="shell-top" style={{ marginBottom: "var(--s-7)" }}>
-        <Link className="wordmark" href="/">SEctOr</Link>
+        <Wordmark />
         <div className="shell-user">
           <Link className="small" href="/">Run audit</Link>
           <Link className="small" href="/login">Log in</Link>
@@ -134,7 +135,7 @@ export default function PricingPage() {
                 <ul className="pricing-features">
                   {plan.live.map((feat, i) => (
                     <li key={`live-${i}`}>
-                      <span className="mark mark-pass" aria-hidden="true">✓</span>
+                      <Mark passed />
                       <span>{feat}</span>
                     </li>
                   ))}
@@ -185,7 +186,7 @@ export default function PricingPage() {
               <tr>
                 <th scope="col" style={{ width: "40%" }}>Feature</th>
                 <th scope="col">Free</th>
-                <th scope="col" style={{ background: "rgba(31, 77, 59, 0.05)" }}>Starter</th>
+                <th scope="col" style={{ background: "var(--brand-soft)" }}>Starter</th>
                 <th scope="col">Growth</th>
                 <th scope="col">Pro</th>
               </tr>
@@ -205,7 +206,7 @@ export default function PricingPage() {
                       {row.name}
                     </th>
                     <td><StatusCell val={row.free} /></td>
-                    <td style={{ background: "rgba(31, 77, 59, 0.03)" }}><StatusCell val={row.starter} /></td>
+                    <td style={{ background: "var(--brand-soft)" }}><StatusCell val={row.starter} /></td>
                     <td><StatusCell val={row.growth} /></td>
                     <td><StatusCell val={row.pro} /></td>
                   </tr>

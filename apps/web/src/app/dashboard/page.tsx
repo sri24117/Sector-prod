@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../../lib/api";
-import { AppShell, FindingList, Mark, RenderCaveat, when, type FindingLike, type Me } from "../../lib/ui";
+import { AppShell, FindingList, Mark, RenderCaveat, RowScore, when, type FindingLike, type Me } from "../../lib/ui";
 import { checkCopy, pointsFor } from "../../lib/checks";
 import { hasFeature, normalizePlan, PLAN_NAMES } from "@sector/shared/plans";
 
@@ -83,7 +83,7 @@ function Overview({ me }: { me: Me }) {
         {/* Metric 1: Featured Emerald Card - Overall Health Score */}
         <div className="metric-card metric-card-featured">
           <div className="metric-header">
-            <span className="metric-title">Overall score</span>
+            <span className="metric-title">Visibility score</span>
             <span className="metric-badge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg></span>
           </div>
           <div className="metric-value-wrap">
@@ -249,18 +249,7 @@ function Overview({ me }: { me: Me }) {
                       <br />
                       <span className="small muted">{when(a.createdAt)}</span>
                     </span>
-                    <span
-                      style={{
-                        padding: "2px 8px",
-                        borderRadius: "6px",
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        background: a.score >= 70 ? "rgba(8, 122, 80, 0.1)" : "rgba(23, 26, 25, 0.08)",
-                        color: a.score >= 70 ? "var(--emerald)" : "var(--ink)",
-                      }}
-                    >
-                      {a.score}/100
-                    </span>
+                    <RowScore value={a.score} />
                   </li>
                 ))}
               </ul>
@@ -310,8 +299,8 @@ function Overview({ me }: { me: Me }) {
                 </p>
               )}
               {Array.isArray(alerts) && alerts.length === 0 && (
-                <p className="small" style={{ color: "var(--status-success)" }}>
-                  ✓ No open compliance alerts on record.
+                <p className="small notice-inline">
+                  <Mark passed /> No open compliance alerts on record.
                 </p>
               )}
               {Array.isArray(alerts) && alerts.length > 0 && (

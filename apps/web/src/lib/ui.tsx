@@ -150,6 +150,11 @@ export function BrandMark({ size = 20 }: { size?: number }) {
   );
 }
 
+/** The public-page wordmark: the brand mark plus the name, linking home. */
+export function Wordmark() {
+  return <Link className="wordmark wordmark-brand" href="/" aria-label="SEctOr home"><BrandMark size={22} /><span>SEctOr</span></Link>;
+}
+
 const NAV_PLATFORM = [
   { href: "/dashboard", label: "Overview", icon: DashboardIcon },
   { href: "/audits", label: "Audits & Fixes", icon: AuditsIcon },
@@ -432,36 +437,50 @@ export function Message({ text, tone = "attention" }: { text: string | null; ton
 export const GOOD_SCORE = 70;
 
 /** The product's one orchestrated moment: 0 → score over ~600ms, the rule drawing in sync. */
-export function Score({ value, animate = true }: { value: number; animate?: boolean }) {
-  const [shown, setShown] = useState(animate ? 0 : value);
+/** The score tone shared by every surface: good at GOOD_SCORE or more, fair from 40, low below. */
+export function scoreTone(value: number): "good" | "fair" | "low" {
+  return value >= GOOD_SCORE ? "good" : value >= 40 ? "fair" : "low";
+}
+
+/** The one score ring (docs/specs/frontend.md §3). `null` means "not scored", never 0. */
+export function Score({ value, animate = true, label = "Score", size = "lg" }: { value: number | null; animate?: boolean; label?: string; size?: "lg" | "sm" }) {
+  const target = value ?? 0;
+  const [shown, setShown] = useState(animate ? 0 : target);
   const frame = useRef<number>();
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!animate || reduce) { setShown(value); return; }
+    if (!animate || reduce || value === null) { setShown(target); return; }
     const start = performance.now();
     const tick = (t: number) => {
       const p = Math.min(1, (t - start) / 900);
-      setShown(Math.round(value * (1 - Math.pow(1 - p, 3))));
+      setShown(Math.round(target * (1 - Math.pow(1 - p, 3))));
       if (p < 1) frame.current = requestAnimationFrame(tick);
     };
     frame.current = requestAnimationFrame(tick);
     return () => { if (frame.current) cancelAnimationFrame(frame.current); };
-  }, [value, animate]);
-  const progress = value === 0 ? 0 : shown / 100;
-  const tone = value >= GOOD_SCORE ? "good" : value >= 40 ? "fair" : "low";
+  }, [value, animate, target]);
+  const progress = value === null || value === 0 ? 0 : shown / 100;
+  const tone = value === null ? "none" : scoreTone(value);
   const r = 52, c = 2 * Math.PI * r;
   return (
-    <div className="score score-ring" data-tone={tone} role="img" aria-label={`Score ${value} out of 100`}>
+    <div className="score score-ring" data-tone={tone} data-size={size} role="img"
+      aria-label={value === null ? `${label}: not scored yet` : `${label} ${value} out of 100`}>
       <svg className="score-svg" viewBox="0 0 120 120" aria-hidden="true">
         <circle className="score-track" cx="60" cy="60" r={r} />
         <circle className="score-arc" cx="60" cy="60" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - progress)} />
       </svg>
       <span className="score-center" aria-hidden="true">
-        <span className="score-num">{shown}</span>
-        <span className="score-of">out of 100</span>
+        <span className="score-num">{value === null ? "—" : shown}</span>
+        <span className="score-of">{value === null ? "Not scored yet" : "out of 100"}</span>
       </span>
     </div>
   );
+}
+
+/** Compact score for lists and history: the number with a tone dot. */
+export function RowScore({ value }: { value: number | null }) {
+  if (value === null) return <span className="row-score" data-tone="none">—</span>;
+  return <span className="row-score" data-tone={scoreTone(value)}><span className="tone-dot" aria-hidden="true" />{value}</span>;
 }
 
 /** PRODUCT.md: the crawler reads raw HTML only, and the UI must say so wherever a score is shown. */
@@ -592,12 +611,13 @@ export function AuditSummary({ url, audited, score, items, fresh }: {
   const passing = items.length - failing.length;
   return (
     <section className="card audit-summary reveal" aria-label="Audit result">
-      <Score value={score} animate={fresh} />
+      <Score value={score} animate={fresh} label="Visibility score" />
       <div className="audit-summary-body">
+        <p className="eyebrow">Visibility score · {items.length} weighted checks</p>
         <p className="finding-title" style={{ overflowWrap: "anywhere" }}>{url}</p>
         <p className="small">Audited {audited}</p>
         <div className="audit-facts">
-          <span className="audit-fact"><b>{passing}</b><span>checks passing</span></span>
+          <span className="audit-fact"><b>{passing} of {items.length}</b><span>checks passing</span></span>
           <span className="audit-fact"><b>{failing.length}</b><span>checks failing</span></span>
           <span className="audit-fact"><b>{points}</b><span>points available</span></span>
         </div>

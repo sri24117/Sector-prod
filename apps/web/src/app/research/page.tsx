@@ -348,7 +348,7 @@ function ResearchAuditView({ me }: { me: Me }) {
             </div>
 
             <div className="research-score-wrap">
-              <Score value={activeAudit.overallScore ?? 0} animate={false} />
+              <Score value={activeAudit.overallScore} animate={false} label="Research score" />
             </div>
           </section>
 
@@ -395,12 +395,7 @@ function ResearchAuditView({ me }: { me: Me }) {
                     {PILLAR_META[activePillar].desc}
                   </p>
                 </div>
-                <div style={{ textAlign: "right" }}>
-                  <span className="score-num" style={{ fontSize: "40px" }}>
-                    {pillarScores[activePillar] ?? "—"}
-                  </span>
-                  <span className="small muted" style={{ display: "block" }}>out of 100</span>
-                </div>
+                <Score value={pillarScores[activePillar]} animate={false} size="sm" label={PILLAR_META[activePillar].label} />
               </div>
             </div>
 
