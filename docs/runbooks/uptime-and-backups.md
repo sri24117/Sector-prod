@@ -4,7 +4,7 @@ Both were blocking items in `go-live-checklist.md` Phase 3. Real organisation da
 
 ## Backups
 
-**What runs:** the `backup` service in `docker-compose.yml` runs `infra/backup.sh`, which takes a `pg_dump` (custom format, compressed) every day at 21:30 UTC (03:00 IST) into `./backups/` on the server and deletes dumps older than 14 days (`BACKUP_KEEP_DAYS`). A file only gets its final name once the dump finished, so a half-written file never looks like a good backup.
+**What runs:** the `backup` service in `docker-compose.yml` runs `infra/backup.sh`, which takes a `pg_dump` (custom format, compressed) every day at 21:30 UTC (03:00 IST) into `./backups/` on the server and deletes dumps older than 14 days (`BACKUP_KEEP_DAYS`). A file only gets its final name once the dump finished and `pg_restore --list` can read it back, so a half-written or corrupt file never looks like a good backup.
 
 **Check it's working:**
 ```bash
@@ -21,8 +21,11 @@ docker compose exec backup /bin/sh /backup.sh --once
 ```bash
 docker compose stop api worker
 docker compose exec backup pg_restore --clean --if-exists --no-owner -d sector /backups/sector-<stamp>.dump
+docker compose run --rm api npm run migrate   # re-applies the worker role and its grants
 docker compose start api worker
 ```
+On a brand-new server the dump's `GRANT ... TO sector_worker` lines print `role does not exist`
+errors; they are harmless, and the `migrate` step above creates the role and its grants.
 Practise once on a scratch database before you need it for real:
 ```bash
 docker compose exec postgres psql -U sector -d postgres -c 'CREATE DATABASE restore_test'

@@ -12,6 +12,7 @@
     "clean": "rm -rf dist .turbo",
     "generate": "drizzle-kit generate",
     "migrate": "tsx src/migrate.ts",
+    "worker-role": "tsx src/apply-worker-role.ts",
     "confirm-fcra": "tsx src/confirm-fcra.ts"
   },
   "dependencies": {

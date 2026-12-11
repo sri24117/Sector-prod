@@ -127,9 +127,11 @@ services:
     restart: unless-stopped
     # Only what the worker uses, not the whole .env: it runs Chromium on untrusted sites, so it
     # holds no encryption key, LLM key or OAuth secret. Add a variable here only if the worker reads it.
+    # Its database login is the least-privilege worker role, never the owner URL
+    # (docs/specs/database.md §1). `npm run migrate` in the api container creates the role.
     environment:
       NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL:?set in .env}
+      DATABASE_URL: ${WORKER_DATABASE_URL:?set in .env}
       REDIS_URL: ${REDIS_URL:?set in .env}
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
     # Lets Chromium create the user namespaces its renderer sandbox needs; without it the
