@@ -1,0 +1,31 @@
+# Runs the SEctOr Companion plugin on a throwaway WordPress (plugins/wordpress/test-kit)
+# on the oldest supported and the current release. Only when the plugin or the kit changes.
+name: WordPress plugin
+
+on:
+  pull_request:
+    paths: ["plugins/wordpress/**", ".github/workflows/wordpress-plugin.yml"]
+  push:
+    branches: [main]
+    paths: ["plugins/wordpress/**", ".github/workflows/wordpress-plugin.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp-plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-kit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        wp: ["6.4", "7.2"] # keep 6.4 in step with "Requires at least" in the plugin header
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: plugins/wordpress/test-kit/run.sh
+        env:
+          WP_VERSION: ${{ matrix.wp }}

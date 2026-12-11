@@ -1,0 +1,51 @@
+# Local development override: the whole stack on this machine, on localhost only.
+#
+#   cp .env.example .env            # then set POSTGRES_PASSWORD, SESSION_SECRET,
+#                                   # JWT_SECRET and CREDENTIAL_ENCRYPTION_KEY
+#   docker compose -f docker-compose.yml -f infra/compose.local.yml up --build
+#   docker compose -f docker-compose.yml -f infra/compose.local.yml run --rm api npm run migrate
+#
+# Then open http://localhost:3000 (web) and http://localhost:4000/health (API).
+#
+# What it changes, and nothing else:
+#   1. Caddy and the backup container are not started (profiles).
+#   2. web and api publish 127.0.0.1:3000 and 127.0.0.1:4000, loopback only.
+#   3. api and worker reach Postgres and Redis by service name. DATABASE_URL and
+#      REDIS_URL are built from POSTGRES_* here, so the localhost values in .env
+#      keep working for `pnpm dev` on the host.
+#   4. APP_URL / NEXT_PUBLIC_API_URL are pinned to localhost over http, which turns
+#      off the Secure cookie flag and HSTS (see apps/api/src/lib/https.ts).
+# The containers still run production builds (NODE_ENV=production). For hot reload,
+# run only `docker compose up -d postgres redis` and `pnpm dev` on the host.
+
+x-local-db: &local-db
+  DATABASE_URL: postgresql://${POSTGRES_USER:-sector}:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/${POSTGRES_DB:-sector}
+  REDIS_URL: redis://redis:6379
+
+services:
+  proxy:
+    profiles: ["caddy"]
+
+  backup:
+    profiles: ["backup"]
+
+  api:
+    ports: ["127.0.0.1:4000:4000"]
+    environment:
+      <<: *local-db
+      APP_URL: http://localhost:3000
+      API_URL: http://localhost:4000
+      TRUST_PROXY: ""
+
+  web:
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:4000
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      APP_URL: http://localhost:3000
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+
+  worker:
+    environment:
+      <<: *local-db
