@@ -307,3 +307,14 @@ The result is one map rather than a stack of finding cards. Approved by the prod
 - Below 880px the sheet sits under the register, and selecting a check scrolls it into view. On a desktop the two columns are 416px and fluid.
 
 **Unchanged:** motion budget (`--dur-1` press, `--dur-2` selection and hover, `--dur-3` one reveal), the drawn marks, AA status words, the reduced-motion rule, and no shadows anywhere.
+
+## Design system v2: "Calm premium" (2026-12-11)
+
+Requested by the product owner, who asked for a simpler, more premium enterprise feel (CRED as the reference) and supplied the builder playbook as the brief. It supersedes the rules above where they conflict. Tokens and component rules live in `src/app/theme.css`, loaded after `globals.css`.
+
+- **Shell:** a deep ink sidebar (`--side-bg`) with sentence-case group labels, 1.6px line icons, and a white-on-ink active pill with a bright brand edge. The topbar is translucent over the canvas.
+- **Colour:** one brand green (`--brand`, 6.6:1 on white), amber (`--amber`, 5.4:1) for "needs attention", ink neutrals. No gradients and no glows.
+- **Type:** Public Sans only, 400 to 700. Numbers are tight (-0.03em) and tabular. Newsreader is kept only for long-form content previews.
+- **Cards:** white surface, 16px radius, hairline, a two-step shadow that deepens and lifts 2px on hover. The featured metric is an ink card.
+- **Score:** a ring that fills over 900ms with an ease-out count-up. Brand at 70 or more, amber from 40 to 69, rust below 40, always with the number and "out of 100".
+- **Motion:** one curve (`--ease-out`) and three durations (140, 220 and 420ms). Content rises 8px on page load with a 40 to 50ms stagger, and buttons press to 0.985. Everything turns off under `prefers-reduced-motion`.

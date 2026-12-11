@@ -111,14 +111,53 @@ function LogOutIcon({ className = "sidebar-icon" }: { className?: string }) {
   );
 }
 
+function CampaignIcon({ className = "sidebar-icon" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+    </svg>
+  );
+}
+
+function PeersIcon({ className = "sidebar-icon" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8" />
+      <path d="M18.5 14.2A6.5 6.5 0 0 1 21.5 20" />
+    </svg>
+  );
+}
+
+function PlusIcon({ className = "btn-icon" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+/** The SEctOr mark: a circle with one sector filled, the measured share of visibility. */
+export function BrandMark({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.25" stroke="currentColor" strokeWidth="2" opacity="0.45" />
+      <path d="M12 12V3.75A8.25 8.25 0 0 1 20.25 12Z" fill="currentColor" />
+    </svg>
+  );
+}
+
 const NAV_PLATFORM = [
   { href: "/dashboard", label: "Overview", icon: DashboardIcon },
   { href: "/audits", label: "Audits & Fixes", icon: AuditsIcon },
   { href: "/research", label: "Website Research", icon: ResearchIcon },
   { href: "/calendar", label: "Editorial Calendar", icon: CalendarIcon },
   { href: "/content", label: "Content Studio", icon: ContentIcon },
-  { href: "/campaigns", label: "Campaign Studio", icon: CalendarIcon },
-  { href: "/competitors", label: "Brand & Peers", icon: ResearchIcon },
+  { href: "/campaigns", label: "Campaign Studio", icon: CampaignIcon },
+  { href: "/competitors", label: "Brand & Peers", icon: PeersIcon },
   { href: "/ad-grants", label: "Google Ad Grants", icon: AdGrantsIcon },
 ];
 
@@ -217,9 +256,7 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
         <div className="sidebar-header">
           <Link href="/dashboard" className="sidebar-brand">
             <div className="sidebar-brand-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-              </svg>
+              <BrandMark />
             </div>
             <div className="sidebar-brand-text">
               <span className="sidebar-brand-name">SEctOr</span>
@@ -330,8 +367,9 @@ export function AppShell({ children }: { children: (me: Me) => ReactNode }) {
           </div>
 
           <div className="topbar-right">
-            <Link href="/" className="btn btn-quiet" style={{ padding: "6px 14px", minHeight: "34px", fontSize: "12.5px" }}>
-              <span>New Audit</span>
+            <Link href="/" className="btn btn-quiet btn-sm">
+              <PlusIcon />
+              <span>New audit</span>
             </Link>
             <Link href="/plan" className="topbar-plan-chip" title="Active Plan">
               <span className="chip-dot" />
@@ -402,7 +440,7 @@ export function Score({ value, animate = true }: { value: number; animate?: bool
     if (!animate || reduce) { setShown(value); return; }
     const start = performance.now();
     const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / 600);
+      const p = Math.min(1, (t - start) / 900);
       setShown(Math.round(value * (1 - Math.pow(1 - p, 3))));
       if (p < 1) frame.current = requestAnimationFrame(tick);
     };
@@ -410,11 +448,18 @@ export function Score({ value, animate = true }: { value: number; animate?: bool
     return () => { if (frame.current) cancelAnimationFrame(frame.current); };
   }, [value, animate]);
   const progress = value === 0 ? 0 : shown / 100;
+  const tone = value >= GOOD_SCORE ? "good" : value >= 40 ? "fair" : "low";
+  const r = 52, c = 2 * Math.PI * r;
   return (
-    <div className="score" role="img" aria-label={`Score ${value} out of 100`}>
-      <span className="score-num" aria-hidden="true">{shown}</span>
-      <span className="score-rule" aria-hidden="true" data-good={value >= GOOD_SCORE ? "" : undefined} style={{ ["--score-progress" as string]: progress }} />
-      <span className="score-of" aria-hidden="true">out of 100</span>
+    <div className="score score-ring" data-tone={tone} role="img" aria-label={`Score ${value} out of 100`}>
+      <svg className="score-svg" viewBox="0 0 120 120" aria-hidden="true">
+        <circle className="score-track" cx="60" cy="60" r={r} />
+        <circle className="score-arc" cx="60" cy="60" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - progress)} />
+      </svg>
+      <span className="score-center" aria-hidden="true">
+        <span className="score-num">{shown}</span>
+        <span className="score-of">out of 100</span>
+      </span>
     </div>
   );
 }
