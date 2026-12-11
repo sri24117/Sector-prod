@@ -14,3 +14,7 @@ export async function withAuditSlot<T>(fn: () => Promise<T>): Promise<{ value: T
 }
 
 export const BUSY = { error: "busy", message: "SEctOr is running a lot of audits right now. Try again in a minute." } as const;
+
+// How long one crawl may take. NGO sites on shared hosting often need well over 10 seconds
+// on a cold first load (measured 2026-12-11), and a timeout gives the visitor no result at all.
+export const AUDIT_TIMEOUT_MS = 25_000;

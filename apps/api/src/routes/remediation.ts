@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { runAudit } from "@sector/crawler";
+import { AUDIT_TIMEOUT_MS } from "../lib/audit-slots.js";
 import { verifyWordPressCredentials, applyJsonLdSchema, readJsonLdSchema, type WordPressCredentials } from "@sector/connectors";
 import { scopedDb } from "@sector/db";
 import { authenticate, requireRole, logSecurityEvent } from "../auth/middleware.js";
@@ -100,7 +101,7 @@ export async function registerRemediationRoutes(app: FastifyInstance): Promise<v
       await applyJsonLdSchema(p.creds, p.payload.jsonLd, p.payload.previous);
       applied = true;
       await db.remediationLogs.update(logId, { status: "applied_unverified", detail: "Change accepted by WordPress; verification pending." });
-      const after = await runAudit(p.creds.siteUrl, { allowUrl: isSafePublicUrl, signal: AbortSignal.timeout(15_000) });
+      const after = await runAudit(p.creds.siteUrl, { allowUrl: isSafePublicUrl, signal: AbortSignal.timeout(AUDIT_TIMEOUT_MS) });
       await db.audits.create({ url: after.url, score: after.score, runAt: new Date(after.runAt), checks: after.checks });
       const current = await readJsonLdSchema(p.creds);
       const verified = fingerprint(current) === fingerprint(p.payload.jsonLd) && after.checks.some((c) => c.checkId === "schema" && c.passed);

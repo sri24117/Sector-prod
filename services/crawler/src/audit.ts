@@ -31,6 +31,24 @@ export interface AuditResult {
   score: number;
   runAt: string;
   checks: CheckResult[];
+  /** How long the homepage HTML took to arrive, redirects included. Informational only:
+   * it is not part of the score. A full speed test is in the full report (Lighthouse). */
+  speed: { responseMs: number; slow: boolean; detail: string };
+}
+
+/** Above this, a visitor on a phone is already waiting before anything can render. */
+export const SLOW_RESPONSE_MS = 3_000;
+
+export function describeSpeed(responseMs: number): AuditResult["speed"] {
+  const seconds = (responseMs / 1000).toFixed(1);
+  const slow = responseMs > SLOW_RESPONSE_MS;
+  return {
+    responseMs,
+    slow,
+    detail: slow
+      ? `Your homepage took ${seconds} seconds just to arrive, before any images or scripts. Many visitors leave after about 3 seconds. The full report includes a complete speed test.`
+      : `Your homepage arrived in ${seconds} seconds. The full report includes a complete speed test.`,
+  };
 }
 
 const AI_CRAWLER_UA_TOKENS = [
@@ -211,25 +229,89 @@ function checkFaqPairs($: cheerio.CheerioAPI): CheckResult {
   };
 }
 
+// Text a visitor actually reads: no code, styles, icons or menus. cheerio's .text() on <body>
+// includes <script>/<style> contents, which made any CSS colour or tracking ID count as a "stat".
+export function visibleText($: cheerio.CheerioAPI): string {
+  const body = $("body").clone();
+  body.find("script, style, noscript, template, svg, iframe, nav, footer, [role=navigation], [aria-hidden=true]").remove();
+  return body.text().replace(/\s+/g, " ").trim();
+}
+
+// A figure with impact context: a percentage, an Indian or Western scale word, "500+", a
+// comma-grouped number, or a number followed by who/what it counts. Bare years, phone numbers
+// and icon names do not match.
+const SCALE = "lakhs?|crores?|million|billion|thousand|k\\b";
+const COUNTED = "children|child|girls?|boys?|women|men|youth|students?|families|households|people|persons|lives|villages?|schools?|districts?|states|communities|beneficiaries|volunteers|farmers|patients|meals|trees|years|partners|projects|programmes|programs|centres|centers";
+const STAT_RE = new RegExp(
+  `(?<![\\d+])(?:` +
+    `\\d+(?:\\.\\d+)?\\s?%` + // 87%
+    `|\\d[\\d,.]*\\s*(?:${SCALE})` + // 20 lakh, 10 million, 2.5 crore
+    `|\\d[\\d,]*\\+` + // 500+
+    `|\\d{1,3}(?:,\\d{2,3})+(?!\\d)` + // 10,000 or 1,00,000
+    `|\\d+(?:\\.\\d+)?\\s+(?:${COUNTED})\\b` + // 300 villages
+  `)`,
+  "i",
+);
+
+/** The first impact figure in the given text, or null. Exported for tests. */
+export function findImpactStat(text: string): string | null {
+  return STAT_RE.exec(text)?.[0].trim() ?? null;
+}
+
 function checkFrontLoadedStat($: cheerio.CheerioAPI): CheckResult {
-  const bodyText = $("body").text();
-  const totalLen = bodyText.length;
-  const firstThird = bodyText.slice(0, Math.floor(totalLen * 0.3));
-  const hasNumber = /\b\d[\d,.]*%?\b/.test(firstThird);
+  const text = visibleText($);
+  const stat = findImpactStat(text.slice(0, Math.floor(text.length * 0.3)));
   return {
     checkId: "front_loaded_stat",
     weight: 15,
-    passed: hasNumber,
-    detail: hasNumber
-      ? "A concrete stat/figure appears in the first 30% of content"
-      : "No concrete stat/figure found in the first 30% of content",
+    passed: stat !== null,
+    detail: stat
+      ? `A concrete impact figure ("${stat}") appears in the first 30% of visible content`
+      : "No concrete impact figure found in the first 30% of visible content",
   };
 }
 
-function checkFreshness($: cheerio.CheerioAPI, lastModifiedHeader?: string): CheckResult {
+// Some servers stamp every response with Last-Modified = now, which says nothing about the
+// content. A header this close to the response time is treated as generated, not a real date.
+const GENERATED_LAST_MODIFIED_MS = 5 * 60_000;
+
+export function meaningfulLastModified(lastModified?: string, responseDate?: string): boolean {
+  if (!lastModified) return false;
+  const modified = Date.parse(lastModified);
+  if (Number.isNaN(modified)) return false;
+  const served = responseDate && !Number.isNaN(Date.parse(responseDate)) ? Date.parse(responseDate) : Date.now();
+  return served - modified > GENERATED_LAST_MODIFIED_MS;
+}
+
+function schemaDate($: cheerio.CheerioAPI): string | null {
+  let found: string | null = null;
+  $('script[type="application/ld+json"]').each((_, el) => {
+    try {
+      const walk = (v: unknown): void => {
+        if (found) return;
+        if (Array.isArray(v)) v.forEach(walk);
+        else if (v && typeof v === "object") {
+          const o = v as Record<string, unknown>;
+          const d = o["dateModified"] ?? o["datePublished"];
+          if (typeof d === "string" && !Number.isNaN(Date.parse(d))) { found = d; return; }
+          if (o["@graph"]) walk(o["@graph"]);
+        }
+      };
+      walk(JSON.parse($(el).text()));
+    } catch {
+      // malformed JSON-LD is ignored here; the schema check reports it
+    }
+  });
+  return found;
+}
+
+function checkFreshness($: cheerio.CheerioAPI, lastModifiedHeader?: string, responseDate?: string): CheckResult {
   const hasTimeTag = $("time").length > 0;
-  const hasVisibleUpdated = /last\s+updated/i.test($("body").text());
-  const passed = hasTimeTag || hasVisibleUpdated || Boolean(lastModifiedHeader);
+  const hasVisibleUpdated = /\b(last\s+updated|last\s+reviewed|updated\s+on)\b/i.test(visibleText($));
+  const metaModified = $('meta[property="article:modified_time"]').attr("content")?.trim() || "";
+  const ldDate = schemaDate($);
+  const header = meaningfulLastModified(lastModifiedHeader, responseDate);
+  const passed = hasTimeTag || hasVisibleUpdated || Boolean(metaModified) || Boolean(ldDate) || header;
   return {
     checkId: "freshness",
     weight: 10,
@@ -238,9 +320,15 @@ function checkFreshness($: cheerio.CheerioAPI, lastModifiedHeader?: string): Che
       ? "<time> tag present"
       : hasVisibleUpdated
         ? "Visible 'last updated' text found"
-        : lastModifiedHeader
-          ? `Last-Modified header: ${lastModifiedHeader}`
-          : "No freshness signal found",
+        : ldDate
+          ? `Structured data date: ${ldDate}`
+          : metaModified
+            ? `Page modified date: ${metaModified}`
+            : header
+              ? `Last-Modified header: ${lastModifiedHeader}`
+              : lastModifiedHeader
+                ? "No freshness signal found (the server's Last-Modified date is just the time of the request)"
+                : "No freshness signal found",
   };
 }
 
@@ -261,6 +349,7 @@ export async function runAudit(startUrl: string, opts: RunAuditOptions = {}): Pr
   const allowUrl = opts.allowUrl ?? (async (u: string) => checkPublicUrl(u));
   let url = startUrl;
   let res;
+  const started = performance.now();
   for (let hop = 0; ; hop++) {
     if (!(await allowUrl(url))) throw new Error(`URL not allowed: ${url}`);
     res = await request(url, { headers: { "user-agent": UA }, dispatcher: net.dispatcher, signal: net.signal });
@@ -275,8 +364,10 @@ export async function runAudit(startUrl: string, opts: RunAuditOptions = {}): Pr
     throw new Error(`Homepage returned HTTP ${res.statusCode}; no assessment was produced.`);
   }
   const { text: html } = await readCapped(res.body, MAX_HTML_BYTES);
+  const speed = describeSpeed(Math.round(performance.now() - started));
   const $ = cheerio.load(html);
   const lastModified = res.headers["last-modified"] as string | undefined;
+  const responseDate = res.headers["date"] as string | undefined;
 
   const robots = await checkRobotsTxt(url, net);
   const llms = await checkLlmsTxt(url, net);
@@ -288,10 +379,10 @@ export async function runAudit(startUrl: string, opts: RunAuditOptions = {}): Pr
     checkHeadingHierarchy($),
     checkFaqPairs($),
     checkFrontLoadedStat($),
-    checkFreshness($, lastModified),
+    checkFreshness($, lastModified, responseDate),
   ];
 
   const score = checks.reduce((sum, c) => sum + (c.passed ? c.weight : 0), 0);
 
-  return { url, score, runAt: new Date().toISOString(), checks };
+  return { url, score, runAt: new Date().toISOString(), checks, speed };
 }

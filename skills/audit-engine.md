@@ -17,12 +17,14 @@ Grounded in `ngo-marcomm-toolkit/references/blog-seo-geo.md`, already implemente
 3. llms.txt presence at site root
 4. True H1/H2/H3 hierarchy (catches the WordPress/Elementor title-as-H2 bug)
 5. 3-6 genuine FAQ-style Q&A pairs (schema-first, heuristic fallback)
-6. A concrete stat/figure in the first 30% of visible content
-7. Freshness signal (`<time>` tag, visible "last updated" text, Last-Modified header as a weaker fallback)
+6. A concrete stat/figure in the first 30% of visible content (visible text only, no scripts, styles or menus; an impact figure such as "20 lakh", "87%", "500+" or "300 villages", not a bare year or phone number)
+7. Freshness signal (`<time>` tag, visible "last updated" text, schema `dateModified`/`datePublished`, `article:modified_time`, Last-Modified header as a weaker fallback that is ignored when it equals the time of the request)
 
 **Correction to carry into the build**, from research: do not market llms.txt as a meaningful GEO lever. Ahrefs' 2026 analysis of 137,000 domains found 97% of published llms.txt files receive zero AI-system requests; Google has stated publicly it does not support the file; only Perplexity is a confirmed consumer. Keep the check (it is free to run and free to fix) but weight it low and describe it internally as hygiene, not a growth lever, the current 5/100-point weighting in the v0 scorer is already about right, do not raise it.
 
 Weights: schema 20, robots.txt 15, llms.txt 5, heading hierarchy 15, FAQ pairs 20, front-loaded stat 15, freshness 10 = 100.
+
+Alongside the score (not part of it): the homepage response time, with a plain warning above 3 seconds. The full report runs Lighthouse for a real speed test.
 
 ## 3. New for Phase 1: multi-tenant, always-current, not single-shot
 

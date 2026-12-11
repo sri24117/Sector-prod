@@ -13,7 +13,8 @@ import { useState } from "react";
 import { AdGrantsBenchmarkCard, AuditMap, AuditSummary, JourneySteps, Message, RenderCaveat, when, type FindingLike } from "../lib/ui";
 import { track } from "../lib/api";
 
-interface AuditResult { url: string; score: number; runAt: string; checks: FindingLike[] }
+// speed is informational and not part of the score; older API builds may omit it.
+interface AuditResult { url: string; score: number; runAt: string; checks: FindingLike[]; speed?: { responseMs: number; slow: boolean; detail: string } }
 type State =
   | { status: "idle" }
   | { status: "loading" }
@@ -88,6 +89,12 @@ export default function AuditForm() {
                 items={result.checks}
                 fresh
               />
+
+              {result.speed && (
+                <div style={{ marginTop: "var(--s-4)" }}>
+                  <Message text={result.speed.detail} tone={result.speed.slow ? "attention" : "ok"} />
+                </div>
+              )}
 
               <RenderCaveat />
 

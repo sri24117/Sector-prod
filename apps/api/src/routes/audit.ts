@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { runAudit } from "@sector/crawler";
 import { assessUrl, isSafePublicUrl } from "../lib/ssrf.js";
-import { withAuditSlot, BUSY } from "../lib/audit-slots.js";
+import { withAuditSlot, BUSY, AUDIT_TIMEOUT_MS } from "../lib/audit-slots.js";
 import { recordFunnelEvent } from "../lib/funnel.js";
 
 // Slice 1 v1 — see docs/plans/feature-spec-slice1-audit-funnel-v1.md.
@@ -15,7 +15,7 @@ const AuditRequestSchema = z.object({
   url: z.string().min(1, "url is required"),
 });
 
-const CRAWL_TIMEOUT_MS = 10_000;
+const CRAWL_TIMEOUT_MS = AUDIT_TIMEOUT_MS;
 
 export function normalizeUrl(raw: string): string | null {
   const candidates = raw.includes("://") ? [raw] : [`https://${raw}`, `http://${raw}`];
