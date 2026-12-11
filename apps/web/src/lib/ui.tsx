@@ -613,9 +613,8 @@ export function AuditSummary({ url, audited, score, items, fresh }: {
     <section className="card audit-summary reveal" aria-label="Audit result">
       <Score value={score} animate={fresh} label="Visibility score" />
       <div className="audit-summary-body">
-        <p className="eyebrow">Visibility score · {items.length} weighted checks</p>
         <p className="finding-title" style={{ overflowWrap: "anywhere" }}>{url}</p>
-        <p className="small">Audited {audited}</p>
+        <p className="small">Audited {audited} · visibility score from {items.length} weighted checks</p>
         <div className="audit-facts">
           <span className="audit-fact"><b>{passing} of {items.length}</b><span>checks passing</span></span>
           <span className="audit-fact"><b>{failing.length}</b><span>checks failing</span></span>

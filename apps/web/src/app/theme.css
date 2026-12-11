@@ -617,3 +617,62 @@ a.metric-badge-icon:hover { background: var(--brand-soft); color: var(--brand); 
 @media (prefers-reduced-motion: reduce) {
   .skeleton-rows span { animation: none; }
 }
+
+/* =====================================================================
+   Polish pass (Impeccable craft floor + UI/UX Pro Max, Operate mode)
+   ===================================================================== */
+
+/* No one-sided bars on rounded boxes: full borders and tints instead */
+.sidebar-nav-item.active::before { content: none; }
+.next-step-card::after { content: none; }
+.next-step-card { border-color: color-mix(in srgb, var(--brand) 28%, var(--line)); }
+.content-register-item.selected {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand-soft) 55%, var(--surface));
+  box-shadow: 0 0 0 1px var(--brand);
+}
+.context-note, .evidence-box {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+/* Topbar: a solid surface, not decorative glass */
+.app-topbar {
+  background: var(--paper);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Product loads into the task: no orchestrated page-load sequence.
+   The score ring's count-up stays as the one authored moment. */
+.app-content-body > *, .metrics-grid > * { animation: none; }
+
+/* Browser surfaces from the palette */
+::selection { background: color-mix(in srgb, var(--brand) 22%, transparent); color: var(--ink); }
+.input, textarea, input { caret-color: var(--brand); }
+html { scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent; }
+a { text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.metric-value, .row-score, .score-num, .studio-stats strong, .audit-fact b, .area-num, .pricing-num { font-variant-numeric: tabular-nums; }
+
+/* Headings with their status chip on one line */
+.next-step-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.next-step-head .next-step-title { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
+.next-step-head .chip { flex: none; margin-top: 2px; }
+.sheet-meta { margin: -14px 0 18px; }
+.review-queue .card-head p { margin-top: 4px; }
+
+/* Spacing rhythm: more room above a heading than below it */
+.section + .section { margin-top: 40px; }
+.section-heading { margin-bottom: 14px; }
+
+/* Readable minimums: nothing under 12px */
+.score-ring[data-size="sm"] .score-of { font-size: 12px; }
+
+/* Touch: 44px targets on coarse pointers */
+@media (pointer: coarse) {
+  .btn, .btn-sm, .input, select.input, .pillar-tab, .workspace-tabs button, .sidebar-nav-item { min-height: 44px; }
+  .btn-link { min-height: 44px; display: inline-flex; align-items: center; }
+}
+.sidebar-brand-sub, .sidebar-plan-pill, .sidebar-user-role, .toggle-badge, .sidebar-group-title { font-size: 12px; }

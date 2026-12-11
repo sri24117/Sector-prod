@@ -169,13 +169,12 @@ function Overview({ me }: { me: Me }) {
                 aria-labelledby="next-step-title"
                 style={{ marginBottom: "var(--s-6)" }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--s-2)" }}>
-                  <span className="eyebrow">Recommended next step</span>
+                <div className="next-step-head">
+                  <h2 className="next-step-title" id="next-step-title">
+                    {step.title}
+                  </h2>
                   <span className="chip chip-win">Biggest win</span>
                 </div>
-                <h2 className="next-step-title" id="next-step-title" style={{ fontSize: "20px", fontWeight: 650, letterSpacing: "-0.02em", marginTop: "var(--s-1)" }}>
-                  {step.title}
-                </h2>
                 <p className="muted prose" style={{ marginTop: "var(--s-2)", fontSize: "13.5px" }}>
                   {step.body}
                 </p>

@@ -318,3 +318,11 @@ Requested by the product owner, who asked for a simpler, more premium enterprise
 - **Cards:** white surface, 16px radius, hairline, a two-step shadow that deepens and lifts 2px on hover. The featured metric is an ink card.
 - **Score:** a ring that fills over 900ms with an ease-out count-up. Brand at 70 or more, amber from 40 to 69, rust below 40, always with the number and "out of 100".
 - **Motion:** one curve (`--ease-out`) and three durations (140, 220 and 420ms). Content rises 8px on page load with a 40 to 50ms stagger, and buttons press to 0.985. Everything turns off under `prefers-reduced-motion`.
+
+### Polish rules (2026-12-11, Impeccable craft floor, Operate mode)
+
+- No small label above a heading; put context in a line under the heading.
+- No bar down one side of a rounded box; selection uses a full border and a tint.
+- The topbar is solid paper, not glass. No page-load entrance sequence: the score ring's count-up is the one authored moment.
+- Selection, caret, scrollbars and underline offset come from the palette; numbers are tabular.
+- Nothing under 12px; 44px targets on touch screens.

@@ -184,8 +184,8 @@ function LatestReportCard({ report: r }: { report: Report }) {
       <div className="report-head">
         {s && <Score value={s.overall} animate={false} size="sm" label={visibilityModel ? "Visibility score" : "Website health"} />}
         <div className="report-head-body">
-          <p className="next-step-label">Latest full report · {when(r.createdAt)}</p>
           <h3 className="next-step-title" id={`report-${r.id}`}>{s ? `${s.pages} ${s.pages === 1 ? "page" : "pages"} checked` : "Your report is ready"}</h3>
+          <p className="small">Latest full report · {when(r.createdAt)}</p>
           {s && (visibilityModel ? (
             <p className="small">
               {s.overall === null ? "We couldn't run the 7 visibility checks on your homepage this time." : `Visibility score: the same 7 checks as the free audit${checks ? `, ${checks.filter((c) => c.passed).length} of ${checks.length} passing` : ""}.`}
