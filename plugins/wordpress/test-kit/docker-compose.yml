@@ -31,7 +31,13 @@ services:
     environment:
       <<: *db-env
       # Application Passwords need https unless WordPress knows it is a local site.
-      WORDPRESS_CONFIG_EXTRA: "define('WP_ENVIRONMENT_TYPE','local');"
+      # No background core updates or cron: on a runner with internet, WordPress 6.4
+      # started updating itself mid-test and the half-copied core crashed wp-cli.
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ENVIRONMENT_TYPE', 'local');
+        define('AUTOMATIC_UPDATER_DISABLED', true);
+        define('WP_AUTO_UPDATE_CORE', false);
+        define('DISABLE_WP_CRON', true);
     volumes: [wp:/var/www/html, *plugin]
     healthcheck:
       # Healthy once the entrypoint has copied WordPress into the volume and Apache serves it.
