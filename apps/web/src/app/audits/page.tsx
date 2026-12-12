@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { hasFeature, planRequiredMessage } from "@sector/shared/plans";
-import { AccessRecord, AppShell, AuditMap, AuditSummary, Field, FindingList, JourneySteps, Message, PageHead, RenderCaveat, Score, Section, ValueSummary, useGuard, when, type Me } from "../../lib/ui";
+import { AccessRecord, AppShell, AuditMap, AuditSummary, Field, FindingList, JourneySteps, Message, PageHead, RenderCaveat, RowScore, Score, Section, ValueSummary, useGuard, when, type Me } from "../../lib/ui";
 import { FullReport } from "./FullReport";
 import { AuditPrintSummary, type AuditPrintProfile } from "./AuditPrintSummary";
 
@@ -207,7 +207,7 @@ function Audits({ me }: { me: Me }) {
           <ul className="rows">
             {audits.map((a) => (
               <li key={a.id}>
-                <span className="row-main"><span className="row-score">{a.score}</span> <span style={{ marginLeft: "var(--s-3)" }}>{a.url}</span><br /><span className="small">{when(a.createdAt)}</span></span>
+                <span className="row-main"><RowScore value={a.score} /> <span style={{ marginLeft: "var(--s-3)" }}>{a.url}</span><br /><span className="small">{when(a.createdAt)}</span></span>
                 <button type="button" className="btn-link" onClick={() => show(a)}>View findings</button>
               </li>
             ))}

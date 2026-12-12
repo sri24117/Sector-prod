@@ -16,6 +16,7 @@ import {
   when,
   type Me,
 } from "../../lib/ui";
+import { SessionsCard } from "./Sessions";
 
 interface OrganizationProfile {
   organizationId: string;
@@ -336,7 +337,7 @@ function AccountSettingsView({ me }: { me: Me }) {
                 <p className="finding-title">FCRA Verification Status</p>
                 {isFcraVerified ? (
                   <span className="status-pill status-pill-pass">
-                    <span aria-hidden="true">✓</span> Verified by SEctOr Ops
+                    <Mark passed /> Verified by SEctOr Ops
                   </span>
                 ) : fcraSelfDeclared ? (
                   <span className="status-pill status-pill-attention">
@@ -516,6 +517,8 @@ function AccountSettingsView({ me }: { me: Me }) {
           )}
         </form>
       )}
+
+      {!loading && <div style={{ maxWidth: "680px" }}><SessionsCard /></div>}
     </>
   );
 }

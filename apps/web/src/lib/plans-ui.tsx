@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { PLAN_NAMES, PLAN_PRICES, type Plan } from "@sector/shared/plans";
 import { api } from "./api";
+import { Mark } from "./ui";
 
 export interface PlanConfig {
   id: Plan;
@@ -27,7 +28,7 @@ export const PLANS_CONFIG: PlanConfig[] = [
     audience: "For non-profits and charities wanting to understand where their website stands today.",
     live: [
       "Public search & AI visibility audit",
-      "Overall score out of 100 with check weights",
+      "Visibility score out of 100 with check weights",
       "Plain-language manual fix instructions for all 7 checks",
     ],
     cta: "Run free audit",
@@ -140,7 +141,7 @@ export function formatInr(val: number): string {
 
 export function StatusCell({ val }: { val: string }) {
   if (val === "Yes") {
-    return <span className="matrix-status matrix-status-yes"><span aria-hidden="true">✓</span> Yes</span>;
+    return <span className="matrix-status matrix-status-yes"><Mark passed /> Yes</span>;
   }
   if (val === "—") {
     return <span className="matrix-status matrix-status-locked" aria-label="Not included">—</span>;
@@ -253,7 +254,7 @@ export function PlanRequestModal({
         if (e.target === e.currentTarget && status !== "submitting") onClose();
       }}
     >
-      <div className="modal-box" ref={dialogRef}>
+      <div className="modal-card" ref={dialogRef}>
         {status === "success" ? (
           <div aria-live="polite" style={{ textAlign: "center", padding: "var(--s-4) 0" }}>
             <div
@@ -264,13 +265,13 @@ export function PlanRequestModal({
                 width: "48px",
                 height: "48px",
                 borderRadius: "50%",
-                background: "rgba(31, 77, 59, 0.12)",
+                background: "var(--brand-soft)",
                 color: "var(--pine)",
                 fontSize: "24px",
                 marginBottom: "var(--s-4)",
               }}
             >
-              ✓
+              <Mark passed />
             </div>
             <h2 className="headline" id={`${formId}-title`} style={{ fontSize: "24px" }}>
               {isWaitlist ? "You are on the waitlist" : "Request received"}

@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../../lib/api";
-import { AppShell, FindingList, Mark, RenderCaveat, when, type FindingLike, type Me } from "../../lib/ui";
+import { AppShell, FindingList, Mark, RenderCaveat, RowScore, when, type FindingLike, type Me } from "../../lib/ui";
 import { checkCopy, pointsFor } from "../../lib/checks";
 import { hasFeature, normalizePlan, PLAN_NAMES } from "@sector/shared/plans";
 
@@ -63,17 +63,17 @@ function Overview({ me }: { me: Me }) {
       {/* Dashboard Page Header */}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: "var(--s-4)", marginBottom: "var(--s-6)" }}>
         <div>
-          <h1 className="headline">Dashboard</h1>
-          <p className="muted prose" style={{ marginTop: "var(--s-1)", fontSize: "14px" }}>
+          <h1 className="headline">Overview</h1>
+          <p className="muted prose" style={{ marginTop: "var(--s-2)", fontSize: "14.5px" }}>
             Welcome back, <strong>{me.name}</strong>. Here is your NGO&apos;s digital search health and compliance overview.
           </p>
         </div>
         <div style={{ display: "flex", gap: "var(--s-3)" }}>
-          <Link href="/audits" className="btn btn-quiet" style={{ fontSize: "13px" }}>
-            View Full Audits
+          <Link href="/audits" className="btn btn-quiet">
+            View audits
           </Link>
-          <Link href="/" className="btn" style={{ fontSize: "13px" }}>
-            Run New Audit
+          <Link href="/" className="btn">
+            Run new audit
           </Link>
         </div>
       </div>
@@ -83,12 +83,12 @@ function Overview({ me }: { me: Me }) {
         {/* Metric 1: Featured Emerald Card - Overall Health Score */}
         <div className="metric-card metric-card-featured">
           <div className="metric-header">
-            <span className="metric-title">Overall Score</span>
-            <span className="metric-badge-icon" aria-hidden="true">↗</span>
+            <span className="metric-title">Visibility score</span>
+            <span className="metric-badge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg></span>
           </div>
           <div className="metric-value-wrap">
             <span className="metric-value">{last ? last.score : "—"}</span>
-            <span style={{ fontSize: "14px", opacity: 0.85, marginLeft: "4px" }}>/ 100</span>
+            <span className="metric-unit">/ 100</span>
           </div>
           <div className="metric-footer">
             <span className="metric-trend-up">
@@ -100,21 +100,19 @@ function Overview({ me }: { me: Me }) {
         {/* Metric 2: Checks Passed */}
         <div className="metric-card">
           <div className="metric-header">
-            <span className="metric-title">Search & AI Checks</span>
-            <span className="metric-badge-icon" style={{ background: "rgba(22, 134, 83, 0.08)", color: "var(--status-success)" }}>
-              ✓
-            </span>
+            <span className="metric-title">Search & AI checks</span>
+            <span className="metric-badge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
           </div>
           <div className="metric-value-wrap">
             <span className="metric-value">{last ? `${passedCount}/${totalChecks}` : "—"}</span>
           </div>
           <div className="metric-footer">
             {attention > 0 ? (
-              <span style={{ color: "var(--status-warning)", fontWeight: 500 }}>
-                • {attention} {attention === 1 ? "check needs" : "checks need"} attention
+              <span className="metric-attention">
+                {attention} {attention === 1 ? "check needs" : "checks need"} attention
               </span>
             ) : (
-              <span style={{ color: "var(--status-success)" }}>All monitored checks pass</span>
+              <span className="metric-trend-up">All monitored checks pass</span>
             )}
           </div>
         </div>
@@ -123,12 +121,10 @@ function Overview({ me }: { me: Me }) {
         <div className="metric-card">
           <div className="metric-header">
             <span className="metric-title">Content Studio</span>
-            <Link href="/plan" className="metric-badge-icon" title="View plan details" style={{ textDecoration: "none" }}>
-              ⚡
-            </Link>
+            <Link href="/plan" className="metric-badge-icon" title="View plan details" aria-label="View plan details"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z" /><path d="m13.5 6.5 3 3" /></svg></Link>
           </div>
           <div className="metric-value-wrap">
-            <span className="metric-value" style={{ fontSize: "24px", paddingTop: "6px" }}>{planName}</span>
+            <span className="metric-value metric-value-text">{planName}</span>
           </div>
           <div className="metric-footer">
             <span>DPDP Consent Gated Comms</span>
@@ -139,12 +135,10 @@ function Overview({ me }: { me: Me }) {
         <div className="metric-card">
           <div className="metric-header">
             <span className="metric-title">Google Ad Grants</span>
-            <Link href="/ad-grants" className="metric-badge-icon" style={{ color: "var(--status-info)", textDecoration: "none" }}>
-              ⓘ
-            </Link>
+            <Link href="/ad-grants" className="metric-badge-icon" title="Open Google Ad Grants" aria-label="Open Google Ad Grants"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 17 9 11l4 4 8-8" /><path d="M15 7h6v6" /></svg></Link>
           </div>
           <div className="metric-value-wrap">
-            <span className="metric-value" style={{ fontSize: "20px", paddingTop: "8px" }}>
+            <span className="metric-value metric-value-text">
               {alerts === "plan_required" ? "Pro plan" : alerts === "fcra_required" ? "FCRA check" : alerts === "unavailable" ? "Unavailable" : Array.isArray(alerts) ? (alerts.length === 0 ? "No open alerts" : `${alerts.length} Alerts`) : "Checking…"}
             </span>
           </div>
@@ -152,7 +146,7 @@ function Overview({ me }: { me: Me }) {
             {typeof alerts === "string" ? (
               <span className="muted">{alerts === "plan_required" ? "Upgrade required" : alerts === "fcra_required" ? "Ops confirmation required" : "Could not load alerts"}</span>
             ) : Array.isArray(alerts) && alerts.length > 0 ? (
-              <span style={{ color: "var(--status-warning)" }}>Attention required</span>
+              <span className="metric-attention">Attention required</span>
             ) : (
               <span className="muted">{alerts === null ? "Loading records" : "Saved records · live API access required"}</span>
             )}
@@ -171,25 +165,16 @@ function Overview({ me }: { me: Me }) {
             const step = nextStepFor(audits, latest, connected, hasFeature(me.plan, "wordpress_fix"));
             return (
               <section
-                className="card"
+                className="card next-step-card"
                 aria-labelledby="next-step-title"
-                style={{
-                  marginBottom: "var(--s-6)",
-                  borderLeft: "4px solid var(--emerald)",
-                  background: "var(--surface)",
-                }}
+                style={{ marginBottom: "var(--s-6)" }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--s-2)" }}>
-                  <span className="small" style={{ fontWeight: 600, color: "var(--emerald)", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                    Recommended Next Action
-                  </span>
-                  <span className="chip chip-win" style={{ fontSize: "11px", padding: "1px 8px" }}>
-                    Priority Win
-                  </span>
+                <div className="next-step-head">
+                  <h2 className="next-step-title" id="next-step-title">
+                    {step.title}
+                  </h2>
+                  <span className="chip chip-win">Biggest win</span>
                 </div>
-                <h2 className="next-step-title" id="next-step-title" style={{ fontSize: "19px", marginTop: "var(--s-1)" }}>
-                  {step.title}
-                </h2>
                 <p className="muted prose" style={{ marginTop: "var(--s-2)", fontSize: "13.5px" }}>
                   {step.body}
                 </p>
@@ -207,13 +192,13 @@ function Overview({ me }: { me: Me }) {
             <div className="card" style={{ marginBottom: "var(--s-6)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "var(--s-3)" }}>
                 <div>
-                  <h2 className="section-heading" style={{ fontSize: "17px" }}>Latest Audit Details</h2>
+                  <h2 className="section-heading" style={{ fontSize: "17px" }}>Latest audit</h2>
                   <p className="small muted" style={{ marginTop: "2px" }}>
                     Domain: <strong>{last.url}</strong> · Audited {when(last.createdAt)}
                   </p>
                 </div>
                 <Link href="/audits" className="small" style={{ fontWeight: 600 }}>
-                  View All Checks →
+                  View all checks →
                 </Link>
               </div>
 
@@ -230,7 +215,7 @@ function Overview({ me }: { me: Me }) {
                 return (
                   <div style={{ marginTop: "var(--s-5)", borderTop: "1px solid var(--line)", paddingTop: "var(--s-4)" }}>
                     <h3 style={{ fontSize: "15px", fontWeight: 600, marginBottom: "var(--s-3)", color: "var(--ink)" }}>
-                      Top Fixes with Highest Score Gain
+                      Fixes worth the most points
                     </h3>
                     <FindingList items={top} fix={() => <Link href="/audits">Fix this on the Audits page</Link>} />
                     {attention > 3 && (
@@ -252,7 +237,7 @@ function Overview({ me }: { me: Me }) {
           {/* Audit History Card */}
           <div className="card">
             <h2 className="section-heading" style={{ fontSize: "16px", marginBottom: "var(--s-3)" }}>
-              Score History
+              Score history
             </h2>
             {audits && audits.length > 0 ? (
               <ul className="rows" style={{ margin: 0 }}>
@@ -263,18 +248,7 @@ function Overview({ me }: { me: Me }) {
                       <br />
                       <span className="small muted">{when(a.createdAt)}</span>
                     </span>
-                    <span
-                      style={{
-                        padding: "2px 8px",
-                        borderRadius: "6px",
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        background: a.score >= 70 ? "rgba(8, 122, 80, 0.1)" : "rgba(23, 26, 25, 0.08)",
-                        color: a.score >= 70 ? "var(--emerald)" : "var(--ink)",
-                      }}
-                    >
-                      {a.score}/100
-                    </span>
+                    <RowScore value={a.score} />
                   </li>
                 ))}
               </ul>
@@ -286,7 +260,7 @@ function Overview({ me }: { me: Me }) {
           {/* Organization & Setup Summary Card */}
           <div className="card">
             <h2 className="section-heading" style={{ fontSize: "16px", marginBottom: "var(--s-3)" }}>
-              Organization Summary
+              Organization
             </h2>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--s-3)", fontSize: "13px" }}>
               <div>
@@ -324,8 +298,8 @@ function Overview({ me }: { me: Me }) {
                 </p>
               )}
               {Array.isArray(alerts) && alerts.length === 0 && (
-                <p className="small" style={{ color: "var(--status-success)" }}>
-                  ✓ No open compliance alerts on record.
+                <p className="small notice-inline">
+                  <Mark passed /> No open compliance alerts on record.
                 </p>
               )}
               {Array.isArray(alerts) && alerts.length > 0 && (

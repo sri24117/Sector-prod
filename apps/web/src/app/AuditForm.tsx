@@ -81,7 +81,7 @@ export default function AuditForm() {
           const { result } = state;
           const failing = result.checks.filter((c) => !c.passed);
           return (
-            <div style={{ marginTop: "var(--s-7)" }}>
+            <div className="audit-result" style={{ marginTop: "var(--s-7)" }}>
               <AuditSummary
                 url={result.url}
                 audited={when(result.runAt)}
