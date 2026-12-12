@@ -1,6 +1,7 @@
 import * as cheerio from "cheerio";
 import { request, type Dispatcher } from "undici";
 import { checkPublicUrl, guardedAgent, readCapped } from "@sector/shared/net-guard";
+import { VISIBILITY_SCORE_MODEL, VISIBILITY_WEIGHTS, visibilityScore } from "@sector/shared/visibility-score";
 
 // Every request goes through the guarded agent (SSRF check on the IP actually
 // dialled), carries the caller's abort signal, and reads a capped body.
@@ -29,6 +30,8 @@ export interface CheckResult {
 export interface AuditResult {
   url: string;
   score: number;
+  /** Which version of the shared visibility score produced `score` (packages/shared/src/visibility-score.ts). */
+  scoreModel: string;
   runAt: string;
   checks: CheckResult[];
   /** How long the homepage HTML took to arrive, redirects included. Informational only:
@@ -92,7 +95,7 @@ function checkSchema($: cheerio.CheerioAPI): CheckResult {
   });
   return {
     checkId: "schema",
-    weight: 20,
+    weight: VISIBILITY_WEIGHTS.schema,
     passed: hasOrgOrArticleOrFaq,
     detail: hasOrgOrArticleOrFaq
       ? "JSON-LD schema found (Organization/NGO/Article/FAQPage)"
@@ -141,7 +144,7 @@ async function checkRobotsTxt(baseUrl: string, net: Net): Promise<CheckResult> {
     const blocked = AI_CRAWLER_UA_TOKENS.filter((token) => robotsBlocksRoot(text, token));
     return {
       checkId: "robots_txt_ai_block",
-      weight: 15,
+      weight: VISIBILITY_WEIGHTS.robots_txt_ai_block,
       passed: blocked.length === 0,
       detail:
         blocked.length === 0
@@ -153,7 +156,7 @@ async function checkRobotsTxt(baseUrl: string, net: Net): Promise<CheckResult> {
     // A missing resource is different from a server/network failure.
     return {
       checkId: "robots_txt_ai_block",
-      weight: 15,
+      weight: VISIBILITY_WEIGHTS.robots_txt_ai_block,
       passed: absent,
       detail: absent ? "No robots.txt found (no declared restrictions)" : "Could not read robots.txt; crawler access is unknown.",
     };
@@ -172,12 +175,12 @@ async function checkLlmsTxt(baseUrl: string, net: Net): Promise<CheckResult> {
     const passed = res.statusCode === 200 && !/html/i.test(contentType) && !/<(?:!doctype|html|body)\b/i.test(text) && /^#\s+\S/m.test(text);
     return {
       checkId: "llms_txt",
-      weight: 5,
+      weight: VISIBILITY_WEIGHTS.llms_txt,
       passed,
       detail: passed ? "llms.txt present" : "llms.txt not found",
     };
   } catch {
-    return { checkId: "llms_txt", weight: 5, passed: false, detail: "llms.txt not found" };
+    return { checkId: "llms_txt", weight: VISIBILITY_WEIGHTS.llms_txt, passed: false, detail: "llms.txt not found" };
   }
 }
 
@@ -189,7 +192,7 @@ function checkHeadingHierarchy($: cheerio.CheerioAPI): CheckResult {
   const passed = h1Count === 1 && h2Count > 0;
   return {
     checkId: "heading_hierarchy",
-    weight: 15,
+    weight: VISIBILITY_WEIGHTS.heading_hierarchy,
     passed,
     detail: `Found ${h1Count} <h1>, ${h2Count} <h2>`,
   };
@@ -223,7 +226,7 @@ function checkFaqPairs($: cheerio.CheerioAPI): CheckResult {
   const passed = faqCount >= 3 && faqCount <= 6;
   return {
     checkId: "faq_pairs",
-    weight: 20,
+    weight: VISIBILITY_WEIGHTS.faq_pairs,
     passed,
     detail: `Found ${faqCount} FAQ-style Q&A pairs (target: 3-6)`,
   };
@@ -263,7 +266,7 @@ function checkFrontLoadedStat($: cheerio.CheerioAPI): CheckResult {
   const stat = findImpactStat(text.slice(0, Math.floor(text.length * 0.3)));
   return {
     checkId: "front_loaded_stat",
-    weight: 15,
+    weight: VISIBILITY_WEIGHTS.front_loaded_stat,
     passed: stat !== null,
     detail: stat
       ? `A concrete impact figure ("${stat}") appears in the first 30% of visible content`
@@ -314,7 +317,7 @@ function checkFreshness($: cheerio.CheerioAPI, lastModifiedHeader?: string, resp
   const passed = hasTimeTag || hasVisibleUpdated || Boolean(metaModified) || Boolean(ldDate) || header;
   return {
     checkId: "freshness",
-    weight: 10,
+    weight: VISIBILITY_WEIGHTS.freshness,
     passed,
     detail: hasTimeTag
       ? "<time> tag present"
@@ -382,7 +385,7 @@ export async function runAudit(startUrl: string, opts: RunAuditOptions = {}): Pr
     checkFreshness($, lastModified, responseDate),
   ];
 
-  const score = checks.reduce((sum, c) => sum + (c.passed ? c.weight : 0), 0);
+  const score = visibilityScore(checks);
 
-  return { url, score, runAt: new Date().toISOString(), checks, speed };
+  return { url, score, scoreModel: VISIBILITY_SCORE_MODEL, runAt: new Date().toISOString(), checks, speed };
 }

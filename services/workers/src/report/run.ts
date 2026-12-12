@@ -1,9 +1,10 @@
 import { scopedDb } from "@sector/db";
+import { runAudit } from "@sector/crawler";
 import { startGuardedProxy } from "./proxy.js";
 import { crawlSite, launchBrowser, runLighthouse, renderPdf, checkSocial } from "./collect.js";
-import { buildActions, overallScore, socialProfilesFrom, bucketOf, homeLighthouse, coverage } from "./analysis.js";
+import { buildActions, overallScore, healthScore, socialProfilesFrom, bucketOf, homeLighthouse, coverage } from "./analysis.js";
 import { renderReportHtml } from "./render.js";
-import { SCORE_MODEL, type LighthouseResult, type ReportData } from "./types.js";
+import { SCORE_MODEL, type LighthouseResult, type ReportData, type VisibilityResult } from "./types.js";
 
 // One full report, start to finish (spec 2026-10-04-full-report-design.md, ADR-0007).
 // Runs on the "report" queue with concurrency 1. Never throws: failures are stored on the row.
@@ -19,6 +20,11 @@ export async function buildReport(siteUrl: string, organizationName: string, sig
   // On timeout, closing the browser and the proxy makes every pending browser or network step fail fast.
   const stop = () => { void browser.close().catch(() => undefined); void proxy.close().catch(() => undefined); };
   signal.addEventListener("abort", stop, { once: true });
+  // The headline score: the free audit's own checks on the homepage, so both views give the same number (B4).
+  // Started first and in parallel; it uses the crawler's guarded agent, like the audit queue in index.ts.
+  const visibilityRun: Promise<VisibilityResult | null> = runAudit(siteUrl, { signal })
+    .then((r) => ({ score: r.score, scoreModel: r.scoreModel, checks: r.checks.map(({ checkId, weight, passed, detail }) => ({ checkId, weight, passed, detail })) }))
+    .catch(() => null);
   try {
     log("crawl");
     const crawl = await crawlSite(browser, siteUrl, signal);
@@ -35,9 +41,11 @@ export async function buildReport(siteUrl: string, organizationName: string, sig
     }
     log("social");
     const social = await checkSocial(socialProfilesFrom(crawl.pages.flatMap((p) => p.socialLinks)));
+    const visibility = await visibilityRun;
+    if (!visibility) notes.push("The visibility checks (the same 7 as the free audit) could not finish, so this report has no headline score.");
     const data: ReportData = {
       siteUrl, organizationName, generatedAt: new Date().toISOString(),
-      pages: crawl.pages, brokenLinks: crawl.brokenLinks, unreachable: crawl.unreachable, lighthouse, axe: crawl.axe, screenshots: crawl.screenshots, social, notes,
+      pages: crawl.pages, brokenLinks: crawl.brokenLinks, unreachable: crawl.unreachable, lighthouse, axe: crawl.axe, screenshots: crawl.screenshots, social, notes, visibility,
     };
     const actions = buildActions(data);
     const html = renderReportHtml(data, actions);
@@ -69,7 +77,9 @@ export async function runReportJob(job: { reportId: string; organizationId: stri
     const actions = buildActions(data);
     const summary = {
       scoreModel: SCORE_MODEL,
-      overall: overallScore(data),
+      overall: overallScore(data), // shared visibility score, same as the free audit
+      checks: data.visibility?.checks ?? null,
+      health: healthScore(data), // Lighthouse mean (was `overall` before scoreModel visibility-2026-12.1)
       areas: homeLighthouse(data)?.scores ?? null,
       coverage: coverage(data),
       pages: data.pages.length,

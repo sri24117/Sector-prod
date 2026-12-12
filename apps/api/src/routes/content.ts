@@ -83,6 +83,8 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
 
     try {
       const out = await generate({ skillId: "content-creator-comms", organizationId: auth.organizationId, system, prompt: src.text }, provider);
+      // Per-org usage goes to the server log (docs/specs/backend.md B3). No prompt or draft text is logged.
+      req.log.info({ event: "llm_usage", organizationId: auth.organizationId, skillId: out.skillId, model: out.model, inputTokens: out.usage?.inputTokens ?? null, outputTokens: out.usage?.outputTokens ?? null }, "llm usage");
       const asset = await db.contentAssets.createWithinAllowance({ kind, title: topic.slice(0, 120), body: restore(out.text, src.map), beneficiaryRefs: beneficiaries, facts, status: "draft", createdBy: auth.userId, model: out.model }, allowance, monthStartIst());
       if (!asset) return reply.status(429).send({ error: "content_allowance_reached", message: "Your monthly content allowance has been reached." });
       return reply.status(201).send(asset);
@@ -118,6 +120,16 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
   });
 
   app.get("/content", { preHandler: read }, async (req) => scopedDb(req.auth!.organizationId).contentAssets.list());
+  // The approval queue: drafts waiting for a person, oldest first, each with the deterministic consent
+  // result so a reviewer sees who still needs a consent record before approving or exporting.
+  app.get("/content/review-queue", { preHandler: read }, async (req) => {
+    const db = scopedDb(req.auth!.organizationId);
+    const [assets, active] = await Promise.all([db.contentAssets.list(), db.consentRecords.listActive()]);
+    return assets
+      .filter((a) => a.status === "draft")
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+      .map((a) => ({ ...a, aiGenerated: a.model !== "manual", missingConsentFor: missingConsent(a.beneficiaryRefs, a.kind as AssetKind, active) }));
+  });
   app.get("/content/:id", { preHandler: read }, async (req, reply) =>
     (await scopedDb(req.auth!.organizationId).contentAssets.findById((req.params as { id: string }).id)) ?? reply.status(404).send({ error: "not_found", message: "Asset not found." }));
 
@@ -130,7 +142,9 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
     const expected = z.object({ revision: z.number().int().positive() }).optional().safeParse(req.body);
     if (!expected.success) return reply.status(400).send({ error: "invalid_input", message: "Invalid revision." });
     const result = await db.contentAssets.transition(asset.id, expected.data?.revision ?? asset.revision, ["draft"], "approved");
-    return result ?? reply.status(409).send({ error: "stale_revision", message: "Draft changed; review the latest version." });
+    if (!result) return reply.status(409).send({ error: "stale_revision", message: "Draft changed; review the latest version." });
+    // Approval of the wording is allowed before consent is on file (Slice 5); export and Postiz enforce it. Say so now.
+    return { ...result, missingConsentFor: missingConsent(asset.beneficiaryRefs, asset.kind as AssetKind, await db.consentRecords.listActive()) };
   });
 
   app.post("/content/:id/export", { preHandler: write }, async (req, reply) => {

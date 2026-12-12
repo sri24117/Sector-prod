@@ -70,6 +70,50 @@ export async function sendPasswordResetEmail(input: { to: string; name: string; 
   return true;
 }
 
+/**
+ * Tells an existing account holder that someone tried to sign up with their email.
+ * Sent instead of telling the signup caller "that email is taken" (no enumeration).
+ * Returns false when no provider is configured. The idempotency key is per user per
+ * hour, so repeated probes cannot flood the inbox.
+ */
+export async function sendSignupAttemptEmail(
+  input: { to: string; name: string; userId: string; appUrl?: string; now?: Date },
+  deps: { transport?: EmailTransport | null } = {},
+): Promise<boolean> {
+  const transport = deps.transport === undefined ? emailTransportFromEnv() : deps.transport;
+  if (!transport) return false;
+  const base = (input.appUrl ?? process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const hour = Math.floor((input.now ?? new Date()).getTime() / 3_600_000);
+  const name = escapeHtml(input.name);
+  await transport.send({
+    to: input.to,
+    subject: "Someone tried to create a SEctOr account with your email",
+    text: [
+      `Hi ${input.name},`,
+      "",
+      "Someone just tried to create a new SEctOr account with this email address. You already have an account, so nothing was created.",
+      "",
+      `If it was you, log in: ${base}/login`,
+      `Forgot your password? Reset it: ${base}/forgot-password`,
+      "",
+      "If it was not you, you do not need to do anything.",
+      "",
+      "SEctOr",
+    ].join("\n"),
+    html: [
+      '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:32rem;line-height:1.5;color:#1a1a1a">',
+      `<p>Hi ${name},</p>`,
+      "<p>Someone just tried to create a new SEctOr account with this email address. You already have an account, so nothing was created.</p>",
+      `<p>If it was you, <a href="${base}/login">log in</a> or <a href="${base}/forgot-password">reset your password</a>.</p>`,
+      "<p>If it was not you, you do not need to do anything.</p>",
+      "<p>SEctOr</p>",
+      "</div>",
+    ].join(""),
+    idempotencyKey: `signup-attempt:${input.userId}:${hour}`,
+  });
+  return true;
+}
+
 export interface PlanRequestEmailInput {
   requestId: string;
   organizationName: string;

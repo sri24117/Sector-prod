@@ -43,10 +43,20 @@ export interface ReportData {
   screenshots: { desktop?: string; mobile?: string }; // base64 JPEG
   social: SocialProfile[];
   notes: string[]; // anything we could not check, said plainly
+  /** The same 7 checks as the free audit, on the homepage. null = they could not run. */
+  visibility?: VisibilityResult | null;
 }
 
-/** Bump when the way the overall score is calculated changes, so old reports stay explainable. */
-export const SCORE_MODEL = "2026-10.1";
+export interface VisibilityResult {
+  score: number;
+  scoreModel: string;
+  checks: { checkId: string; weight: number; passed: boolean; detail: string }[];
+}
+
+/** Bump when the way the overall score is calculated changes, so old reports stay explainable.
+ * Since 2026-12 the overall score is the shared visibility score (docs/specs/backend.md B4);
+ * reports stored with "2026-10.1" used the Lighthouse mean, now `summary.health`. */
+export { VISIBILITY_SCORE_MODEL as SCORE_MODEL } from "@sector/shared/visibility-score";
 
 export type Impact = "high" | "medium" | "low";
 export interface Action {
