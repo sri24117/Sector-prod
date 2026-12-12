@@ -254,7 +254,7 @@ export function PlanRequestModal({
         if (e.target === e.currentTarget && status !== "submitting") onClose();
       }}
     >
-      <div className="modal-box" ref={dialogRef}>
+      <div className="modal-card" ref={dialogRef}>
         {status === "success" ? (
           <div aria-live="polite" style={{ textAlign: "center", padding: "var(--s-4) 0" }}>
             <div
