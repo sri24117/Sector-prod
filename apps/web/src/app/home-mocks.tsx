@@ -291,7 +291,7 @@ export function ProfileMock() {
         <ul>
           {fields.map(([f, d]) => <li key={f}><span>{f}</span>{chip(d ? "Declared" : "Not declared", d ? undefined : "fix")}</li>)}
         </ul>
-        <div className="hm-profile-foot"><small>Your NGO declares these. SEctOr does not check them.</small><span className="hm-btn">Save</span></div>
+        <div className="hm-profile-foot"><small>Your NGO declares these. SEctOr&apos;s team confirms FCRA for Ad Grants.</small><span className="hm-btn">Save</span></div>
       </div>
     </div>
   );

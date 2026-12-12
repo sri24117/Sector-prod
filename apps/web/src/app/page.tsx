@@ -5,8 +5,10 @@ import { Wordmark } from "../lib/ui";
 // The public homepage. The live audit-funnel entry point (URL in, live score + findings out)
 // stays the first thing on the page: AuditForm sits in the hero, and when a result lands the
 // hero widens to hold it (home.css). The rest explains what each plan adds, with product screens
-// drawn in home-mocks.tsx. Every claim here is checked against PRODUCT.md and the code it names:
-// never imply that SEctOr verifies FCRA/PAN/12A/80G, and keep unbuilt features marked "Coming".
+// drawn in home-mocks.tsx. Every claim here is checked against PRODUCT.md and the code it names.
+// FCRA/PAN/12A/80G are self-declared; only FCRA gets a confirmation, by SEctOr's team
+// (fcraConfirmedAt, set by packages/db confirm-fcra) before Ad Grants opens. Say "confirms",
+// never "verifies", and keep unbuilt features marked "Coming".
 
 import AuditForm from "./AuditForm";
 import HomePlans from "./HomePlans";
@@ -43,7 +45,7 @@ const FAQS = [
   ["How does an NGO pay for SEctOr?", "By invoice, through NEFT, RTGS or UPI, with no card and no auto-renewal."],
   ["What does SEctOr's founding-member waitlist mean?", "Growth and Pro members keep the price they join at for 12 months."],
   ["Why does our website score lower than expected?", "SEctOr reads raw HTML. Sites that load text with JavaScript can score low."],
-  ["Does SEctOr verify our FCRA registration?", "No. You declare FCRA, PAN, 12A and 80G; SEctOr does not check them."],
+  ["Does SEctOr check our FCRA registration?", "You declare FCRA, PAN, 12A and 80G. SEctOr's team confirms FCRA only, before Ad Grants opens."],
   ["Does SEctOr post to our social accounts?", "No. Your team posts; automatic posting is planned for Growth."],
   ["Which websites can SEctOr fix directly?", "WordPress sites with the SEctOr plugin, for structured data only."],
 ];
@@ -136,7 +138,7 @@ export default function HomePage() {
               <h2 id="grants-h">Ad Grants, after the FCRA check</h2>
               <p className="home-lead">
                 Google gives eligible nonprofits free search ads, and the account has to keep its click-through rate at 5%
-                or above. SEctOr&apos;s Ad Grants checker is part of Pro and opens once you confirm your FCRA registration.
+                or above. The Ad Grants checker is part of Pro and opens once SEctOr&apos;s team confirms the FCRA registration you declare.
               </p>
               <dl className="home-stats">
                 {STATS.map(([n, label]) => <div key={n}><dt>{label}</dt><dd>{n}</dd></div>)}

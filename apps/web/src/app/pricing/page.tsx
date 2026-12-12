@@ -31,7 +31,7 @@ const FAQS = [
   },
   {
     q: "What are the rules for Google Ad Grants?",
-    a: "Google provides up to $10,000/month (~₹8 Lakhs/month) in free search ads to eligible non-profits. Under Indian regulations, valid FCRA registration is required. SEctOr verifies your FCRA registration before opening Ad Grants tools.",
+    a: "Google provides up to $10,000/month (~₹8 Lakhs/month) in free search ads to eligible non-profits. Under Indian regulations, valid FCRA registration is required. You declare your FCRA registration in SEctOr, and SEctOr's team reviews and confirms it before Ad Grants tools open.",
   },
   {
     q: "Can we cancel or switch plans?",
