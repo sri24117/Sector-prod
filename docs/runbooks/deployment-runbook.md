@@ -35,7 +35,7 @@ memory limit — the fix is almost always concurrency, not more RAM.
 
 ## Variant: a host that already runs Coolify (Traefik owns 80/443)
 
-Production (`194.238.23.243`, `app.jyutrix.io` / `api.jyutrix.io`) shares the box
+Production (`194.238.23.243`, `sector.jyutrix.io` / `api.jyutrix.io`) shares the box
 with Coolify and other apps. Coolify's Traefik (`coolify-proxy`, network
 `coolify`) already owns ports 80/443, so SEctOr runs **without** its own Caddy
 and Traefik routes to it. Use the override file on every command:
@@ -50,7 +50,7 @@ dc up -d
 `infra/compose.coolify.yml` leaves the bundled Caddy off, publishes no host ports
 for Postgres/Redis (so nothing clashes with other apps' databases), and labels
 `web`/`api` for Traefik with HTTPS via its `letsencrypt` resolver, plus an
-HTTP->HTTPS redirect. `.env` must set `APP_DOMAIN` and `API_DOMAIN`, and use the
+HTTP->HTTPS redirect. `.env` must set `APP_DOMAIN`, `API_DOMAIN` and `APP_ALIAS_DOMAIN`, and use the
 unique hostnames `sector-postgres` / `sector-redis` in `DATABASE_URL` / `REDIS_URL`:
 on the shared `coolify` network, Coolify's own database answers to `postgres` and
 its Redis to `redis`. Certificates
@@ -59,10 +59,13 @@ are issued on the first request once DNS points at the server. Tested against
 
 ### Domains in production
 
-`APP_DOMAIN=jyutrix.io` (the web app, with the free audit as the homepage), and
-`API_DOMAIN=api.jyutrix.io`. `www.jyutrix.io` and the original
-`app.jyutrix.io` permanently redirect to `https://jyutrix.io/<same path>`, so old
-links keep working. `APP_URL` must equal `https://<APP_DOMAIN>` (it is the CORS
+`APP_DOMAIN=sector.jyutrix.io` (the web app, with the free audit as the homepage),
+`API_DOMAIN=api.jyutrix.io`, and `APP_ALIAS_DOMAIN=app.jyutrix.io`, which
+permanently redirects to `https://sector.jyutrix.io/<same path>` so old app.* links
+keep working. `jyutrix.io` and `www.jyutrix.io` belong to the Jyutrix agency
+website, a separate Coolify application; SEctOr must not claim them (it served
+`jyutrix.io` until December 2026, so old `jyutrix.io/...` SEctOr links now land on
+the agency site). `APP_URL` must equal `https://<APP_DOMAIN>` (it is the CORS
 origin and the base of password-reset links). Point DNS at the server **before**
 changing `APP_DOMAIN`: Traefik requests certificates on start-up, and failed
 Let's Encrypt validations count toward its rate limits.
