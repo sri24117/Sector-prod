@@ -9,7 +9,7 @@ import type { GuardedProxy } from "./proxy.js";
 // Browser work for a full report. Every browser connection goes through the guarded proxy
 // (ADR-0007); plain HTTP checks (broken links, social links) use the guarded undici agent.
 
-const UA = "Mozilla/5.0 (compatible; SEctOrReport/1.0; +https://jyutrix.io)";
+const UA = "Mozilla/5.0 (compatible; SEctOrReport/1.0; +https://sector.jyutrix.io)";
 const MAX_PAGES = 20;
 const PAGE_TIMEOUT = 15_000;
 const HOME_TIMEOUT = 30_000;
