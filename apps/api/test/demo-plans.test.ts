@@ -70,6 +70,16 @@ describe("non-destructive plan demos", () => {
       expect(transaction).not.toHaveBeenCalled();
     } finally { transaction.mockRestore(); }
   });
+  it("refuses missing URLs and changed pool destinations before any transaction", async () => {
+    const transaction = vi.spyOn(rawDb, "transaction");
+    try {
+      vi.stubEnv("DATABASE_URL", undefined);
+      await expect(seedPlanDemos()).rejects.toThrow("explicit local DATABASE_URL");
+      vi.stubEnv("DATABASE_URL", "postgresql://demo:demo@localhost:5432/a-different-local-db");
+      await expect(seedPlanDemos()).rejects.toThrow("pool destination differs");
+      expect(transaction).not.toHaveBeenCalled();
+    } finally { transaction.mockRestore(); }
+  });
   it("rolls back the whole seed on an existing real email or organization collision", async () => {
     await rawDb.insert(schema.users).values({ id: "real-owner", email: DEMO_ACCOUNTS[2]!.email, name: "Existing owner", passwordHash: "preserve-me" });
     await expect(seedPlanDemos()).rejects.toThrow("Refusing to overwrite");

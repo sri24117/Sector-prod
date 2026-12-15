@@ -1,0 +1,8 @@
+# made by 100x verify mutate
+# command: node verify/run-check.mjs packages/shared --typecheck test/readiness.test.ts
+# defect: packages/shared/src/readiness.ts:3 word: "locked" becomes "audit"
+# exit: 2
+# digest: a582787fff74856d
+FAIL  readiness. a planted defect made the check fail at packages/shared/src/readiness.ts:3: word: "locked" becomes "audit" (exit 2)
+src/readiness.ts(28,41): error TS2322: Type 'WorkflowStatus | "locked"' is not assignable to type 'WorkflowStatus'.
+  Type '"locked"' is not assignable to type 'WorkflowStatus'.

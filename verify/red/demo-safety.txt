@@ -1,0 +1,44 @@
+# made by 100x verify mutate
+# command: node verify/run-check.mjs apps/api test/demo-plans.test.ts
+# defect: apps/api/src/lib/seed-plans.ts:9 condition: process.env.NODE_ENV === "production" becomes false
+# exit: 1
+# digest: 6122de394aa99d8b
+FAIL  demo-safety. a planted defect made the check fail at apps/api/src/lib/seed-plans.ts:9: condition: process.env.NODE_ENV === "production" becomes false (exit 1)
+RUN  v2.1.9 <project>/apps/api
+
+ ❯ test/demo-plans.test.ts (8 tests | 1 failed) 12205ms
+   ✓ non-destructive plan demos > seeds four separate logins through real auth and keeps API gates and tenancy 2544ms
+   ✓ non-destructive plan demos > preserves the original demo, edited drafts, passwords and sessions across repeated seeds 1840ms
+   × non-destructive plan demos > refuses production without writing a row 2052ms
+     → promise resolved "undefined" instead of rejecting
+   ✓ non-destructive plan demos > refuses remote destinations and connection-string host overrides before opening a transaction 927ms
+   ✓ non-destructive plan demos > refuses missing URLs and changed pool destinations before any transaction 694ms
+   ✓ non-destructive plan demos > rolls back the whole seed on an existing real email or organization collision 927ms
+   ✓ non-destructive plan demos > refuses a reparented demo membership rather than adopting another tenant 1783ms
+   ✓ non-destructive plan demos > refuses child-record ID collisions before creating a cross-tenant calendar reference 532ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/demo-plans.test.ts > non-destructive plan demos > refuses production without writing a row
+AssertionError: promise resolved "undefined" instead of rejecting
+
+- Expected: 
+[Error: rejected promise]
+
++ Received: 
+undefined
+
+ ❯ test/demo-plans.test.ts:60:33
+     58|   it("refuses production without writing a row", async () => {
+     59|     vi.stubEnv("NODE_ENV", "production");
+     60|     await expect(seedPlanDemos()).rejects.toThrow("production");
+       |                                 ^
+     61|     expect(await rawDb.select().from(schema.organizations)).toHaveLeng…
+     62|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 7 passed (8)
+   Start at  12:10:46
+   Duration  16.19s (transform 937ms, setup 0ms, collect 3.44s, tests 12.21s, environment 0ms, prepare 149ms)

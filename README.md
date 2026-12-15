@@ -49,8 +49,12 @@ All four use password `demo-password-2026`. These are separate organizations usi
 normal authentication, roles and tenant enforcement. **Try another plan** returns
 to the chooser; saved work remains in its own workspace. The chooser is unavailable
 in production, and seeding refuses production. The original `demo@sector.local`
-account is untouched. If a demo identity collides with an existing non-demo user
+account is untouched. Seeding requires an explicit loopback `DATABASE_URL` that
+matches the active database pool; remote destinations and PostgreSQL host
+overrides are refused. If a demo identity collides with an existing non-demo user
 or an organization was renamed/reassigned, the seed refuses rather than adopting it.
+The normal login limit also applies to demos: ten attempts per ten minutes from
+one client address. A refused or stalled login shows a retryable error near its card.
 
 Plan & Usage shows **ready**, **configured**, **needs setup**, **coming soon** and
 **not included** separately. A configured key does not prove a successful provider

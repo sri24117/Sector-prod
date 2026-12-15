@@ -1,5 +1,5 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { rawDb, schema } from "@sector/db";
+import { pool, rawDb, schema } from "@sector/db";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@sector/shared/demo";
 import { hashPassword } from "../auth/password.js";
 
@@ -7,11 +7,14 @@ import { hashPassword } from "../auth/password.js";
 // draft, confirm a real organization's FCRA or touch the original demo account.
 export async function seedPlanDemos(): Promise<void> {
   if (process.env.NODE_ENV === "production") throw new Error("Plan demos cannot be seeded in production.");
-  const destination = new URL(process.env.DATABASE_URL ?? "postgresql://sector:sector@localhost:5432/sector");
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error("Plan demos require an explicit local DATABASE_URL; PostgreSQL environment defaults are refused.");
+  const destination = new URL(connectionString);
   if (!["postgresql:", "postgres:"].includes(destination.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(destination.hostname) ||
     [...destination.searchParams.keys()].some((name) => ["host", "hostaddr", "port", "service", "servicefile", "connectionstring"].includes(name.toLowerCase()))) {
     throw new Error("Plan demos require a loopback PostgreSQL database URL with no destination overrides. Remote databases are refused.");
   }
+  if (pool.options.connectionString !== connectionString) throw new Error("The database pool destination differs from DATABASE_URL. Restart with an explicit local database before seeding demos.");
   await rawDb.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('sector-demo-plans-v1', 0))`);
     for (const account of DEMO_ACCOUNTS) {

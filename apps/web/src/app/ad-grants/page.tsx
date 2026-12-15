@@ -51,7 +51,7 @@ function AdGrants({ me }: { me: Me }) {
       <Message text={ok} tone="ok" />
       {msg && <button className="btn btn-quiet" onClick={() => void guard(load)}>Retry Ad Grants status</button>}
       {!caps && !msg && <p className="muted" role="status">Checking account readiness…</p>}
-      {caps && !caps.adGrants.liveMonitoring && <aside className="integration-notice" aria-label="Live monitoring status"><h2>Live monitoring is not enabled</h2><p>Your Pro plan includes access to these tools, but the Google Ads integration is still being prepared. Alerts below are saved records, not a new account check. Demo alerts use fictional data.</p><p>Account linking and live compliance checks will open after the integration is enabled. No Google Ads changes or spending happen here.</p><Link className="btn btn-quiet" href="/plan#readiness">Review workflow readiness</Link></aside>}
+      {caps && !caps.adGrants.liveMonitoring && <aside className="integration-notice" aria-label="Live monitoring status"><h2>Live monitoring is not enabled</h2><p>Alerts below are saved records. Account linking and new checks will open when the Google Ads integration is ready.</p><Link className="btn btn-quiet" href="/plan#readiness">Review workflow readiness</Link></aside>}
 
       <Section title="Stored compliance alerts" id="compliance">
         {alerts === null && !msg && caps?.adGrants.fcraConfirmed && <p className="muted" role="status">Loading stored alerts…</p>}

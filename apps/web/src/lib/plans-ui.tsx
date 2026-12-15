@@ -53,7 +53,7 @@ export const PLANS_CONFIG: PlanConfig[] = [
     id: "growth",
     name: PLAN_NAMES.growth,
     ...PLAN_PRICES.growth,
-    badge: "Founding-member waitlist",
+    badge: "Founding-member pricing",
     badgeType: "waitlist",
     audience: "For established non-profits building multi-channel digital authority and donor outreach.",
     live: [
@@ -65,13 +65,13 @@ export const PLANS_CONFIG: PlanConfig[] = [
       "Automated social platform publishing",
       "Grants, CSR RFQs & tenders discovery watchlist",
     ],
-    cta: "Join the waitlist",
+    cta: "Request founding access",
   },
   {
     id: "pro",
     name: PLAN_NAMES.pro,
     ...PLAN_PRICES.pro,
-    badge: "Founding-member waitlist",
+    badge: "Founding-member pricing",
     badgeType: "waitlist",
     audience: "For high-impact organizations unlocking and defending Google Ad Grants ad spend.",
     live: [
@@ -81,7 +81,7 @@ export const PLANS_CONFIG: PlanConfig[] = [
       "Live Google Ad Grants compliance monitoring (FCRA and API access required)",
       "Periodic human review by the SEctOr team",
     ],
-    cta: "Join the waitlist",
+    cta: "Request founding access",
   },
 ];
 
@@ -125,7 +125,7 @@ export const COMPARISON_MATRIX: MatrixCategory[] = [
     title: "Research & Ad Grants",
     rows: [
       { name: "Public website peer comparison", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "4-pillar research report (SEO, GEO, UI/UX, Brand)", free: "—", starter: "Planned", growth: "Planned", pro: "Planned" },
+      { name: "4-pillar research report (SEO, GEO, UI/UX, Brand)", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
       { name: "Grants & CSR RFQs discovery watchlist", free: "—", starter: "—", growth: "Coming soon", pro: "Coming soon" },
       { name: "Live Google Ad Grants compliance monitoring", free: "—", starter: "—", growth: "—", pro: "Coming soon · FCRA required" },
       { name: "Periodic human review by SEctOr ops team", free: "—", starter: "—", growth: "—", pro: "Coming soon" },
@@ -272,7 +272,7 @@ export function PlanRequestModal({
               ✓
             </div>
             <h2 className="headline" id={`${formId}-title`} style={{ fontSize: "24px" }}>
-              {isWaitlist ? "You are on the waitlist" : "Request received"}
+              Request received
             </h2>
             <p className="prose" style={{ marginTop: "var(--s-3)", fontSize: "15px" }}>
               Thank you, <strong>{userName}</strong>. The SEctOr team will contact you at{" "}
@@ -288,7 +288,7 @@ export function PlanRequestModal({
         ) : (
           <div>
             <h2 className="headline" id={`${formId}-title`} style={{ fontSize: "24px" }}>
-              {isWaitlist ? `Join the ${planObj.name} Waitlist` : `Request ${planObj.name} Plan Invoice`}
+              {isWaitlist ? `Request ${planObj.name} Founding Access` : `Request ${planObj.name} Plan Invoice`}
             </h2>
             <p className="muted small" style={{ marginTop: "var(--s-2)" }}>
               You pay by invoice. SEctOr&apos;s team will contact you; nothing is charged now.
@@ -347,8 +347,8 @@ export function PlanRequestModal({
                     onChange={(e) => setTargetPlan(e.target.value as Plan)}
                   >
                     <option value="starter">Starter (₹{PLAN_PRICES.starter.monthly.toLocaleString("en-IN")}/mo + GST)</option>
-                    <option value="growth">Growth (₹{PLAN_PRICES.growth.monthly.toLocaleString("en-IN")}/mo + GST) [Waitlist]</option>
-                    <option value="pro">Pro (₹{PLAN_PRICES.pro.monthly.toLocaleString("en-IN")}/mo + GST) [Waitlist]</option>
+                    <option value="growth">Growth (₹{PLAN_PRICES.growth.monthly.toLocaleString("en-IN")}/mo + GST) [Founding]</option>
+                    <option value="pro">Pro (₹{PLAN_PRICES.pro.monthly.toLocaleString("en-IN")}/mo + GST) [Founding]</option>
                   </select>
                 </label>
                 <label className="field">
@@ -392,7 +392,7 @@ export function PlanRequestModal({
                   Cancel
                 </button>
                 <button type="submit" className="btn" disabled={status === "submitting"}>
-                  {status === "submitting" ? "Sending…" : isWaitlist ? "Join waitlist" : "Send invoice request"}
+                  {status === "submitting" ? "Sending…" : isWaitlist ? "Request founding access" : "Send invoice request"}
                 </button>
               </div>
             </form>

@@ -90,7 +90,7 @@ function PlanView({ me }: { me: Me }) {
 
       <Message text={msg} />
       {msg && <button className="btn btn-quiet" onClick={() => void guard(loadPlan)}>Retry plan details</button>}
-      <PlanReadiness />
+      <nav className="plan-section-nav" aria-label="Plan sections"><a href="#current-plan">Current plan</a><a href="#allowance">Content usage</a><a href="#readiness">Workflow readiness</a><a href="#features">Compare plans</a></nav>
 
       {loading && <p className="muted" role="status">Loading plan details…</p>}
 
@@ -248,13 +248,13 @@ function PlanView({ me }: { me: Me }) {
                     </p>
                   ) : (
                     <p className="prose small muted" style={{ marginTop: "var(--s-3)" }}>
-                      Every piece includes mandatory DPDP consent records and tone-of-voice alignment. Resets automatically on {resetFormatted}.
+                      Consent is checked for named beneficiaries before export or handoff. Your drafting allowance resets on {resetFormatted}.
                     </p>
                   )}
 
                   <div style={{ display: "flex", gap: "var(--s-3)", marginTop: "var(--s-4)" }}>
-                    <Link href="/content" className="btn btn-quiet">
-                      Create new draft
+                    <Link href={me.role !== "viewer" && !isAtLimit ? "/content?tab=create" : "/content"} className="btn btn-quiet">
+                      {me.role !== "viewer" && !isAtLimit ? "Create new draft" : "Open Content Studio"}
                     </Link>
                     {isAtLimit && (
                       <button
@@ -272,6 +272,7 @@ function PlanView({ me }: { me: Me }) {
           </Section>
 
           {/* Feature Comparison Matrix */}
+          <PlanReadiness />
           <Section title="Plan feature checklist" id="features">
             <p className="small muted" style={{ marginBottom: "var(--s-3)" }}>
               Current capabilities and roadmap features across all SEctOr plans. Your active plan is highlighted below.

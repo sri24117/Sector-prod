@@ -22,7 +22,8 @@ export function ContentStudio({ me }: { me: Me }) {
   const [consent, setConsent] = useState({ subjectName: "", scope: "story", evidenceNote: "" });
   const [slot, setSlot] = useState<CalendarSlot | null>(null);
   const guard = useGuard(setMessage), canWrite = me.role !== "viewer";
-  const current = assets.find((asset) => asset.id === selected) ?? assets[0];
+  const visible = assets.filter((asset) => (filter === "all" || asset.status === filter) && `${asset.title} ${asset.body}`.toLowerCase().includes(search.toLowerCase()));
+  const current = visible.find((asset) => asset.id === selected) ?? visible[0];
   const load = useCallback(async () => {
     const [workspace, capabilities] = await Promise.all([
       api<{ assets: Asset[]; consents: Consent[]; brandKit: { voice: string } | null }>("/content/workspace"), api<Capabilities>("/organization/capabilities"),
@@ -41,7 +42,6 @@ export function ContentStudio({ me }: { me: Me }) {
   const run = (fn: () => Promise<void>) => guard(async () => { setBusy(true); setSuccess(null); try { await fn(); } finally { setBusy(false); } });
   function chooseTab(index: number) { setTab(index); setMessage(null); setSuccess(null); }
   const exhausted = caps?.content.allowance != null && caps.content.used >= caps.content.allowance;
-  const visible = assets.filter((asset) => (filter === "all" || asset.status === filter) && `${asset.title} ${asset.body}`.toLowerCase().includes(search.toLowerCase()));
   const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
   const missing = current?.beneficiaryRefs.filter((name) => !consents.some((record) => !record.revokedAt && normalize(record.subjectName) === normalize(name) && (record.scope === "all" || record.scope === (current.kind === "quote" ? "quote" : "story")))) ?? [];
   async function save() {
@@ -50,7 +50,7 @@ export function ContentStudio({ me }: { me: Me }) {
       const data = { title: draft.title, body: draft.body, facts, beneficiaryRefs: people, noBeneficiaryIdentified: draft.noPeople };
       const saved = editing ? await api<Asset>(`/content/${editing.id}`, { method: "PATCH", body: { ...data, revision: editing.revision } })
         : await api<Asset>(manual ? "/content" : "/content/generate", { method: "POST", body: manual ? { ...data, kind: draft.kind } : { kind: draft.kind, topic: draft.title, facts, beneficiaries: people, noBeneficiaryIdentified: draft.noPeople } });
-      await load(); setSelected(saved.id); setEditing(null); setDraft(blank()); setTab(0); setSuccess("Draft saved. Review this version before approving it.");
+      await load(); setSelected(saved.id); setSearch(""); setFilter("all"); setEditing(null); setDraft(blank()); setTab(0); setSuccess("Draft saved. Review this version before approving it.");
     });
   }
   return <>
@@ -66,7 +66,7 @@ export function ContentStudio({ me }: { me: Me }) {
       {tab === 0 && <>
         <div className="library-toolbar"><input className="input" aria-label="Search content library" placeholder="Search your drafts…" value={search} onChange={(e) => setSearch(e.target.value)} /><select className="input" aria-label="Filter content status" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">All content</option><option value="draft">Drafts</option><option value="approved">Approved</option><option value="exported">Exported</option></select></div>
         {assets.length === 0 ? <div className="studio-empty"><span className="eyebrow">Your next story starts here</span><h2>One fact. One useful update.</h2><p>Write a manual draft, add your source facts, then review it with your team.</p>{canWrite && <button className="btn" onClick={() => chooseTab(1)}>Create your first draft</button>}</div> : <div className="studio-workspace">
-          <div className="content-register" aria-label="Content library">{!visible.length && <p className="muted">No drafts match your filter.</p>}{visible.map((asset) => <button className={`content-register-item ${current?.id === asset.id ? "selected" : ""}`} key={asset.id} onClick={() => setSelected(asset.id)} aria-pressed={current?.id === asset.id}><span className="small">{KIND[asset.kind]} · v{asset.revision}</span><strong>{asset.title}</strong><span className="small">{asset.body.slice(0, 96)}{asset.body.length > 96 ? "…" : ""}</span><span className="status-badge">{asset.status === "draft" ? "Needs review" : asset.status === "approved" ? "Approved" : "Exported"}</span></button>)}</div>
+          <div className="mobile-content-picker"><Field label="Draft to review"><select className="input" aria-label="Draft to review" value={current?.id ?? ""} onChange={(event) => setSelected(event.target.value)}>{visible.map((asset) => <option key={asset.id} value={asset.id}>{asset.title} · {asset.status}</option>)}</select></Field>{!visible.length && <p className="muted">No drafts match your filter.</p>}</div><div className="content-register" aria-label="Content library">{!visible.length && <p className="muted">No drafts match your filter.</p>}{visible.map((asset) => <button className={`content-register-item ${current?.id === asset.id ? "selected" : ""}`} key={asset.id} onClick={() => setSelected(asset.id)} aria-pressed={current?.id === asset.id}><span className="small">{KIND[asset.kind]} · v{asset.revision}</span><strong>{asset.title}</strong><span className="small">{asset.body.slice(0, 96)}{asset.body.length > 96 ? "…" : ""}</span><span className="status-badge">{asset.status === "draft" ? "Needs review" : asset.status === "approved" ? "Approved" : "Exported"}</span></button>)}</div>
           {current && <article className="content-sheet"><div className="card-head"><span className="eyebrow">Draft preview</span><span className="small">Version {current.revision}</span></div><h2>{current.title}</h2><p className="draft-body">{current.body}</p>
             <details><summary>Source facts ({current.facts?.length ?? 0})</summary><ul>{current.facts?.map((fact, index) => <li key={index}>{fact}</li>)}</ul></details>
             <div className="readiness-note"><strong>{missing.length ? "Consent needed" : "Consent check"}</strong><p className="small">{missing.length ? `Active consent is missing for ${missing.join(", ")}.` : current.beneficiaryRefs.length ? "Active consent is on file for the people featured. It is checked again on every export." : "This draft declares that no beneficiary is identified."}</p>{missing.length > 0 && <button className="btn-link" onClick={() => chooseTab(3)}>Manage consent →</button>}</div>
