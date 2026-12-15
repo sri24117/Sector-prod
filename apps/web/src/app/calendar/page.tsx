@@ -68,7 +68,7 @@ function Calendar({ me }: { me: Me }) {
       {starter && <ol className="starter-weeks" id="starter-weeks">{starterSlots(plan.slots).map((s, week) => <li key={s.date} className="starter-week">
         <div className="card-head"><span className="status-badge">Week {week + 1}</span><span className="small">{slotDay(s.date)}</span></div>
         <h3 className="finding-title">{s.objective}</h3><p className="small">{s.hint}</p>
-        {canWrite && <Link className="btn-link" href={slotDraftHref(s)}>Write this post <span aria-hidden="true">↗</span></Link>}
+        {canWrite && <Link className="btn-link" href={slotDraftHref(s)}>Write this post <span aria-hidden="true">→</span></Link>}
       </li>)}</ol>}
     </Section>}
     <div style={{ marginBottom: "var(--s-6)" }}><Field label="Month"><input className="input" style={{ maxWidth: 240 }} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Field></div>

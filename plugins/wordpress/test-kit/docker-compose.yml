@@ -1,0 +1,46 @@
+# Throwaway WordPress to test the SEctOr Companion plugin. Nothing here touches a real site.
+# Usage (from this folder):  docker compose up -d db wordpress
+#                            docker compose run --rm setup
+#                            docker compose run --rm test
+#                            docker compose down -v      (deletes everything)
+# Run from plugins/wordpress/test-kit; the plugin is mounted read-only from ../sector-companion.
+services:
+  db:
+    image: mariadb:11
+    environment: { MARIADB_ROOT_PASSWORD: root, MARIADB_DATABASE: wp, MARIADB_USER: wp, MARIADB_PASSWORD: wp }
+  wordpress:
+    image: wordpress:php8.3-apache
+    depends_on: [db]
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wp
+      WORDPRESS_DB_PASSWORD: wp
+      WORDPRESS_DB_NAME: wp
+      # Application Passwords need https unless WordPress knows it is a local site.
+      WORDPRESS_CONFIG_EXTRA: "define('WP_ENVIRONMENT_TYPE','local');"
+    volumes:
+      - wp:/var/www/html
+      - ../sector-companion:/var/www/html/wp-content/plugins/sector-companion:ro
+  setup:
+    image: wordpress:cli-php8.3
+    depends_on: [wordpress]
+    # Runs as root so it can write the password into the kit volume; it only changes the database.
+    user: "0:0"
+    environment: { WORDPRESS_DB_HOST: db, WORDPRESS_DB_USER: wp, WORDPRESS_DB_PASSWORD: wp, WORDPRESS_DB_NAME: wp, WP_CLI_ALLOW_ROOT: "1" }
+    volumes: [wp:/var/www/html, kit:/out]
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        for i in 1 2 3 4 5 6 7 8 9 10 11 12; do wp db check >/dev/null 2>&1 && break; echo "waiting for the database..."; sleep 5; done
+        wp core is-installed || wp core install --url=http://wordpress --title=SEctOrTest --admin_user=admin --admin_password=admin-$$RANDOM --admin_email=test@example.invalid --skip-email
+        wp plugin activate sector-companion
+        wp user application-password delete admin --all >/dev/null 2>&1 || true
+        wp user application-password create admin sector-test --porcelain > /out/app-password.txt
+        echo "Setup done. Plugin active:"; wp plugin list --name=sector-companion
+  test:
+    image: curlimages/curl:8.10.1
+    depends_on: [wordpress]
+    volumes: [./test.sh:/test.sh:ro, kit:/out:ro]
+    entrypoint: ["sh", "/test.sh"]
+volumes: { wp: {}, kit: {} }

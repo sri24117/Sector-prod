@@ -5,7 +5,7 @@ import { scopedDb } from "@sector/db";
 import { authenticate, requireRole, logSecurityEvent } from "../auth/middleware.js";
 import { normalizeUrl } from "./audit.js";
 import { assessUrl, isSafePublicUrl } from "../lib/ssrf.js";
-import { withAuditSlot, BUSY } from "../lib/audit-slots.js";
+import { withAuditSlot, BUSY, AUDIT_TIMEOUT_MS } from "../lib/audit-slots.js";
 
 // Slice 3 (part 1): org-scoped, persisted audits. Every query goes through
 // scopedDb(request.auth.organizationId) — never rawDb (CLAUDE.md §3).
@@ -34,7 +34,7 @@ export async function registerOrgAuditRoutes(app: FastifyInstance): Promise<void
     if (!url || verdict !== "ok") return reply.status(400).send({ error: "url_not_allowed", message: "That address can't be audited." });
 
     try {
-      const slot = await withAuditSlot(() => runAudit(url, { allowUrl: isSafePublicUrl, signal: AbortSignal.timeout(15_000) }));
+      const slot = await withAuditSlot(() => runAudit(url, { allowUrl: isSafePublicUrl, signal: AbortSignal.timeout(AUDIT_TIMEOUT_MS) }));
       if (!slot) return reply.status(503).send(BUSY);
       const result = slot.value;
       const saved = await db.audits.create({ url: result.url, score: result.score, runAt: new Date(result.runAt), checks: result.checks });

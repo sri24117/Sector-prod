@@ -6,7 +6,7 @@ import Link from "next/link";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Field, JourneySteps, Message } from "../../lib/ui";
+import { Wordmark, Field, JourneySteps, Message } from "../../lib/ui";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -28,6 +28,9 @@ export default function SignupPage() {
     if (url) { setForm((f) => ({ ...f, websiteUrl: url })); setFromAudit(true); }
   }, []);
   const [error, setError] = useState<string | null>(null);
+  // 409 signup_unavailable (backend PR #33): the API no longer says whether an email is
+  // registered, so neither does this page. Offer both ways back in, for everyone.
+  const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(false);
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
@@ -37,6 +40,7 @@ export default function SignupPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setUnavailable(false);
     setLoading(true);
     try {
       const res = await fetch(`${API_URL}/auth/signup`, {
@@ -58,6 +62,7 @@ export default function SignupPage() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
+        if (res.status === 409 || body?.error === "signup_unavailable" || body?.error === "email_taken") { setUnavailable(true); return; }
         setError(body?.message ?? "Could not create your account.");
         return;
       }
@@ -72,13 +77,13 @@ export default function SignupPage() {
 
   return (
     <main className="page page-narrow">
-      <Link className="wordmark" href="/">SEctOr</Link>
+      <Wordmark />
       <div style={{ marginTop: "var(--s-6)" }}><JourneySteps current={3} /></div>
       <div className="page-head">
         <h1 className="headline">Create your organization account</h1>
         <p className="muted prose">Takes about a minute. You can run audits as soon as you are in.</p>
       </div>
-      <form onSubmit={handleSubmit}>
+      <form className="card auth-card" onSubmit={handleSubmit}>
         <Field label="Organization name">
           <input className="input" value={form.organizationName} onChange={(e) => set("organizationName", e.target.value)} autoComplete="organization" required />
         </Field>
@@ -126,6 +131,14 @@ export default function SignupPage() {
 
         <div className="actions">
           {error &&<div style={{ width: "100%" }}><Message text={error} /></div>}
+          {unavailable && (
+            <div className="notice notice-attention auth-notice" role="alert">
+              <span>
+                We couldn&apos;t create an account with these details. If you already use SEctOr,{" "}
+                <Link href="/login">log in</Link> or <Link href="/forgot-password">reset your password</Link>.
+              </span>
+            </div>
+          )}
           <button type="submit" className="btn btn-block" disabled={loading}>{loading ? "Creating account…" : "Create account"}</button>
         </div>
       </form>

@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { useState } from "react";
 import { api } from "../../lib/api";
-import { Field, Message } from "../../lib/ui";
+import { Wordmark, Field, Message } from "../../lib/ui";
 
 // The API emails a one-hour, single-use link (Resend, apps/api/src/lib/email.ts) and
 // answers identically whether or not the address exists — this page repeats that
@@ -30,7 +30,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <main className="page page-narrow">
-      <Link className="wordmark" href="/">SEctOr</Link>
+      <Wordmark />
       <div className="page-head" style={{ marginTop: "var(--s-7)" }}>
         <h1 className="headline">Reset your password</h1>
         <p className="muted prose">Enter the email you signed up with. SEctOr will send you a link to choose a new password.</p>
@@ -38,7 +38,7 @@ export default function ForgotPasswordPage() {
       {sent ? (
         <Message text={sent} tone="ok" />
       ) : (
-        <form onSubmit={handleSubmit}>
+        <form className="card auth-card" onSubmit={handleSubmit}>
           <Field label="Email">
             <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
           </Field>

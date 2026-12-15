@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Field, Message } from "../../lib/ui";
+import { Wordmark, Field, Message } from "../../lib/ui";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -40,11 +40,11 @@ export default function LoginPage() {
 
   return (
     <main className="page page-narrow">
-      <Link className="wordmark" href="/">SEctOr</Link>
+      <Wordmark />
       <div className="page-head" style={{ marginTop: "var(--s-7)" }}>
         <h1 className="headline">Log in</h1>
       </div>
-      <form onSubmit={handleSubmit}>
+      <form className="card auth-card" onSubmit={handleSubmit}>
         <Field label="Email">
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
         </Field>

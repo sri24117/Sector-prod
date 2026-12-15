@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import "./globals.css";
+import "./theme.css";
 import { Workspace } from "../lib/workspace";
 
 // docs/design/design-system.pdf: Newsreader announces (score + page headlines only),
@@ -16,7 +17,7 @@ const display = localFont({
 });
 const sans = localFont({
   src: "../fonts/public-sans-latin-var.woff2",
-  weight: "400 600",
+  weight: "400 700",
   variable: "--font-sans",
   display: "swap",
 });

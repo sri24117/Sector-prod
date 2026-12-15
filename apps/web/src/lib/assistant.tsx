@@ -31,7 +31,7 @@ export function Assistant() {
     {open && <section className="assistant-panel" role="dialog" aria-label="SEctOr product guide" onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); trigger.current?.focus(); } }}>
       <header className="assistant-head"><div><strong>SEctOr guide</strong><p className="small">App help · {session?.me.organizationName}</p></div><button className="icon-button" aria-label="Close product guide" onClick={() => { setOpen(false); trigger.current?.focus(); }}>×</button></header>
       <div className="assistant-transcript" role="log" aria-live="polite" aria-relevant="additions">
-        {turns.map((turn, i) => <div className={`chat-message chat-${turn.role}`} key={i}><span className="small">{turn.role === "user" ? "You" : "SEctOr guide"}</span><p>{turn.text}</p>{turn.links && <div className="actions">{turn.links.map((link) => <Link key={link.href} href={link.href} onClick={() => setOpen(false)}>{link.label} ↗</Link>)}</div>}</div>)}
+        {turns.map((turn, i) => <div className={`chat-message chat-${turn.role}`} key={i}><span className="small">{turn.role === "user" ? "You" : "SEctOr guide"}</span><p>{turn.text}</p>{turn.links && <div className="actions">{turn.links.map((link) => <Link key={link.href} href={link.href} onClick={() => setOpen(false)}>{link.label} →</Link>)}</div>}</div>)}
         {busy && <p className="small" role="status">Checking the workflow…</p>}<div ref={end} />
       </div>
       {turns.length === 1 && <div className="assistant-suggestions">{["How do I create a draft?", "What does my plan include?", "Compare competitors"].map((text) => <button key={text} className="btn btn-quiet" disabled={busy} onClick={() => void send(text)}>{text}</button>)}</div>}
