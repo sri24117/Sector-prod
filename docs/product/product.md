@@ -31,6 +31,8 @@ trust, and resource constraints of a registered nonprofit.
 
 ## Goals (Phase 0-1)
 
+Proposed next scope: [fundraising outcomes and donor reporting](../plans/feature-spec-fundraising-and-donor-reporting.md), with a [phased implementation plan](../plans/implementation-fundraising-and-donor-reporting.md). This is a planning proposal; it does not change current pricing, claim new shipped capabilities or authorise a payment provider.
+
 1. Prove the free audit funnel converts to real next-step actions
    (connect-intent rate), not just audit volume.
 2. Ship a genuinely non-half-finished v1: every capability that ships either

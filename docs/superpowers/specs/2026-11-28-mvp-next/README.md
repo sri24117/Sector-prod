@@ -1,5 +1,11 @@
 # SEctOr: next MVP specification pack
 
+## Follow-up specification, 2026-12-17
+
+The [fundraising and donor-reporting specification](../../../plans/feature-spec-fundraising-and-donor-reporting.md) and its [implementation plan](../../../plans/implementation-fundraising-and-donor-reporting.md) extend campaign spec 02 and outcome spec 07 with goal-led campaigns, explicitly organisation-reported results, programme evidence and donor-update exports. They are proposed, not implemented. The [2026-12-17 pricing decision](../../../plans/starter-audit-offer-2026-12-17.md) supersedes historical plan names below: content starts at Growth; Postiz at Pro; Ad Grants at Max. New work must use that current shared entitlement table.
+
+## Original specification pack
+
 Date: 2026-11-28. Status: PROPOSED for review; no implementation is included.
 Baseline: the current local working tree, including the Studio build and review
 fixes. Its latest verification recorded 349 passing tests, typecheck, lint and
