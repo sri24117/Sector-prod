@@ -14,7 +14,7 @@ async function signup(name: string, email: string, websiteUrl?: string) {
   const res = await app.inject({ method: "POST", url: "/auth/signup", remoteAddress: `192.0.2.${++signupAddress}`, payload: { acceptTerms: true, organizationName: name, name: "Owner", email, password: "long-enough-password", websiteUrl } });
   expect(res.statusCode).toBe(201);
   const c = res.cookies.find((x) => x.name === "sector_session")!;
-  await rawDb.update(schema.organizations).set({ plan: "starter" }).where(eq(schema.organizations.id, res.json().organizationId)); // live fixes are Starter and above
+  await rawDb.update(schema.organizations).set({ plan: "growth" }).where(eq(schema.organizations.id, res.json().organizationId)); // live fixes are Growth and above
   return { cookie: `${c.name}=${c.value}`, orgId: res.json().organizationId as string, userId: res.json().userId as string };
 }
 const clientAddresses = new Map<string, string>();
@@ -153,7 +153,7 @@ describe("Slice 3 remediation (WordPress)", () => {
   });
 });
 
-describe("Starter remediation guardrails", () => {
+describe("Growth remediation guardrails", () => {
   async function setupFix(tag: string, options = {}) {
     const mock = await startMockWordPress({ username: "admin", appPassword: APP_PASSWORD, ...options });
     const org = await signup(tag, `${tag}@example.org`, mock.url);

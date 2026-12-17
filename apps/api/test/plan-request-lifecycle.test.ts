@@ -7,7 +7,7 @@ describe("plan request lifecycle", () => {
     expect(canTransitionPlanRequest("contacted", "invoiced")).toBe(true);
     expect(canTransitionPlanRequest("invoiced", "paid")).toBe(true);
     expect(canTransitionPlanRequest("paid", "activated")).toBe(true);
-    for (const status of ["requested", "contacted", "invoiced", "paid"] as const) {
+    for (const status of ["requested", "contacted", "invoiced"] as const) {
       expect(canTransitionPlanRequest(status, "declined")).toBe(true);
     }
   });
@@ -16,6 +16,7 @@ describe("plan request lifecycle", () => {
     expect(canTransitionPlanRequest("requested", "paid")).toBe(false);
     expect(canTransitionPlanRequest("contacted", "requested")).toBe(false);
     expect(canTransitionPlanRequest("paid", "paid")).toBe(false);
+    expect(canTransitionPlanRequest("paid", "declined")).toBe(false);
     expect(canTransitionPlanRequest("activated", "declined")).toBe(false);
     expect(canTransitionPlanRequest("declined", "contacted")).toBe(false);
   });

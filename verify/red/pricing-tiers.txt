@@ -1,0 +1,12 @@
+# made by 100x verify mutate
+# command: node verify/run-check.mjs packages/shared --typecheck test/plans.test.ts test/readiness.test.ts
+# defect: packages/shared/src/plans.ts:18 compare: < becomes <=
+# exit: 2
+# digest: cf0c9f7a31b95157
+FAIL  pricing-tiers. a planted defect made the check fail at packages/shared/src/plans.ts:18: compare: < becomes <= (exit 2)
+src/plans.ts(18,41): error TS1005: '>' expected.
+src/plans.ts(18,58): error TS1109: Expression expected.
+src/plans.ts(18,83): error TS1005: ';' expected.
+src/plans.ts(18,102): error TS1005: ';' expected.
+src/plans.ts(18,117): error TS1005: ';' expected.
+src/plans.ts(18,129): error TS1005: ';' expected.

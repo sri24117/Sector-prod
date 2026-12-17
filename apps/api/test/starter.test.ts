@@ -7,7 +7,7 @@ import { pseudonymize, restore } from "../src/content/consent.js";
 let app: FastifyInstance; let signupIp = 0;
 beforeAll(async () => { app = await buildApp(); await app.ready(); });
 afterAll(async () => { await pool.query("TRUNCATE organizations, users CASCADE"); await app.close(); await pool.end(); });
-async function org(tag: string, plan = "starter") {
+async function org(tag: string, plan = "growth") {
   const r = await app.inject({ method: "POST", url: "/auth/signup", remoteAddress: `192.0.2.${++signupIp}`, payload: { acceptTerms: true, name: "Coordinator", email: `${tag}@example.org`, password: "long-pilot-password", organizationName: tag } });
   await rawDb.update(schema.organizations).set({ plan }).where(eq(schema.organizations.id, r.json().organizationId));
   const cookie = r.cookies.find((c) => c.name === "sector_session")!;
@@ -47,7 +47,7 @@ it("does not expose another NGO's drafts or calendar and enforces viewer/free li
   expect((await call(a.cookie, "POST", "/calendar", entry)).statusCode).toBe(403);
   expect((await call(a.cookie, "GET", "/calendar")).statusCode).toBe(200);
 });
-it("limits concurrent draft creation to the Starter allowance", async () => {
+it("limits concurrent draft creation to the Growth allowance", async () => {
   const a = await org("quota");
   const results = await Promise.all(Array.from({ length: 17 }, () => call(a.cookie, "POST", "/content", draft)));
   expect(results.filter((r) => r.statusCode === 201)).toHaveLength(15);

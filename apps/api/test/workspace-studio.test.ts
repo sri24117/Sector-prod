@@ -33,14 +33,14 @@ beforeAll(async () => { app = await buildApp({ postiz, deliveries: store, brandI
 afterAll(async () => { await app.close(); await pool.query("TRUNCATE organizations, users, sessions, security_event_log CASCADE"); await pool.end(); });
 
 describe("workspace access and plan readiness", () => {
-  it("uses the same entitlement matrix for Free, Starter, Growth and Pro", async () => {
-    for (const value of ["free", "starter", "growth", "pro"]) {
+  it("uses the same entitlement matrix for Free, Growth, Pro and Max", async () => {
+    for (const value of ["free", "growth", "pro", "max"]) {
       await plan(alpha, value);
       const capabilities = await call(alpha, "GET", "/organization/capabilities");
       expect(capabilities.statusCode).toBe(200);
-      expect(capabilities.json()).toMatchObject({ plan: value, features: { content: { included: value !== "free" }, distribution: { included: ["growth", "pro"].includes(value) }, ad_grants: { included: value === "pro" } } });
+      expect(capabilities.json()).toMatchObject({ plan: value, features: { content: { included: value !== "free" }, distribution: { included: ["pro", "max"].includes(value) }, ad_grants: { included: value === "max" } } });
       expect((await call(alpha, "GET", "/content")).statusCode).toBe(value === "free" ? 403 : 200);
-      expect((await call(alpha, "GET", "/connections/postiz")).statusCode).toBe(["growth", "pro"].includes(value) ? 200 : 403);
+      expect((await call(alpha, "GET", "/connections/postiz")).statusCode).toBe(["pro", "max"].includes(value) ? 200 : 403);
       expect(capabilities.body).not.toContain("credentialsEncrypted");
     }
     expect((await app.inject({ method: "POST", url: "/assistant", payload: { message: "hello" } })).statusCode).toBe(401);
@@ -48,14 +48,14 @@ describe("workspace access and plan readiness", () => {
   it("gives honest plan-aware guide replies without calling an LLM", async () => {
     await plan(alpha, "free");
     const result = await call(alpha, "POST", "/assistant", { message: "How do I write a draft?" });
-    expect(result.statusCode).toBe(200); expect(result.json().text).toContain("Starter"); expect(result.json().mode).toBe("product-guide");
+    expect(result.statusCode).toBe(200); expect(result.json().text).toContain("Growth"); expect(result.json().mode).toBe("product-guide");
     expect((await call(alpha, "POST", "/assistant", { message: "a".repeat(1201) })).statusCode).toBe(400);
   });
 });
 
 describe("content to campaign to Postiz", () => {
   it("persists one calendar entry per selected channel, without duplicating content", async () => {
-    await plan(alpha, "starter");
+    await plan(alpha, "growth");
     const asset = await call(alpha, "POST", "/content", { kind: "social_post", title: "November reading update", body: "120 students joined our reading circles.", facts: ["Demo program register, November: 120 students."], beneficiaryRefs: [], noBeneficiaryIdentified: true });
     expect(asset.statusCode).toBe(201); assetId = asset.json().id;
     const input = { contentAssetId: assetId, revision: 1, channels: ["facebook", "linkedin", "facebook"], date: "2026-12-03", objective: "Invite local volunteers", assignee: "Demo owner" };
@@ -65,11 +65,11 @@ describe("content to campaign to Postiz", () => {
     expect((await call(alpha, "GET", "/content")).json()).toHaveLength(1);
     expect((await call(alpha, "POST", "/campaigns", { ...input, date: "2026-02-30" })).statusCode).toBe(400);
     expect((await call(alpha, "POST", "/campaigns", { ...input, revision: 2 })).statusCode).toBe(409);
-    await plan(beta, "starter"); expect((await call(beta, "POST", "/campaigns", input)).statusCode).toBe(404);
+    await plan(beta, "growth"); expect((await call(beta, "POST", "/campaigns", input)).statusCode).toBe(404);
   });
-  it("requires Growth, owner setup, approval, current revision and own connected channels", async () => {
+  it("requires Pro, owner setup, approval, current revision and own connected channels", async () => {
     expect((await call(alpha, "POST", "/connections/postiz", { apiKey: "test-api-key" })).statusCode).toBe(403);
-    await plan(alpha, "growth");
+    await plan(alpha, "pro");
     expect((await call(alpha, "POST", "/connections/postiz", { apiKey: "test-api-key" })).statusCode).toBe(201);
     const connection = await call(alpha, "GET", "/connections/postiz"); expect(connection.body).not.toContain("test-api-key");
     const send = { revision: 1, integrationIds: ["channel-1"], confirm: true };
@@ -77,7 +77,7 @@ describe("content to campaign to Postiz", () => {
     await call(alpha, "POST", `/content/${assetId}/approve`, { revision: 1 });
     expect((await call(alpha, "POST", `/content/${assetId}/postiz-draft`, { ...send, revision: 2 })).statusCode).toBe(409);
     expect((await call(alpha, "POST", `/content/${assetId}/postiz-draft`, { ...send, integrationIds: ["another-workspace"] })).statusCode).toBe(400);
-    await plan(beta, "growth"); expect((await call(beta, "POST", `/content/${assetId}/postiz-draft`, send)).statusCode).toBe(404);
+    await plan(beta, "pro"); expect((await call(beta, "POST", `/content/${assetId}/postiz-draft`, send)).statusCode).toBe(404);
     const first = await call(alpha, "POST", `/content/${assetId}/postiz-draft`, send);
     expect(first.statusCode).toBe(201); expect(first.json().status).toBe("draft");
     const again = await call(alpha, "POST", `/content/${assetId}/postiz-draft`, send);

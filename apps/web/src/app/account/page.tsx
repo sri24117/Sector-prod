@@ -354,7 +354,7 @@ function AccountSettingsView({ me }: { me: Me }) {
               <div style={{ marginTop: "var(--s-3)" }}>
                 {isFcraVerified ? (
                   <p className="prose small" style={{ color: "var(--pine)" }}>
-                    <strong>Confirmed:</strong> SEctOr operations confirmed your FCRA registration on {when(profile.fcraConfirmedAt!)}. Ad Grants tools also require the Pro plan; live monitoring depends on Google approving SEctOr&apos;s access.
+                    <strong>Confirmed:</strong> SEctOr operations confirmed your FCRA registration on {when(profile.fcraConfirmedAt!)}. Ad Grants tools also require the Max plan; live monitoring depends on Google approving SEctOr&apos;s access.
                   </p>
                 ) : fcraSelfDeclared ? (
                   <p className="prose small muted">
@@ -445,7 +445,7 @@ function AccountSettingsView({ me }: { me: Me }) {
 
                 {!canInviteTeam ? (
                   <p className="prose small muted" style={{ marginTop: "var(--s-3)" }}>
-                    Available on Starter —{" "}
+                    Available on Growth —{" "}
                     <Link href="/plan" style={{ color: "var(--pine)", textDecoration: "underline" }}>
                       Contact SEctOr to upgrade
                     </Link>

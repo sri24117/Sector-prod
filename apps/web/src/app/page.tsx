@@ -43,10 +43,10 @@ const TOOLS = [
 const FAQS = [
   ["Do SEctOr's prices include GST?", "No. 18% GST is added, and each payment gets a GST tax invoice."],
   ["How does an NGO pay for SEctOr?", "By invoice, through NEFT, RTGS or UPI, with no card and no auto-renewal."],
-  ["What does SEctOr's founding-member waitlist mean?", "Growth and Pro members keep the price they join at for 12 months."],
+  ["What does SEctOr's founding-member waitlist mean?", "Pro and Max members keep the price they join at for 12 months."],
   ["Why does our website score lower than expected?", "SEctOr reads raw HTML. Sites that load text with JavaScript can score low."],
   ["Does SEctOr check our FCRA registration?", "You declare FCRA, PAN, 12A and 80G. SEctOr's team confirms FCRA only, before Ad Grants opens."],
-  ["Does SEctOr post to our social accounts?", "No. Your team posts; automatic posting is planned for Growth."],
+  ["Does SEctOr post to our social accounts?", "No. Your team posts; automatic posting is planned for Pro."],
   ["Which websites can SEctOr fix directly?", "WordPress sites with the SEctOr plugin, for structured data only."],
 ];
 
@@ -92,7 +92,7 @@ export default function HomePage() {
               </p>
               <AuditForm />
               <p className="home-proof">
-                Free, with no signup, and nothing is saved. Plans start at ₹5,999 a month, plus GST. <a href="#pricing">See prices</a>
+                Free, with no signup, and nothing is saved. Starter Audit &amp; Fix is ₹1,999 once, plus GST. <a href="#pricing">See prices</a>
               </p>
             </div>
             <div className="home-hero-art"><HeroMock /></div>
@@ -104,7 +104,7 @@ export default function HomePage() {
             <div className="home-head">
               <h2 id="report-h">A full report on every page of your NGO&apos;s website</h2>
               <p>
-                On Starter, once you show you own the website, SEctOr crawls its pages and tests the home page for speed
+                On Starter and above, once you show you own the website, SEctOr crawls its pages and tests the home page for speed
                 and accessibility. Each fix says which pages it touches, how long it takes and who does it. The report
                 downloads as a PDF.
               </p>
@@ -138,7 +138,7 @@ export default function HomePage() {
               <h2 id="grants-h">Ad Grants, after the FCRA check</h2>
               <p className="home-lead">
                 Google gives eligible nonprofits free search ads, and the account has to keep its click-through rate at 5%
-                or above. The Ad Grants checker is part of Pro and opens once SEctOr&apos;s team confirms the FCRA registration you declare.
+                or above. Live Ad Grants monitoring is coming soon on Max. It needs SEctOr&apos;s FCRA confirmation, provider access and the completed Google Ads connection.
               </p>
               <dl className="home-stats">
                 {STATS.map(([n, label]) => <div key={n}><dt>{label}</dt><dd>{n}</dd></div>)}
@@ -150,7 +150,7 @@ export default function HomePage() {
 
         <section className="home-section" id="tools" aria-labelledby="tools-h">
           <div className="home-wrap">
-            <h2 id="tools-h">Starter tools for your NGO&apos;s posts</h2>
+            <h2 id="tools-h">Growth tools for your NGO&apos;s posts</h2>
             <div className="home-tools">
               {TOOLS.map((t) => (
                 <article key={t.title} className="home-tool">

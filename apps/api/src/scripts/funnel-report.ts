@@ -40,6 +40,6 @@ console.log(`  content created / approved / exported  ${pilot.contentCreated} / 
 console.log(`  calendar items                  ${pilot.calendarItems}`);
 console.log(`  active organizations, 7 days   ${pilot.activeOrganizationsLast7Days}`);
 console.log(`  North Star outcomes, 7 days    ${pilot.outcomeOrganizationsLast7Days}`);
-console.log(`  activated Starter organizations ${pilot.activatedStarterOrganizations}`);
-console.log(`  plans                           free ${pilot.plans.free}, starter ${pilot.plans.starter}, growth ${pilot.plans.growth}, pro ${pilot.plans.pro}`);
+console.log(`  activated Growth organizations ${pilot.activatedStarterOrganizations}`);
+console.log(`  plans                           free ${pilot.plans.free}, starter ${pilot.plans.starter}, growth ${pilot.plans.growth}, pro ${pilot.plans.pro}, max ${pilot.plans.max}`);
 await pool.end();

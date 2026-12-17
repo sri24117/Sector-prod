@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { resendEmail, type EmailTransport } from "@sector/connectors";
-import { PLAN_NAMES, PLAN_PRICES, type Plan } from "@sector/shared/plans";
+import { PLAN_NAMES, planPrice, type Plan, type BillingCycle } from "@sector/shared/plans";
 
 // SEctOr's own transactional email. The provider adapter lives in
 // packages/connectors/email (Resend); this file only reads config and writes the
@@ -76,7 +76,7 @@ export interface PlanRequestEmailInput {
   contactName: string;
   email: string;
   plan: Exclude<Plan, "free">;
-  billingCycle: "monthly" | "annual";
+  billingCycle: BillingCycle;
   notes?: string;
 }
 
@@ -94,8 +94,10 @@ export async function sendPlanRequestEmails(
 
   const notifyTo = deps.notifyTo === undefined ? process.env.PLAN_REQUEST_NOTIFY_TO?.trim() : deps.notifyTo.trim();
   const planName = PLAN_NAMES[input.plan];
-  const price = PLAN_PRICES[input.plan][input.billingCycle].toLocaleString("en-IN");
-  const cadence = input.billingCycle === "annual" ? "year" : "month";
+  const amount = planPrice(input.plan, input.billingCycle);
+  if (amount === null) throw new Error("Invalid plan billing cycle.");
+  const price = amount.toLocaleString("en-IN");
+  const cadence = input.billingCycle === "one_time" ? "once" : input.billingCycle === "annual" ? "per year" : "per month";
   const requestKey = `plan-request:${input.requestId}`;
 
   const acknowledgement = transport.send({
@@ -104,7 +106,8 @@ export async function sendPlanRequestEmails(
     text: [
       `Hi ${input.contactName},`,
       "",
-      `We received ${input.organizationName}'s request for the ${planName} plan at Rs ${price} + GST per ${cadence}.`,
+      `We received ${input.organizationName}'s request for the ${planName} plan at Rs ${price} + GST ${cadence}.`,
+      ...(input.plan === "starter" || input.plan === "growth" ? ["Launch offer: the paid Starter base price is credited once against the same organization's first monthly Growth payment within 30 days of Starter payment. Operations verifies eligibility; the first eligible Growth invoice is Rs 4,000 + GST, then Rs 5,999/month + GST."] : []),
       "Nothing has been charged. The SEctOr team will contact you to confirm the organization details and arrange the manual invoice.",
       "",
       `Reference: ${input.requestId}`,
@@ -114,7 +117,8 @@ export async function sendPlanRequestEmails(
     html: [
       '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:34rem;line-height:1.5;color:#1a1a1a">',
       `<p>Hi ${escapeHtml(input.contactName)},</p>`,
-      `<p>We received ${escapeHtml(input.organizationName)}&apos;s request for the <strong>${escapeHtml(planName)}</strong> plan at <strong>Rs ${price} + GST per ${cadence}</strong>.</p>`,
+      `<p>We received ${escapeHtml(input.organizationName)}&apos;s request for the <strong>${escapeHtml(planName)}</strong> plan at <strong>Rs ${price} + GST ${cadence}</strong>.</p>`,
+      ...(input.plan === "starter" || input.plan === "growth" ? ["<p>Launch offer: apply the paid Starter base price once to the same organization's first monthly Growth payment within 30 days of Starter payment. Operations verifies eligibility. First eligible Growth invoice: Rs 4,000 + GST; then Rs 5,999/month + GST.</p>"] : []),
       "<p>Nothing has been charged. The SEctOr team will contact you to confirm the organization details and arrange the manual invoice.</p>",
       `<p style="font-size:.875rem;color:#555">Reference: ${escapeHtml(input.requestId)}</p>`,
       "<p>SEctOr</p>",
@@ -132,7 +136,7 @@ export async function sendPlanRequestEmails(
           `Organization: ${input.organizationName}`,
           `Contact: ${input.contactName} <${input.email}>`,
           `Plan: ${planName}`,
-          `Billing: ${input.billingCycle} (Rs ${price} + GST per ${cadence})`,
+          `Billing: ${input.billingCycle} (Rs ${price} + GST ${cadence})`,
           `Notes: ${input.notes || "—"}`,
           "",
           "Use the plan-request ops script to move this request through contacted, invoiced, paid and activated.",

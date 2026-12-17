@@ -46,7 +46,7 @@ describe("team invitations API", () => {
     await pool.end();
   });
 
-  it("blocks Free plan from creating invitations and allows Starter", async () => {
+  it("blocks Free plan from creating invitations and allows Growth", async () => {
     const blocked = await app.inject({
       method: "POST",
       url: "/invitations",
@@ -56,8 +56,8 @@ describe("team invitations API", () => {
     expect(blocked.statusCode).toBe(403);
     expect(blocked.json().error).toBe("plan_required");
 
-    await rawDb.update(schema.organizations).set({ plan: "starter" }).where(eq(schema.organizations.id, orgAId));
-    await rawDb.update(schema.organizations).set({ plan: "starter" }).where(eq(schema.organizations.id, orgBId));
+    await rawDb.update(schema.organizations).set({ plan: "growth" }).where(eq(schema.organizations.id, orgAId));
+    await rawDb.update(schema.organizations).set({ plan: "growth" }).where(eq(schema.organizations.id, orgBId));
 
     const created = await app.inject({
       method: "POST",
@@ -69,7 +69,7 @@ describe("team invitations API", () => {
     expect(created.json()).toMatchObject({ email: "staff1@invite-test.org", role: "staff" });
   });
 
-  it("rejects duplicate pending invite with 409 and enforces Starter 3-seat cap", async () => {
+  it("rejects duplicate pending invite with 409 and enforces Growth 3-seat cap", async () => {
     const dup = await app.inject({
       method: "POST",
       url: "/invitations",
@@ -86,7 +86,7 @@ describe("team invitations API", () => {
     });
     expect(second.statusCode).toBe(201);
 
-    // Owner (1) + 2 pending invites = 3 seats (Starter limit). 3rd invite must be 429.
+    // Owner (1) + 2 pending invites = 3 seats (Growth limit). 3rd invite must be 429.
     const overLimit = await app.inject({
       method: "POST",
       url: "/invitations",
@@ -196,7 +196,7 @@ describe("team invitations API", () => {
 
   it("admits only the remaining seat when owner invitations arrive concurrently", async () => {
     const owner = await signup("Concurrent NGO", "race-owner@invite-test.org");
-    await rawDb.update(schema.organizations).set({ plan: "starter" }).where(eq(schema.organizations.id, owner.orgId));
+    await rawDb.update(schema.organizations).set({ plan: "growth" }).where(eq(schema.organizations.id, owner.orgId));
     const invite = (email: string) => app.inject({ method: "POST", url: "/invitations", headers: { cookie: owner.cookie }, payload: { email, role: "staff" } });
     expect((await invite("reserved@race-test.org")).statusCode).toBe(201);
     const results = await Promise.all([invite("a@race-test.org"), invite("b@race-test.org")]);

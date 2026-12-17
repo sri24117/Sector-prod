@@ -18,6 +18,7 @@ import {
   PLAN_NAMES,
   PLAN_PRICES,
   CONTENT_ALLOWANCE,
+  hasFeature,
   type Plan,
 } from "@sector/shared/plans";
 import {
@@ -73,13 +74,15 @@ function PlanView({ me }: { me: Me }) {
 
   const activePlan = data ? normalizePlan(data.plan) : normalizePlan(me.plan);
   const planConfig = PLANS_CONFIG.find((p) => p.id === activePlan) || PLANS_CONFIG[0]!;
-  const isStarter = activePlan === "starter";
-  const isGrowthOrPro = activePlan === "growth" || activePlan === "pro";
+  const isStarter = activePlan === "growth";
+  const isGrowthOrPro = activePlan === "pro" || activePlan === "max";
   const isFree = activePlan === "free";
+  const isAuditOnly = activePlan === "starter";
+  const noContent = !hasFeature(activePlan, "content");
 
   const allowance = data?.contentAllowance ?? CONTENT_ALLOWANCE[activePlan];
   const used = data?.contentUsedThisMonth ?? 0;
-  const isAtLimit = !isFree && allowance !== null && used >= allowance;
+  const isAtLimit = !noContent && allowance !== null && used >= allowance;
   const usagePct = allowance ? Math.min(100, Math.round((used / allowance) * 100)) : 0;
   const resetFormatted = data?.resetDate ? formatResetDate(data.resetDate) : "1st of next month";
 
@@ -129,17 +132,17 @@ function PlanView({ me }: { me: Me }) {
 
                 <div style={{ textAlign: "right" }}>
                   <div style={{ fontSize: "20px", fontWeight: 600 }}>
-                    {isFree ? "Free" : `₹${planConfig.monthly.toLocaleString("en-IN")}`}
+                    {isFree ? "Free" : `₹${(planConfig.one_time ?? planConfig.monthly!).toLocaleString("en-IN")}`}
                   </div>
                   {!isFree && (
                     <span className="small muted" style={{ display: "block" }}>
-                      + 18% GST / month (by invoice)
+                      + GST {isAuditOnly ? "once · no renewal" : "/ month (by invoice)"}
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Founding Member note for Growth and Pro */}
+              {/* Founding Member note for Pro and Max */}
               {isGrowthOrPro && (
                 <div
                   style={{
@@ -151,7 +154,7 @@ function PlanView({ me }: { me: Me }) {
                     lineHeight: 1.5,
                   }}
                 >
-                  <strong>Founding-member benefit:</strong> Your organization has access to current active tools with your price locked for 12 months. New features (automated social publishing, grant watchlists) activate automatically as they pass review.
+                  <strong>Waitlist tier:</strong> Your organization has access to the currently implemented tools. Provider setup is required for integrations. Upcoming services are shown separately in workflow readiness.
                 </div>
               )}
 
@@ -163,12 +166,13 @@ function PlanView({ me }: { me: Me }) {
                 <button
                   type="button"
                   className="btn btn-quiet"
-                  onClick={() => setModalPlan(isFree ? "starter" : isStarter ? "growth" : "pro")}
+                  onClick={() => setModalPlan(isFree ? "starter" : isAuditOnly ? "growth" : isStarter ? "pro" : "max")}
                 >
                   Contact SEctOr to change plan
                 </button>
               </div>
             </div>
+            {isAuditOnly && <p className="plan-credit-note small">Your one-time purchase covers the audit report and supported WordPress organization structured-data fix. Apply the paid ₹1,999 base price once to your first monthly Growth payment within 30 days of Starter payment. Operations verifies eligibility; the first eligible Growth invoice is ₹4,000 + GST, then ₹5,999/month + GST. Annual invoices are excluded.</p>}
           </Section>
 
           {/* Monthly Content Allowance Meter */}
@@ -186,9 +190,9 @@ function PlanView({ me }: { me: Me }) {
                   <span className="status-pill status-pill-attention">
                     <span aria-hidden="true">•</span> Allowance limit reached
                   </span>
-                ) : isFree ? (
+                ) : noContent ? (
                   <span className="status-pill status-pill-unverified">
-                    — Locked on Free
+                    — Starts at Growth
                   </span>
                 ) : (
                   <span className="status-pill status-pill-pass">
@@ -197,18 +201,18 @@ function PlanView({ me }: { me: Me }) {
                 )}
               </div>
 
-              {isFree ? (
+              {noContent ? (
                 <div style={{ marginTop: "var(--s-3)" }}>
                   <p className="prose small muted">
-                    The Free plan includes full search audits and manual remediation steps. Drafting AI-assisted non-profit comms with DPDP-compliant beneficiary consent records is included in the Starter plan (15 pieces a month).
+                    {isAuditOnly ? "Starter covers your audit and supported website fix." : "Free includes the public audit and manual fix instructions."} Content drafting, consent records and the calendar start at Growth, with 15 new pieces per month.
                   </p>
                   <div style={{ marginTop: "var(--s-4)" }}>
                     <button
                       type="button"
                       className="btn"
-                      onClick={() => setModalPlan("starter")}
+                      onClick={() => setModalPlan("growth")}
                     >
-                      Upgrade to Starter (₹{PLAN_PRICES.starter.monthly.toLocaleString("en-IN")}/mo + GST)
+                      Upgrade to Growth (₹{PLAN_PRICES.growth.monthly!.toLocaleString("en-IN")}/mo + GST)
                     </button>
                   </div>
                 </div>
@@ -261,7 +265,7 @@ function PlanView({ me }: { me: Me }) {
                       <button
                         type="button"
                         className="btn"
-                        onClick={() => setModalPlan("growth")}
+                        onClick={() => setModalPlan("pro")}
                       >
                         Request allowance expansion
                       </button>
@@ -296,13 +300,16 @@ function PlanView({ me }: { me: Me }) {
                     <th scope="col" style={activePlan === "pro" ? { background: "var(--brand-soft)", fontWeight: 600 } : undefined}>
                       Pro {activePlan === "pro" && "(Current)"}
                     </th>
+                    <th scope="col" style={activePlan === "max" ? { background: "var(--brand-soft)", fontWeight: 600 } : undefined}>
+                      Max {activePlan === "max" && "(Current)"}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {COMPARISON_MATRIX.flatMap((cat, catIdx) => {
                     const headerRow = (
                       <tr key={`cat-${catIdx}`}>
-                        <td colSpan={5} className="matrix-category">
+                        <td colSpan={6} className="matrix-category">
                           {cat.title}
                         </td>
                       </tr>
@@ -323,6 +330,9 @@ function PlanView({ me }: { me: Me }) {
                         </td>
                         <td style={activePlan === "pro" ? { background: "var(--brand-soft)" } : undefined}>
                           <StatusCell val={row.pro} />
+                        </td>
+                        <td style={activePlan === "max" ? { background: "var(--brand-soft)" } : undefined}>
+                          <StatusCell val={row.max} />
                         </td>
                       </tr>
                     ));

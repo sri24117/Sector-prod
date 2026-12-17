@@ -6,9 +6,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
+import { parseEnv } from "node:util";
 
 const root = process.cwd();
 const original = path.dirname(fs.realpathSync(path.join(root, "node_modules")));
+// Mutation copies intentionally omit .env. Forward only its local database URL,
+// so fixtures can use their isolated test DB without enabling provider credentials.
+const originalEnv = path.join(original, ".env");
+if (!process.env.DATABASE_URL && fs.existsSync(originalEnv)) {
+  const connectionString = parseEnv(fs.readFileSync(originalEnv, "utf8")).DATABASE_URL;
+  if (connectionString) process.env.DATABASE_URL = connectionString;
+}
 const workspaces = new Map();
 for (const group of ["apps", "packages", "services"]) {
   for (const name of fs.readdirSync(path.join(root, group))) {

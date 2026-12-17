@@ -19,7 +19,7 @@ export async function registerAdGrantsRoutes(app: FastifyInstance, gateway: Goog
       throw err;
     }
   };
-  // Pro plan first, then the FCRA gate (ops-confirmed, unchanged).
+  // Max plan first, then the FCRA gate (ops-confirmed, unchanged).
   const plan = requireFeature("ad_grants");
   const read = [authenticate, plan, fcraGate];
   const write = [authenticate, requireRole(["owner", "staff"]), plan, fcraGate];

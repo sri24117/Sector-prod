@@ -1,0 +1,85 @@
+# made by 100x verify mutate
+# command: node verify/run-check.mjs apps/api test/plan-invoicing.test.ts test/plan-request-lifecycle.test.ts test/plan-requests.test.ts
+# defect: apps/api/src/lib/plan-invoicing.ts:46 condition: !(await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.org... becomes true
+# exit: 1
+# digest: a1c0c69c7a5aed47
+FAIL  starter-credit. a planted defect made the check fail at apps/api/src/lib/plan-invoicing.ts:46: condition: !(await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.org... becomes true (exit 1)
+RUN  v2.1.9 <project>/apps/api
+
+ ❯ test/plan-invoicing.test.ts (7 tests | 4 failed) 6936ms
+   ✓ manual invoicing and Starter launch credit > records a one-time payment and activates Starter only after the complete ops path 913ms
+   × manual invoicing and Starter launch credit > quotes without reserving, applies ₹1,999 once, and preserves full price for later months 849ms
+     → Organization not found.
+   × manual invoicing and Starter launch credit > checks the exact 30-day boundary, rejects future/missing dates, and excludes annual/higher plans 789ms
+     → Organization not found.
+   × manual invoicing and Starter launch credit > does not use another organization's purchase and refuses rebinding a persisted invoice 899ms
+     → Organization not found.
+   ✓ manual invoicing and Starter launch credit > serializes simultaneous credit reservations and releases a declined reservation 964ms
+   × manual invoicing and Starter launch credit > rejects an expired reserved credit at payment and never downgrades an existing plan 857ms
+     → Organization not found.
+   ✓ manual invoicing and Starter launch credit > refuses missing organization binding, skipped transitions and unknown requests 771ms
+ ✓ test/plan-requests.test.ts (3 tests) 826ms
+ ✓ test/plan-request-lifecycle.test.ts (3 tests) 11ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/plan-invoicing.test.ts > manual invoicing and Starter launch credit > quotes without reserving, applies ₹1,999 once, and preserves full price for later months
+Error: Organization not found.
+ ❯ src/lib/plan-invoicing.ts:46:21
+     44|     if (!request) throw new Error("Plan request not found.");
+     45|     if (request.organizationId && request.organizationId !== organizat…
+     46|     if (true) throw new Error("Organization not found.");
+       |                     ^
+     47|     return quote(tx, request, organizationId, now);
+     48|   });
+ ❯ NodePgSession.transaction ../../../../../../../Sector/Sector-prod/node_modules/.pnpm/drizzle-orm@0.36.4_@opentelemetry+api@1.9.1_@types+pg@8.23.1_@types+react@18.3.31_pg@8.23.0_react@18.3.1/node_modules/src/node-postgres/session.ts:193:19
+ ❯ test/plan-invoicing.test.ts:43:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  test/plan-invoicing.test.ts > manual invoicing and Starter launch credit > checks the exact 30-day boundary, rejects future/missing dates, and excludes annual/higher plans
+Error: Organization not found.
+ ❯ src/lib/plan-invoicing.ts:46:21
+     44|     if (!request) throw new Error("Plan request not found.");
+     45|     if (request.organizationId && request.organizationId !== organizat…
+     46|     if (true) throw new Error("Organization not found.");
+       |                     ^
+     47|     return quote(tx, request, organizationId, now);
+     48|   });
+ ❯ NodePgSession.transaction ../../../../../../../Sector/Sector-prod/node_modules/.pnpm/drizzle-orm@0.36.4_@opentelemetry+api@1.9.1_@types+pg@8.23.1_@types+react@18.3.31_pg@8.23.0_react@18.3.1/node_modules/src/node-postgres/session.ts:193:19
+ ❯ test/plan-invoicing.test.ts:54:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  test/plan-invoicing.test.ts > manual invoicing and Starter launch credit > does not use another organization's purchase and refuses rebinding a persisted invoice
+Error: Organization not found.
+ ❯ src/lib/plan-invoicing.ts:46:21
+     44|     if (!request) throw new Error("Plan request not found.");
+     45|     if (request.organizationId && request.organizationId !== organizat…
+     46|     if (true) throw new Error("Organization not found.");
+       |                     ^
+     47|     return quote(tx, request, organizationId, now);
+     48|   });
+ ❯ NodePgSession.transaction ../../../../../../../Sector/Sector-prod/node_modules/.pnpm/drizzle-orm@0.36.4_@opentelemetry+api@1.9.1_@types+pg@8.23.1_@types+react@18.3.31_pg@8.23.0_react@18.3.1/node_modules/src/node-postgres/session.ts:193:19
+ ❯ test/plan-invoicing.test.ts:63:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  test/plan-invoicing.test.ts > manual invoicing and Starter launch credit > rejects an expired reserved credit at payment and never downgrades an existing plan
+Error: Organization not found.
+ ❯ src/lib/plan-invoicing.ts:46:21
+     44|     if (!request) throw new Error("Plan request not found.");
+     45|     if (request.organizationId && request.organizationId !== organizat…
+     46|     if (true) throw new Error("Organization not found.");
+       |                     ^
+     47|     return quote(tx, request, organizationId, now);
+     48|   });
+ ❯ NodePgSession.transaction ../../../../../../../Sector/Sector-prod/node_modules/.pnpm/drizzle-orm@0.36.4_@opentelemetry+api@1.9.1_@types+pg@8.23.1_@types+react@18.3.31_pg@8.23.0_react@18.3.1/node_modules/src/node-postgres/session.ts:193:19
+ ❯ test/plan-invoicing.test.ts:81:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  4 failed | 9 passed (13)
+   Start at  13:14:08
+   Duration  16.42s (transform 1.20s, setup 0ms, collect 5.87s, tests 7.77s, environment 2ms, prepare 910ms)

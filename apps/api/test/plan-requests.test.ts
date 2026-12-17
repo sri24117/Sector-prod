@@ -27,7 +27,7 @@ describe("plan requests", () => {
     await pool.end();
   });
 
-  it("persists a normalized Starter invoice request before acknowledging it", async () => {
+  it("persists a normalized Growth invoice request before acknowledging it", async () => {
     const response = await app.inject({
       method: "POST",
       url: "/plan-requests",
@@ -36,7 +36,7 @@ describe("plan requests", () => {
         organizationName: "  Hope Foundation  ",
         contactName: "  Asha Rao  ",
         email: "ASHA@HOPE.ORG",
-        plan: "starter",
+        plan: "growth",
         billingCycle: "annual",
         notes: "  Please call after 3 PM.  ",
       },
@@ -49,7 +49,7 @@ describe("plan requests", () => {
       organizationName: "Hope Foundation",
       contactName: "Asha Rao",
       email: "asha@hope.org",
-      plan: "starter",
+      plan: "growth",
       billingCycle: "annual",
       notes: "Please call after 3 PM.",
       status: "requested",
@@ -61,14 +61,22 @@ describe("plan requests", () => {
 
   it("rejects Free, malformed contact data and unexpected fields", async () => {
     for (const [index, payload] of [
-      { organizationName: "H", contactName: "A", email: "bad", plan: "starter", billingCycle: "monthly" },
+      { organizationName: "H", contactName: "A", email: "bad", plan: "growth", billingCycle: "monthly" },
       { organizationName: "Hope", contactName: "A", email: "a@hope.org", plan: "free", billingCycle: "monthly" },
-      { organizationName: "Hope", contactName: "A", email: "a@hope.org", plan: "starter", billingCycle: "weekly" },
-      { organizationName: "Hope", contactName: "A", email: "a@hope.org", plan: "starter", billingCycle: "monthly", paid: true },
+      { organizationName: "Hope", contactName: "A", email: "a@hope.org", plan: "growth", billingCycle: "weekly" },
+      { organizationName: "Hope", contactName: "A", email: "a@hope.org", plan: "growth", billingCycle: "monthly", paid: true },
     ].entries()) {
       const response = await app.inject({ method: "POST", url: "/plan-requests", remoteAddress: `198.51.100.${30 + index}`, payload });
       expect(response.statusCode).toBe(400);
       expect(response.json().error).toBe("invalid_input");
     }
+  });
+  it("accepts the one-time Starter offer and rejects recurring Starter, one-time subscriptions and client-supplied credits", async () => {
+    const base = { organizationName: "Hope Foundation", contactName: "Asha", email: "starter@hope.org", plan: "starter", billingCycle: "one_time" };
+    const response = await app.inject({ method: "POST", url: "/plan-requests", remoteAddress: "198.51.100.70", payload: base });
+    expect(response.statusCode).toBe(202);
+    expect((await rawDb.select().from(schema.planRequests).where(eq(schema.planRequests.email, base.email)))[0]).toMatchObject({ plan: "starter", billingCycle: "one_time", status: "requested", creditAmount: 0, invoiceSubtotal: null, paidAt: null, organizationId: null });
+    const invalid = [{ ...base, billingCycle: "monthly" }, { ...base, billingCycle: "annual" }, { ...base, plan: "growth" }, { ...base, plan: "pro" }, { ...base, plan: "max" }, { ...base, creditAmount: 1999 }, { ...base, creditSourceRequestId: "claimed" }, { ...base, organizationId: "claimed" }];
+    for (const [index, payload] of invalid.entries()) expect((await app.inject({ method: "POST", url: "/plan-requests", remoteAddress: `198.51.100.${80 + index}`, payload })).statusCode).toBe(400);
   });
 });

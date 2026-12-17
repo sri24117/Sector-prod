@@ -1146,6 +1146,10 @@ select.input { appearance: auto; }
   grid-template-columns: repeat(1, minmax(0, 1fr));
   gap: var(--s-4);
 }
+.pricing-free-note { margin: 0 0 var(--s-5); padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink-secondary); }
+.plan-credit-note { margin-top: var(--s-3); padding: var(--s-3); background: var(--brand-soft); border-radius: var(--radius); line-height: 1.6; }
+.pricing-header .toggle-btn { min-height: 44px; }
+.page:has(.pricing-header) .wordmark { min-height: 44px; display: inline-flex; align-items: center; }
 @media (min-width: 680px) {
   .pricing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1181,6 +1185,7 @@ select.input { appearance: auto; }
 }
 .pricing-amount {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--s-1);
   margin-top: var(--s-4);
@@ -1316,9 +1321,20 @@ select.input { appearance: auto; }
   padding: var(--s-6);
   max-width: 500px;
   width: 100%;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
   animation: reveal-up var(--dur-2) var(--ease-out) both;
 }
+.modal-dismiss { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--ink-muted); font-size: 24px; cursor: pointer; }
+.modal-dismiss:hover { background: var(--paper); color: var(--ink); }
+.modal-card .headline { padding-right: 32px; }
+.modal-field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); margin-top: var(--s-4); }
+@media (max-width: 480px) { .modal-field-row { grid-template-columns: 1fr; } }
+.page:has(.pricing-header) .shell-user { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.page:has(.pricing-header) .shell-user > a { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; }
+.plan-credit-note summary { cursor: pointer; font-weight: 500; min-height: 44px; }
+.plan-credit-note p { margin-top: var(--s-2); }
 .modal-close {
   position: absolute;
   top: var(--s-4);

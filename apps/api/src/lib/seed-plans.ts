@@ -44,10 +44,10 @@ export async function seedPlanDemos(): Promise<void> {
       await tx.insert(schema.users).values({ id: account.userId, email: account.email, name: "Demo owner", passwordHash }).onConflictDoNothing();
       await tx.insert(schema.memberships).values({ id: `${orgId}-membership`, userId: account.userId, organizationId: orgId, role: "owner" }).onConflictDoNothing();
       await tx.insert(schema.organizationProfiles).values({ id: `${orgId}-profile`, organizationId: orgId, websiteUrl: "https://example.org/", orgType: "ngo",
-        // An explicitly fictional sample for testing the Pro FCRA gate, never a
+        // An explicitly fictional sample for testing the Max FCRA gate, never a
         // real verification. The seed is unavailable in production.
-        fcraSelfDeclared: account.plan === "pro", fcraRegistrationNo: account.plan === "pro" ? "DEMO-NOT-A-REAL-REGISTRATION" : null,
-        fcraConfirmedAt: account.plan === "pro" ? new Date("2026-01-01T00:00:00Z") : null,
+        fcraSelfDeclared: account.plan === "max", fcraRegistrationNo: account.plan === "max" ? "DEMO-NOT-A-REAL-REGISTRATION" : null,
+        fcraConfirmedAt: account.plan === "max" ? new Date("2026-01-01T00:00:00Z") : null,
       }).onConflictDoNothing();
       const checks = [
         { checkId: "schema", weight: 20, passed: false }, { checkId: "faq_pairs", weight: 20, passed: false },
@@ -57,7 +57,7 @@ export async function seedPlanDemos(): Promise<void> {
       ];
       await tx.insert(schema.audits).values({ id: `${orgId}-audit`, organizationId: orgId, url: "https://example.org/", score: 25, runAt: new Date() }).onConflictDoNothing();
       await tx.insert(schema.findings).values(checks.map((check) => ({ ...check, id: `${orgId}-finding-${check.checkId}`, organizationId: orgId, auditId: `${orgId}-audit`, detail: "Fictional demo snapshot. Run a new audit to obtain current evidence." }))).onConflictDoNothing();
-      if (account.plan !== "free") {
+      if (!["free", "starter"].includes(account.plan)) {
         await tx.insert(schema.brandKits).values({ id: `${orgId}-brand`, organizationId: orgId, voice: "Warm, specific and factual. Use only supplied facts and name the source. Never invent quotes or outcomes." }).onConflictDoNothing();
         await tx.insert(schema.contentAssets).values([
           { id: `${orgId}-approved`, organizationId: orgId, kind: "social_post", title: "Demo reading-circle update", body: "Our fictional reading program held 12 sessions with 40 participants. Volunteers can help plan the next session.", facts: ["Synthetic demo register: 12 sessions and 40 participants."], beneficiaryRefs: [], status: "approved", createdBy: account.userId, model: "demo-seed" },
@@ -67,7 +67,7 @@ export async function seedPlanDemos(): Promise<void> {
         const date = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
         await tx.insert(schema.calendarItems).values({ id: `${orgId}-calendar`, organizationId: orgId, contentAssetId: `${orgId}-approved`, date, channel: "facebook", objective: "Share a fictional program update", assignee: "Demo owner" }).onConflictDoNothing();
       }
-      if (account.plan === "pro") {
+      if (account.plan === "max") {
         await tx.insert(schema.adGrantAccounts).values({ id: `${orgId}-ads`, organizationId: orgId, googleCustomerId: "1234567890", status: "invited" }).onConflictDoNothing();
         await tx.insert(schema.complianceAlerts).values({ id: `${orgId}-alert`, organizationId: orgId, accountId: `${orgId}-ads`, ruleId: "ctr_5pct", metric: "account_ctr_last_30d", metricValue: "3.8%", threshold: "5.0%", message: "Demo alert only: sample click-through rate is 3.8%. This is fictional data, not a live Google Ads result." }).onConflictDoNothing();
       }

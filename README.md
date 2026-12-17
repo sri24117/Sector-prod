@@ -32,7 +32,7 @@ docker compose up -d --build
 
 ## Test every plan locally
 
-With PostgreSQL, Redis and migrations ready, run `pnpm demo`. It prepares four
+With PostgreSQL, Redis and migrations ready, run `pnpm demo`. It prepares five
 fictional accounts without deleting existing drafts, then starts the API, web and
 worker. If `pnpm dev` is already running, use `pnpm demo:seed` instead. Open
 **http://localhost:3000/demo** and choose a plan. Always use `localhost` for both
@@ -41,11 +41,12 @@ the web app and API so browser cookies and the allowed origin match.
 | Plan | Email | What to try |
 |---|---|---|
 | Free | `free@demo.sector.local` | Open audit history and manual fixes; verify paid tools stay locked. |
-| Starter | `starter@demo.sector.local` | Save a manual draft with facts and no beneficiary, approve it, download it, and add it to the calendar. The sample story without consent must not export. |
-| Growth | `growth@demo.sector.local` | Repeat the Starter flow; plan two channels in Campaign Studio and download the manual campaign pack. Postiz draft handoff needs this organization's dedicated workspace and key. |
-| Pro | `pro@demo.sector.local` | Repeat Growth; inspect the clearly fictional saved Ads alert and the live-monitoring boundary. |
+| Starter | `starter@demo.sector.local` | Inspect the full-report and WordPress setup; content, calendar and Postiz stay locked. ₹1,999 once. |
+| Growth | `growth@demo.sector.local` | Save a factual draft, approve, download and plan it in the calendar. 15 pieces/month. The sample missing-consent story must not export. |
+| Pro | `pro@demo.sector.local` | Repeat Growth; plan a campaign and inspect the dedicated Postiz draft handoff setup. |
+| Max | `max@demo.sector.local` | Repeat Pro; inspect the clearly fictional saved Ads alert and live-monitoring setup boundary. |
 
-All four use password `demo-password-2026`. These are separate organizations using
+All five use password `demo-password-2026`. These are separate organizations using
 normal authentication, roles and tenant enforcement. **Try another plan** returns
 to the chooser; saved work remains in its own workspace. The chooser is unavailable
 in production, and seeding refuses production. The original `demo@sector.local`
@@ -58,8 +59,8 @@ one client address. A refused or stalled login shows a retryable error near its 
 
 Plan & Usage shows **ready**, **configured**, **needs setup**, **coming soon** and
 **not included** separately. A configured key does not prove a successful provider
-call. New manual and generated drafts share Starter's 15-piece monthly allowance;
-editing and repeat downloads do not create more pieces. Growth/Pro limits remain
+call. New manual and generated drafts share Growth's 15-piece monthly allowance;
+editing and repeat downloads do not create more pieces. Pro/Max limits remain
 unset under the existing product decision.
 
 WordPress needs an authorized site, Companion plugin and credential-encryption
@@ -88,3 +89,11 @@ tests/         cross-cutting test conventions and fixtures
 ```
 
 See `PROJECT.md` section "Proposed File Tree" for the full annotated tree.
+
+## Starter launch offer and manual credit
+
+Starter Audit & Fix is ₹1,999 + GST once. Growth is ₹5,999/month, Pro ₹12,999/month and Max ₹21,999/month, plus GST; Pro/Max are waitlisted. Existing accounts retain their old access through migration 0010. Stop old writers, run `pnpm db:migrate`, then start the updated app.
+
+Operations: `pnpm --filter @sector/api plan-request --list` lists requests. Move a request with `plan-request <id> contacted`, preview using `plan-request <id> quote <organizationId>`, then bind/reserve with `plan-request <id> invoiced <organizationId>`. After reconciling the real payment, use `plan-request <id> paid`, then `plan-request <id> activate`. Never mark a real invoice paid just to test.
+
+A paid, activated one-time Starter purchase provides a single ₹1,999 credit for the same organization’s first monthly Growth payment within 30 days of Starter payment. The first eligible invoice is ₹4,000 + GST; subsequent months ₹5,999 + GST. Annual billing is excluded. A declined invoice releases its reservation. Payment timestamps, invoice subtotal and credit source are persisted; anonymous request fields cannot set them. Historical payment dates are not inferred. See [the approved contract](docs/plans/starter-audit-offer-2026-12-17.md).

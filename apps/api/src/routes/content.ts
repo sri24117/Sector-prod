@@ -10,7 +10,7 @@ import { missingConsent, pseudonymize, restore, type AssetKind } from "../conten
 // Slice 5: brand kit + consent records + content generation. The gate: an asset that names a beneficiary
 // cannot be EXPORTED without an active, sufficiently-scoped ConsentRecord for that person in THIS org.
 export async function registerContentRoutes(app: FastifyInstance, providerOverride?: LlmProvider): Promise<void> {
-  // Every route here is part of the Starter plan and above; the monthly generation allowance is checked in /content/generate.
+  // Every route here is part of the Growth plan and above; the monthly generation allowance is checked in /content/generate.
   const plan = requireFeature("content");
   const read = [authenticate, plan];
   const write = [authenticate, requireRole(["owner", "staff"]), plan];

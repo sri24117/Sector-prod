@@ -157,7 +157,7 @@ describe("full report", () => {
 
 it("admits only one report when requests arrive concurrently", async () => {
   const c = await signup("Concurrent reports", "concurrent@reports.org", siteUrl);
-  await rawDb.update(schema.organizations).set({ plan: "starter" }).where(eq(schema.organizations.id, c.orgId));
+  await rawDb.update(schema.organizations).set({ plan: "growth" }).where(eq(schema.organizations.id, c.orgId));
   await scopedDb(c.orgId).siteVerification.ensure("127.0.0.1");
   await scopedDb(c.orgId).siteVerification.markVerified("meta");
   const before = queued.length;

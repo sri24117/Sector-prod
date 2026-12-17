@@ -105,6 +105,18 @@ describe("Resend adapter", () => {
 });
 
 describe("plan request email", () => {
+  it("describes Starter as a one-time purchase and refuses a recurring Starter price", async () => {
+    const messages: EmailMessage[] = [];
+    const transport: EmailTransport = { send: async (message) => { messages.push(message); return { id: "starter-email" }; }, health: async () => ({ ok: true }) };
+    const input = { requestId: "starter-once", organizationName: "Hope Foundation", contactName: "Asha", email: "asha@hope.org", plan: "starter" as const, billingCycle: "one_time" as const };
+    await sendPlanRequestEmails(input, { transport, notifyTo: "" });
+    expect(messages[0]!.text).toContain("Rs 1,999 + GST once");
+    expect(messages[0]!.html).toContain("Rs 1,999 + GST once");
+    expect(messages[0]!.text).toContain("within 30 days of Starter payment");
+    expect(messages[0]!.text).toContain("Operations verifies eligibility");
+    await expect(sendPlanRequestEmails({ ...input, billingCycle: "monthly" }, { transport })).rejects.toThrow("Invalid plan billing cycle");
+    expect(messages).toHaveLength(1);
+  });
   it("sends an idempotent NGO acknowledgement and ops notification", async () => {
     const messages: EmailMessage[] = [];
     const transport: EmailTransport = {
@@ -117,7 +129,7 @@ describe("plan request email", () => {
       organizationName: "Hope Foundation",
       contactName: "Asha Rao",
       email: "asha@hope.org",
-      plan: "starter",
+      plan: "growth",
       billingCycle: "annual",
       notes: "Please call after 3 PM.",
     }, { transport, notifyTo: "ops@sector.org" });
@@ -126,7 +138,7 @@ describe("plan request email", () => {
     expect(messages).toHaveLength(2);
     expect(messages[0]).toMatchObject({
       to: "asha@hope.org",
-      subject: "SEctOr Starter request received",
+      subject: "SEctOr Growth request received",
       idempotencyKey: "plan-request:request-123:ack",
     });
     expect(messages[0]!.text).toContain("Rs 53,999 + GST per year");
@@ -143,7 +155,7 @@ describe("plan request email", () => {
       organizationName: "Care Trust",
       contactName: "Ravi",
       email: "ravi@care.org",
-      plan: "starter",
+      plan: "growth",
       billingCycle: "monthly",
     }, { transport: null })).resolves.toEqual({ acknowledgementSent: false, opsNotificationSent: false });
   });

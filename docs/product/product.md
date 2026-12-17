@@ -113,70 +113,50 @@ Full detail for each: `skills/*.md`. Cross-cutting shared models
 
 ## Pricing and plans
 
-**Status: CONFIRMED by the founder, 2026-10-28.** Enforced in code by one shared table
-(`packages/shared/src/plans.ts`); the API refuses a locked feature with
-`403 plan_required`, and the web app shows a locked state.
+**Status: CONFIRMED by the founder, 2026-12-17.** Implementation contract:
+[Starter Audit & Fix launch](../plans/starter-audit-offer-2026-12-17.md).
+The shared table in packages/shared/src/plans.ts controls API entitlement gates and UI names/prices.
 
 ### Prices
 
-Rs, quoted "+ GST" (exclusive of 18% GST).
+All INR, plus GST. Manual invoicing only; no automatic charges or renewals.
 
-| Plan | Monthly | Annual |
-|---|---|---|
-| Free | 0 | 0 |
-| Starter | 5,999 | 53,999 |
-| Growth | 12,999 | 1,16,999 |
-| Pro | 21,999 | 1,97,999 |
+| Plan | One-time | Monthly | Annual | Availability |
+|---|---:|---:|---:|---|
+| Free | 0 | — | — | Public audit |
+| Starter — Audit & Fix | 1,999 | — | — | Available |
+| Growth | — | 5,999 | 53,999 | Available |
+| Pro | — | 12,999 | 1,16,999 | Waitlist |
+| Max | — | 21,999 | 1,97,999 | Waitlist |
 
-- Free and Starter launch for real. **Growth and Pro are a founding-member
-  waitlist**, not self-serve: ops assigns them by hand, and founding members
-  keep their price for 12 months.
-- Payments are **manual invoicing only** (ADR-0006). Ops sets the plan with
-  `apps/api/src/scripts/set-plan.ts` after invoicing. There is no integrated
-  payment processor or subscription billing. The pricing page persists requests
-  for manual invoicing; there is no Razorpay checkout.
-- There are **no monthly report counts**. Caps follow marginal cost, so only
-  AI-generated content has an allowance.
+### Included outcomes
 
-### What each plan includes
+| Feature | Free | Starter | Growth | Pro | Max |
+|---|---|---|---|---|---|
+| Public seven-check audit and manual instructions | yes | yes | yes | yes | yes |
+| Verified full-site audit, action plan and PDF | — | yes | yes | yes | yes |
+| WordPress organization structured-data fix: preview, approve, verify, restore | — | yes | yes | yes | yes |
+| Brand kit, consent records, manual/generated content | — | — | 15 pieces/month | no cap set yet | no cap set yet |
+| Manual calendar, campaign packs, public website peer comparison | — | — | yes | yes | yes |
+| Team invitations | — | — | 3 seats including pending | no cap set yet | no cap set yet |
+| Assisted Postiz draft handoff | — | — | — | dedicated connection required | dedicated connection required |
+| Automatic publishing, grants/tenders discovery | — | — | — | coming soon | coming soon |
+| Four-pillar research scan processing | — | — | coming soon | coming soon | coming soon |
+| Live Google Ad Grants monitoring | — | — | — | — | coming soon; confirmed FCRA and gateway required |
 
-| Feature | Free | Starter | Growth | Pro |
-|---|---|---|---|---|
-| Audit score and findings (public audit needs no sign-in); manual fix steps | yes | yes | yes | yes |
-| Full report: search and AI visibility, website health, accessibility, social links, action plan, PDF | locked | yes | yes | yes |
-| Live WordPress fixes (connect + schema fix) | locked | yes | yes | yes |
-| Brand kit, consent records, generated content | locked | yes, 15 pieces a month | yes, no cap yet | yes, no cap yet |
-| Researcher (grants and tenders watchlist) | no | no | coming soon | coming soon |
-| Manual content calendar: dates, channels, objectives, responsible person, linked draft and readiness | no | yes | yes | yes |
-| Automatic social publishing and advanced assisted posting | no | no | coming soon | coming soon |
-| Manual campaign packs and multi-channel calendar planning | no | yes | yes | yes |
-| Assisted Postiz draft handoff (dedicated workspace and key required) | no | no | yes | yes |
-| Public website peer comparison, with observed evidence | no | yes | yes | yes |
-| Four-pillar website research scans | coming soon | coming soon | coming soon | coming soon |
-| Ad Grants monitoring (account link, compliance checks, alerts) | locked | locked | locked | yes |
-| Periodic human review by the SEctOr team | no | no | no | coming soon |
+Starter is one organization's website audit and the supported structured-data fix; it does not include arbitrary WordPress repairs, content tools or a subscription. Rechecks and restore support the same fix workflow. There are no invented monthly report quotas. Website ownership is required before full-site processing. All paid features still enforce role, consent and organization isolation.
 
-- Each plan includes everything in the plan before it. **Pro is everything that is
-  live, including new features as they ship.**
-- The 2026-11-28 workspace build adds manual campaign packs and optional Postiz
-  draft handoff. The provider handoff creates drafts for final review in Postiz;
-  automatic scheduling/publishing in SEctOr remains coming soon. Public website
-  peer comparison reads delivered homepage evidence without estimating traffic or
-  social reach. See `docs/plans/workspace-studio-2026-11-28.md`.
-- Ad Grants stays behind the existing ops-confirmed FCRA gate, and also needs Google
-  Ads API access and a completed live gateway implementation. Pro does not bypass either.
-- New four-pillar Website Research requests are unavailable until processing is
-  deployed. Released reports remain readable. Public website peer comparison and
-  the queued full-site report are separate, implemented workflows.
-- Automatic posting to Facebook and Instagram happens only when SEctOr's own
-  platform approval clears. LinkedIn is included in Growth once its approval clears.
-  No dates are promised. Social scheduling is promised only "as platform approvals clear".
-- The generated-content allowance is Starter 15 a month (calendar month, Asia/Kolkata).
-  Manual and generated drafts both use the existing piece allowance; edits and repeat downloads do not create extra pieces.
-  **TODO (founder):** the Growth and Pro allowances are undecided until real AI cost is
-  known. They are unset, meaning no cap, in the table; do not invent a number.
-- Legacy plan names `pilot` and `paid` are aliases for Starter, so existing
-  organizations keep their access.
+Growth's monthly content allowance uses Asia/Kolkata calendar months. Manual and generated new pieces count; editing and downloading again do not. Pro/Max content caps remain a founder decision after real AI costs are measured. No new numerical limit is promised.
+
+Pro and Max are waitlist offers. Implemented tools remain accessible to operations-enabled organizations, but credentials, approvals and missing processing cannot be bypassed by a plan. Postiz creates drafts for final review; SEctOr does not automatically publish. Previously released research reports remain readable. Live Ads monitoring needs implemented gateway/provider access and operations-confirmed FCRA.
+
+### Starter launch credit
+
+Credit the paid Starter base price of ₹1,999 once against the same organization's first monthly Growth payment within 30 elapsed days of Starter payment. The first eligible Growth invoice is ₹4,000 plus GST; subsequent months are ₹5,999 plus GST. Annual invoices are excluded. Operations verifies the purchase and organization before reserving the credit and records the actual reconciled payment time. No public request can supply its own credit or payment fields. Declining an unpaid invoice releases the reservation; expired credit cannot progress to paid. See the implementation contract for boundary and concurrency rules.
+
+### Existing organizations
+
+Migration 0010 renames old Starter → Growth, Growth → Pro, Pro → Max without reducing entitlements. Old invoice values and cadences are preserved. Legacy pilot/paid aliases resolve to Growth. Stop old application/ops writers, run migrations, then start the new version. No historical payment timestamp is guessed.
 
 ### Standalone (a la carte) prices: recorded, not built
 
@@ -192,7 +172,7 @@ Bundles only for now. For reference, monthly, + GST:
 | Researcher | 2,499 | |
 | Ad Grants | 9,999 | FCRA-registered organizations only |
 
-The seven sum to Rs 32,494 a month; Pro is about 32% off that.
+The seven sum to Rs 32,494 a month; Max is about 32% off that.
 
 ### Coming soon (not built, or manual)
 

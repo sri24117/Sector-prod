@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Mark, Wordmark } from "../../lib/ui";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import type { Plan } from "@sector/shared/plans";
 import {
   PLANS_CONFIG,
@@ -26,12 +26,20 @@ const FAQS = [
     a: "Yes. The homepage audit is 100% free with no signup or card needed. You can also sign up for a free account anytime to follow the manual remediation guides and track scores.",
   },
   {
-    q: "What does 'Founding-member waitlist' mean for Growth and Pro?",
-    a: "Growth and Pro include features currently in engineering (such as automated social posting and Ad Grants sync). Joining the waitlist reserves your spot at today's locked price for 12 months, with early access as each feature ships.",
+    q: "What does the waitlist mean for Pro and Max?",
+    a: "Pro and Max have additional services still being completed or awaiting provider setup. Joining the waitlist requests a conversation; it does not activate those services or charge you. Coming-soon features are labeled separately.",
+  },
+  {
+    q: "Is Starter a subscription?",
+    a: "No. Starter Audit & Fix is ₹1,999 plus GST once for one organization's website. It includes the full-site audit/PDF and the supported WordPress organization structured-data fix with approval, verification and restore. Content drafting and calendar tools start at Growth.",
+  },
+  {
+    q: "How does the Starter upgrade credit work?",
+    a: "The paid ₹1,999 Starter base price is credited once against the same organization's first monthly Growth payment within 30 days of Starter payment. Operations verifies the paid purchase. The first eligible Growth invoice is ₹4,000 plus GST; later months are ₹5,999 plus GST. Annual invoices are excluded. No credit is applied merely by entering an email address.",
   },
   {
     q: "What are the rules for Google Ad Grants?",
-    a: "Google provides up to $10,000/month (~₹8 Lakhs/month) in free search ads to eligible non-profits. Under Indian regulations, valid FCRA registration is required. You declare your FCRA registration in SEctOr, and SEctOr's team reviews and confirms it before Ad Grants tools open.",
+    a: "Declare your FCRA registration in SEctOr for operations to review and confirm. Max live Ad Grants monitoring is coming soon and also requires provider access and the completed Google Ads connection. A plan or FCRA confirmation alone does not enable live monitoring.",
   },
   {
     q: "Can we cancel or switch plans?",
@@ -42,17 +50,6 @@ const FAQS = [
 export default function PricingPage() {
   const [billing, setBilling] = useState<"monthly" | "annual">("monthly");
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
-
-  // Close modal on escape key
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setSelectedPlan(null);
-    }
-    if (selectedPlan) {
-      window.addEventListener("keydown", handleKeyDown);
-      return () => window.removeEventListener("keydown", handleKeyDown);
-    }
-  }, [selectedPlan]);
 
   return (
     <main className="page">
@@ -96,10 +93,11 @@ export default function PricingPage() {
       </div>
 
       {/* Four Plan Cards */}
+      <p className="pricing-free-note">Start with the <Link href="/">free website audit</Link>. No account or card needed. Choose a paid outcome when you are ready.</p>
       <div className="pricing-grid">
-        {PLANS_CONFIG.map((plan) => {
+        {PLANS_CONFIG.filter((plan) => plan.id !== "free").map((plan) => {
           const isStarter = plan.id === "starter";
-          const price = billing === "annual" ? plan.annual : plan.monthly;
+          const price = plan.one_time ?? (billing === "annual" ? plan.annual : plan.monthly)!;
           const isFree = plan.id === "free";
 
           return (
@@ -113,7 +111,7 @@ export default function PricingPage() {
                   <h2 className="pricing-plan-name">{plan.name}</h2>
                   <span
                     className={`chip ${plan.badgeType === "active" ? "chip-win" : ""}`}
-                    style={{ fontSize: "11px", padding: "1px 8px" }}
+                    style={{ fontSize: "12px", padding: "1px 8px" }}
                   >
                     {plan.badge}
                   </span>
@@ -125,7 +123,7 @@ export default function PricingPage() {
                   </span>
                   {!isFree && (
                     <span className="pricing-tax">
-                      + 18% GST {billing === "annual" ? "/ yr" : "/ mo"}
+                      + GST {isStarter ? "once · no renewal" : billing === "annual" ? "/ yr" : "/ mo"}
                     </span>
                   )}
                 </div>
@@ -168,9 +166,9 @@ export default function PricingPage() {
         })}
       </div>
 
-      {/* Honest line under Growth and Pro */}
+      {/* Honest line under Pro and Max */}
       <div className="pricing-honesty-note">
-        <strong>Honest promise on Growth and Pro:</strong> Both plans start with the same working tools as Starter today. Extra features (social auto-publishing, tender scans) are clearly marked as coming soon. Founding members keep today&apos;s price locked for 12 months and receive new capabilities automatically as they ship.
+        <strong>Start small, grow when ready.</strong> Starter is a one-time audit and supported fix. Growth adds ongoing content tools. Pro and Max are waitlist offers; automatic posting, new research scans and live Ad Grants monitoring are coming soon.
       </div>
 
       {/* Comparison Matrix Section */}
@@ -189,13 +187,14 @@ export default function PricingPage() {
                 <th scope="col" style={{ background: "var(--brand-soft)" }}>Starter</th>
                 <th scope="col">Growth</th>
                 <th scope="col">Pro</th>
+                <th scope="col">Max</th>
               </tr>
             </thead>
             <tbody>
               {COMPARISON_MATRIX.flatMap((cat, catIdx) => {
                 const headerRow = (
                   <tr key={`cat-${catIdx}`}>
-                    <td colSpan={5} className="matrix-category">
+                    <td colSpan={6} className="matrix-category">
                       {cat.title}
                     </td>
                   </tr>
@@ -209,6 +208,7 @@ export default function PricingPage() {
                     <td style={{ background: "var(--brand-soft)" }}><StatusCell val={row.starter} /></td>
                     <td><StatusCell val={row.growth} /></td>
                     <td><StatusCell val={row.pro} /></td>
+                    <td><StatusCell val={row.max} /></td>
                   </tr>
                 ));
                 return [headerRow, ...rows];
@@ -218,7 +218,7 @@ export default function PricingPage() {
         </div>
 
         <p className="small muted" style={{ marginTop: "var(--s-4)" }}>
-          * Generated content allowance: 15 pieces a month on Starter. There is no monthly limit on website audits or full reports.
+          * Growth includes 15 new content pieces per calendar month. Starter includes no content allowance. Pro and Max draft limits are under review; current limits and provider setup are shown in your workspace.
         </p>
       </section>
 

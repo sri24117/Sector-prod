@@ -40,7 +40,7 @@ type MetricRow = {
  * Internal pilot telemetry derived only from product tables. A demo organization
  * is excluded everywhere, so weekly numbers cannot be inflated by screenshots
  * or sales demos. "Activated" means an exported piece or verified WordPress fix
- * within 14 days after a paid Starter request was activated.
+ * within 14 days after a paid Growth request was activated.
  */
 export async function loadStarterPilotMetrics(client: Pick<Pool, "query">, now = new Date()): Promise<StarterPilotMetrics> {
   const since = new Date(now.getTime() - 7 * 86_400_000);
@@ -72,7 +72,7 @@ export async function loadStarterPilotMetrics(client: Pick<Pool, "query">, now =
       (select count(distinct organization_id)::int from recent_outcomes where organization_id in (select id from real_orgs)) outcome_organizations_7d,
       (select count(distinct pr.organization_id)::int
          from plan_requests pr
-        where pr.status = 'activated' and pr.plan = 'starter'
+        where pr.status = 'activated' and pr.plan = 'growth'
           and pr.organization_id in (select id from real_orgs)
           and (
             exists (select 1 from content_assets ca where ca.organization_id = pr.organization_id and ca.status = 'exported' and ca.created_at between pr.updated_at and pr.updated_at + interval '14 days')
@@ -84,7 +84,7 @@ export async function loadStarterPilotMetrics(client: Pick<Pool, "query">, now =
   const planRows = await client.query<{ plan: string; n: number }>(
     "select plan, count(*)::int n from organizations where name not ilike '%(demo)%' group by plan",
   );
-  const plans: Record<Plan, number> = { free: 0, starter: 0, growth: 0, pro: 0 };
+  const plans: Record<Plan, number> = { free: 0, starter: 0, growth: 0, pro: 0, max: 0 };
   for (const planRow of planRows.rows) plans[normalizePlan(planRow.plan)] += planRow.n;
 
   return {

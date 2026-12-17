@@ -5,7 +5,7 @@ import { seedPlanDemos } from "../lib/seed-plans.js";
 
 try {
   await seedPlanDemos();
-  console.log("Four local plan demos are ready. Existing drafts and the original demo are preserved.");
+  console.log("Five local plan demos are ready. Existing drafts and the original demo are preserved.");
   for (const account of DEMO_ACCOUNTS) console.log(`  ${account.label.padEnd(7)} ${account.email}`);
   console.log(`Password: ${DEMO_PASSWORD}\nOpen http://localhost:3000/demo`);
 } catch (error) {

@@ -32,7 +32,7 @@ afterAll(async () => { await pool.query("TRUNCATE organizations, users, membersh
 describe("full report", () => {
   it("is locked on free; every paid tier and the legacy names pass the plan gate", async () => {
     locked(await call((await org("free")).cookie, "POST", "/reports"), /Starter/);
-    for (const plan of ["starter", "growth", "pro", "pilot", "paid"]) {
+    for (const plan of ["starter", "growth", "pro", "max", "pilot", "paid"]) {
       const r = await call((await org(plan)).cookie, "POST", "/reports");
       expect(r.json().error, plan).toBe("site_not_verified"); // past the plan gate, stopped by the next rule
     }
@@ -59,21 +59,34 @@ describe("live WordPress fixes", () => {
     expect((await call(s.cookie, "POST", "/connections/wordpress", { siteUrl: "not a url", username: "a", applicationPassword: "b" })).json().error).toBe("url_not_allowed");
   });
   it("CROSS-TENANT: another organization's finding is not found, even for a paid org", async () => {
-    const a = await org("starter"); const b = await org("starter");
+    const a = await org("growth"); const b = await org("growth");
     expect((await call(b.cookie, "POST", `/findings/${await finding(a.orgId, "schema")}/remediate`)).statusCode).toBe(404);
   });
 });
 
 describe("brand kit, consent records and content", () => {
+  it("keeps Starter audit-only across content, calendar, peers, invitations and Postiz", async () => {
+    const account = await org("starter");
+    for (const url of ["/content", "/brand-kit", "/consents", "/calendar", "/connections/postiz"]) {
+      const response = await call(account.cookie, "GET", url);
+      expect(response.statusCode, url).toBe(403);
+      expect(response.json().error, url).toBe("plan_required");
+    }
+    for (const url of ["/campaigns", "/brand/compare", "/invitations"]) {
+      const response = await call(account.cookie, "POST", url, {});
+      expect(response.statusCode, url).toBe(403);
+      expect(response.json().error, url).toBe("plan_required");
+    }
+  });
   it("is locked on free for every route", async () => {
     const f = await org("free");
     for (const [m, u, body] of [["GET", "/brand-kit"], ["PUT", "/brand-kit", { voice: "Warm and plain language." }], ["GET", "/consents"], ["POST", "/consents", { subjectName: "Asha Devi", scope: "story", evidenceNote: "signed form" }], ["GET", "/content"]] as const) {
-      locked(await call(f.cookie, m, u, body), /Starter/);
+      locked(await call(f.cookie, m, u, body), /Growth/);
     }
-    locked(await gen(f.cookie), /Starter/);
+    locked(await gen(f.cookie), /Growth/);
   });
   it("is open on starter, growth, pro and legacy pilot", async () => {
-    for (const plan of ["starter", "growth", "pro", "pilot"]) expect((await call((await org(plan)).cookie, "GET", "/content")).statusCode, plan).toBe(200);
+    for (const plan of ["growth", "pro", "max", "pilot"]) expect((await call((await org(plan)).cookie, "GET", "/content")).statusCode, plan).toBe(200);
   });
   it("needs a session", async () => { expect((await app.inject({ method: "GET", url: "/content" })).statusCode).toBe(401); });
 });
@@ -87,7 +100,7 @@ describe("content allowance", () => {
   };
 
   it("starter gets 15 a month; the 16th is refused with a clear message", async () => {
-    const s = await org("starter");
+    const s = await org("growth");
     await seed(s.orgId, 14);
     expect((await gen(s.cookie)).statusCode).toBe(201); // the 15th
     const r = await gen(s.cookie);
@@ -98,32 +111,32 @@ describe("content allowance", () => {
     expect((await gen(p.cookie)).statusCode).toBe(429);
   });
   it("a failed generation is not counted", async () => {
-    const s = await org("starter"); await seed(s.orgId, 14);
+    const s = await org("growth"); await seed(s.orgId, 14);
     failNext = true;
     expect((await gen(s.cookie)).statusCode).toBe(502);
     expect((await gen(s.cookie)).statusCode).toBe(201);
   });
   it("last month's content and other organizations' content are not counted", async () => {
-    const s = await org("starter"); const other = await org("starter");
+    const s = await org("growth"); const other = await org("growth");
     await seed(s.orgId, 20, new Date(Date.now() - 62 * 86_400_000));
     await seed(other.orgId, 15);
     expect((await gen(s.cookie)).statusCode).toBe(201);
   });
   it("growth and pro have no cap yet", async () => {
-    for (const plan of ["growth", "pro"]) { const o = await org(plan); await seed(o.orgId, 16); expect((await gen(o.cookie)).statusCode, plan).toBe(201); }
+    for (const plan of ["pro", "max"]) { const o = await org(plan); await seed(o.orgId, 16); expect((await gen(o.cookie)).statusCode, plan).toBe(201); }
   });
 });
 
 describe("Ad Grants", () => {
   const routes = [["POST", "/ad-grants/account", { googleCustomerId: "123-456-7890" }], ["POST", "/ad-grants/compliance/run"], ["GET", "/ad-grants/alerts"]] as const;
   it("is locked below pro, on every route", async () => {
-    for (const plan of ["free", "starter", "growth", "paid"]) {
+    for (const plan of ["free", "growth", "pro", "paid"]) {
       const o = await org(plan);
-      for (const [m, u, body] of routes) locked(await call(o.cookie, m, u, body), /Pro/);
+      for (const [m, u, body] of routes) locked(await call(o.cookie, m, u, body), /Max/);
     }
   });
   it("pro passes the plan gate and is then still subject to the ops-confirmed FCRA gate", async () => {
-    const p = await org("pro");
+    const p = await org("max");
     for (const [m, u, body] of routes) { const r = await call(p.cookie, m, u, body); expect(r.statusCode, u).toBe(403); expect(r.json().error, u).toBe("not_available"); }
     await rawDb.update(schema.organizationProfiles).set({ fcraConfirmedAt: new Date() }).where(eq(schema.organizationProfiles.organizationId, p.orgId));
     expect((await call(p.cookie, "GET", "/ad-grants/alerts")).statusCode).toBe(200);

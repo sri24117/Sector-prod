@@ -10,7 +10,7 @@ import { OBJECTIVES, THREE_MONTH_UNLOCK_EXPORTED, suggestPlan, todayIst } from "
 describe("suggestPlan (pure)", () => {
   const WEEKDAY_OK = new Set([1, 3, 5]);
 
-  it("gives 12 slots for one month, all Mon/Wed/Fri, inside Starter's 15-piece allowance", () => {
+  it("gives 12 slots for one month, all Mon/Wed/Fri, inside Growth's 15-piece allowance", () => {
     const slots = suggestPlan({ start: "2026-11-02", months: 1 });
     expect(slots).toHaveLength(12);
     expect(slots.length).toBeLessThanOrEqual(15);
@@ -56,7 +56,7 @@ describe("GET /calendar/plan", () => {
   beforeAll(async () => { app = await buildApp(); await app.ready(); });
   afterAll(async () => { await pool.query("TRUNCATE organizations, users CASCADE"); await app.close(); await pool.end(); });
 
-  async function org(tag: string, plan = "starter") {
+  async function org(tag: string, plan = "growth") {
     const r = await app.inject({ method: "POST", url: "/auth/signup", remoteAddress: `192.0.2.${++signupIp}`, payload: { acceptTerms: true, name: "Coordinator", email: `${tag}@example.org`, password: "long-pilot-password", organizationName: tag } });
     await rawDb.update(schema.organizations).set({ plan }).where(eq(schema.organizations.id, r.json().organizationId));
     const cookie = r.cookies.find((c) => c.name === "sector_session")!;
@@ -66,7 +66,7 @@ describe("GET /calendar/plan", () => {
   const exportPieces = (o: { organizationId: string; userId: string }, n: number) => rawDb.insert(schema.contentAssets).values(
     Array.from({ length: n }, (_, i) => ({ organizationId: o.organizationId, kind: "social_post", title: `Exported piece ${i + 1}`, body: "Text of an exported piece.", status: "exported", createdBy: o.userId })));
 
-  it("gives a Starter organization a one-month plan and writes nothing", async () => {
+  it("gives a Growth organization a one-month plan and writes nothing", async () => {
     const a = await org("plan-a");
     const res = await get(a.cookie, "/calendar/plan?start=2026-11-02");
     expect(res.statusCode).toBe(200);

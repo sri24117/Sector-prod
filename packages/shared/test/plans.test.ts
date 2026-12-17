@@ -1,23 +1,24 @@
 import { describe, it, expect } from "vitest";
-import { CONTENT_ALLOWANCE, INVITE_SEAT_LIMIT, PLAN_PRICES, SETTABLE_PLANS, hasFeature, monthStartIst, normalizePlan, planRequiredMessage } from "../src/plans.js";
+import { PLANS, CONTENT_ALLOWANCE, INVITE_SEAT_LIMIT, PLAN_PRICES, SETTABLE_PLANS, hasFeature, isPlanBillingCycle, monthStartIst, normalizePlan, planRequiredMessage } from "../src/plans.js";
 
 describe("plans", () => {
   it("treats legacy pilot and paid as starter; unknown values get no paid access", () => {
-    expect(normalizePlan("pilot")).toBe("starter");
-    expect(normalizePlan("paid")).toBe("starter");
-    for (const p of ["free", "starter", "growth", "pro"]) expect(normalizePlan(p)).toBe(p);
+    expect(normalizePlan("pilot")).toBe("growth");
+    expect(normalizePlan("paid")).toBe("growth");
+    for (const p of PLANS) expect(normalizePlan(p)).toBe(p);
     expect(normalizePlan("enterprise")).toBe("free");
     expect(normalizePlan(null)).toBe("free");
   });
 
   it("matches the documented tier table", () => {
     const table = {
-      full_report: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
-      wordpress_fix: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
-      content: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
-      research_report: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
-      team_invite: ["free:no", "starter:yes", "growth:yes", "pro:yes"],
-      ad_grants: ["free:no", "starter:no", "growth:no", "pro:yes"],
+      full_report: ["free:no", "starter:yes", "growth:yes", "pro:yes", "max:yes"],
+      wordpress_fix: ["free:no", "starter:yes", "growth:yes", "pro:yes", "max:yes"],
+      content: ["free:no", "starter:no", "growth:yes", "pro:yes", "max:yes"],
+      research_report: ["free:no", "starter:no", "growth:yes", "pro:yes", "max:yes"],
+      team_invite: ["free:no", "starter:no", "growth:yes", "pro:yes", "max:yes"],
+      distribution: ["free:no", "starter:no", "growth:no", "pro:yes", "max:yes"],
+      ad_grants: ["free:no", "starter:no", "growth:no", "pro:no", "max:yes"],
     } as const;
     for (const [feature, cells] of Object.entries(table)) {
       for (const cell of cells) {
@@ -30,26 +31,30 @@ describe("plans", () => {
   });
 
   it("content allowance: starter 15, growth and pro unset (no cap)", () => {
-    expect(CONTENT_ALLOWANCE).toMatchObject({ free: 0, starter: 15, growth: null, pro: null });
-    expect(INVITE_SEAT_LIMIT).toMatchObject({ free: 0, starter: 3, growth: null, pro: null });
+    expect(CONTENT_ALLOWANCE).toEqual({ free: 0, starter: 0, growth: 15, pro: null, max: null });
+    expect(INVITE_SEAT_LIMIT).toEqual({ free: 0, starter: 0, growth: 3, pro: null, max: null });
   });
 
   it("names the plan that is needed", () => {
     expect(planRequiredMessage("full_report")).toContain("Starter");
-    expect(planRequiredMessage("ad_grants")).toContain("Pro");
+    expect(planRequiredMessage("ad_grants")).toContain("Max");
   });
 
   it("set-plan accepts current and legacy names only", () => {
-    expect([...SETTABLE_PLANS].sort()).toEqual(["free", "growth", "paid", "pilot", "pro", "starter"]);
+    expect([...SETTABLE_PLANS].sort()).toEqual(["free", "growth", "max", "paid", "pilot", "pro", "starter"]);
   });
 
   it("keeps the confirmed public prices in one shared table", () => {
     expect(PLAN_PRICES).toEqual({
-      free: { monthly: 0, annual: 0 },
-      starter: { monthly: 5_999, annual: 53_999 },
-      growth: { monthly: 12_999, annual: 116_999 },
-      pro: { monthly: 21_999, annual: 197_999 },
+      free: { one_time: 0, monthly: 0, annual: 0 },
+      starter: { one_time: 1999, monthly: null, annual: null },
+      growth: { one_time: null, monthly: 5_999, annual: 53_999 },
+      pro: { one_time: null, monthly: 12_999, annual: 116_999 },
+      max: { one_time: null, monthly: 21_999, annual: 197_999 },
     });
+  });
+  it("accepts only the one-time Starter cadence and recurring subscription cadences", () => {
+    for (const plan of PLANS) for (const cadence of ["one_time", "monthly", "annual"] as const) expect(isPlanBillingCycle(plan, cadence), `${plan}:${cadence}`).toBe(plan === "starter" ? cadence === "one_time" : plan !== "free" && cadence !== "one_time");
   });
 
   it("month starts at midnight on the 1st in Asia/Kolkata", () => {

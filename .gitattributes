@@ -1,2 +1,7 @@
 # Shell scripts run inside Linux containers (infra/backup.sh is bind-mounted): keep LF everywhere.
 *.sh text eol=lf
+
+# The verification ledger preserves empty final TSV columns as trailing tabs.
+verify/*.tsv whitespace=-blank-at-eol
+# Failure logs are authenticated by digest; preserve captured source-frame spacing.
+verify/red/*.txt whitespace=-blank-at-eol

@@ -14,7 +14,7 @@ function nextStepFor(audits: Audit[], findings: FindingLike[] | null, connected:
   if (audits.length === 0) return { title: "Run your first audit", body: "It takes a few seconds and shows exactly what to fix, in plain words.", href: "/audits", label: "Run your first audit" };
   const failing = (findings ?? []).filter((f) => !f.passed).sort((a, b) => pointsFor(b) - pointsFor(a));
   const schema = failing.find((f) => f.checkId === "schema");
-  if (schema && !canFixLive) return { title: "Make your organization easier to understand", body: "Review the structured-data example and manual steps for your website. Live WordPress changes are available on Starter.", href: "/audits", label: "Review the manual steps" };
+  if (schema && !canFixLive) return { title: "Make your organization easier to understand", body: "Review the structured-data example and manual steps for your website. The supported WordPress structured-data fix is available on Starter.", href: "/audits", label: "Review the manual steps" };
   if (schema && !connected) return { title: "Connect WordPress for supported improvements", body: "Once connected, SEctOr adds the missing organization details to your site for you and re-checks it.", href: "/audits#wordpress", label: "Connect WordPress" };
   if (schema && connected) return { title: "Review your first website improvement", body: "Your WordPress site is connected. Review the target and organization details before approving the change.", href: "/audits", label: "Review the change" };
   const top = failing[0];
@@ -139,7 +139,7 @@ function Overview({ me }: { me: Me }) {
           </div>
           <div className="metric-value-wrap">
             <span className="metric-value metric-value-text">
-              {alerts === "plan_required" ? "Pro plan" : alerts === "fcra_required" ? "FCRA check" : alerts === "unavailable" ? "Unavailable" : Array.isArray(alerts) ? (alerts.length === 0 ? "No open alerts" : `${alerts.length} Alerts`) : "Checking…"}
+              {alerts === "plan_required" ? "Max plan" : alerts === "fcra_required" ? "FCRA check" : alerts === "unavailable" ? "Unavailable" : Array.isArray(alerts) ? (alerts.length === 0 ? "No open alerts" : `${alerts.length} Alerts`) : "Checking…"}
             </span>
           </div>
           <div className="metric-footer">
@@ -294,7 +294,7 @@ function Overview({ me }: { me: Me }) {
               {alerts === null && <p className="small muted">Checking compliance…</p>}
               {typeof alerts === "string" && (
                 <p className="small muted">
-                  {alerts === "plan_required" ? "Ad Grants is included in Pro. FCRA confirmation and Google API access are also required." : alerts === "fcra_required" ? "Operations must confirm your FCRA registration before these tools are available." : "Could not load alert records. Try the Ad Grants page again."}
+                  {alerts === "plan_required" ? "Ad Grants is included in Max. FCRA confirmation and Google API access are also required." : alerts === "fcra_required" ? "Operations must confirm your FCRA registration before these tools are available." : "Could not load alert records. Try the Ad Grants page again."}
                 </p>
               )}
               {Array.isArray(alerts) && alerts.length === 0 && (

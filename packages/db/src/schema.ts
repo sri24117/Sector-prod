@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, text, boolean, timestamp, uniqueIndex, index, integer, jsonb, customType, check } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, text, boolean, timestamp, uniqueIndex, index, integer, jsonb, customType, check, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 // Ported from the original Prisma schema (see ADR-0002 addendum for why).
@@ -12,7 +12,7 @@ export const membershipRole = pgEnum("membership_role", ["owner", "staff", "view
 export const organizations = pgTable("organizations", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   name: text("name").notNull(),
-  // free | pilot | paid. Set only by ops after invoicing (apps/api/src/scripts/set-plan.ts,
+  // free | starter | growth | pro | max. Set only by operations after invoicing (apps/api/src/scripts/set-plan.ts,
   // ADR-0006 manual invoicing). Gates the full report.
   plan: text("plan").notNull().default("free"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -176,8 +176,8 @@ export const passwordResetTokens = pgTable(
   (table) => [index("password_reset_tokens_user_idx").on(table.userId)],
 );
 
-// Public request for a manual invoice (Starter) or founding-member waitlist
-// place (Growth/Pro). This is deliberately not a payment or subscription row:
+// Public request for one-time Starter, a manual Growth invoice, or Pro/Max
+// waitlist access. Invoice/payment/credit reconciliation stays with operations:
 // Phase 0-1 invoices and bank/UPI reconciliation stay with SEctOr operations.
 export const planRequests = pgTable(
   "plan_requests",
@@ -191,14 +191,22 @@ export const planRequests = pgTable(
     billingCycle: text("billing_cycle").notNull(),
     notes: text("notes"),
     status: text("status").notNull().default("requested"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    invoiceSubtotal: integer("invoice_subtotal"),
+    creditAmount: integer("credit_amount").notNull().default(0),
+    creditSourceRequestId: text("credit_source_request_id").references((): AnyPgColumn => planRequests.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("plan_requests_status_created_idx").on(table.status, table.createdAt),
     index("plan_requests_email_idx").on(table.email),
-    check("plan_requests_plan_ck", sql`${table.plan} in ('starter','growth','pro')`),
-    check("plan_requests_billing_cycle_ck", sql`${table.billingCycle} in ('monthly','annual')`),
+    check("plan_requests_plan_ck", sql`${table.plan} in ('starter','growth','pro','max')`),
+    check("plan_requests_billing_cycle_ck", sql`(${table.plan} = 'starter' and ${table.billingCycle} = 'one_time') or (${table.plan} in ('growth','pro','max') and ${table.billingCycle} in ('monthly','annual'))`),
+    check("plan_requests_credit_ck", sql`(${table.creditAmount} = 0 and ${table.creditSourceRequestId} is null) or (${table.creditAmount} = 1999 and ${table.creditSourceRequestId} is not null and ${table.organizationId} is not null and ${table.plan} = 'growth' and ${table.billingCycle} = 'monthly')`),
+    check("plan_requests_subtotal_ck", sql`${table.invoiceSubtotal} is null or ${table.invoiceSubtotal} >= 0`),
+    uniqueIndex("plan_requests_credit_source_idx").on(table.creditSourceRequestId).where(sql`${table.status} <> 'declined'`),
+    uniqueIndex("plan_requests_credit_org_idx").on(table.organizationId).where(sql`${table.creditAmount} > 0 and ${table.status} <> 'declined'`),
     check("plan_requests_status_ck", sql`${table.status} in ('requested','contacted','invoiced','paid','activated','declined')`),
   ],
 );
@@ -365,7 +373,7 @@ export const reviewEdits = pgTable("review_edits", {
   target: text("target").notNull(), oldValue: jsonb("old_value"), newValue: jsonb("new_value"),
   note: text("note").notNull(), createdAt: created(),
 }, (t) => [index("review_edits_audit_idx").on(t.auditId)]);
-// Starter calendar plans manual posting; no scheduler or publication claims.
+// Growth calendar plans manual posting; no scheduler or publication claims.
 export const calendarItems = pgTable("calendar_items", {
   id: id(), organizationId: orgRef(),
   contentAssetId: text("content_asset_id").notNull().references(() => contentAssets.id, { onDelete: "cascade" }),

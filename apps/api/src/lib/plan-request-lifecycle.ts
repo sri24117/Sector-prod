@@ -5,7 +5,9 @@ const allowedTransitions: Readonly<Record<Exclude<PlanRequestStatus, "activated"
   requested: ["contacted", "declined"],
   contacted: ["invoiced", "declined"],
   invoiced: ["paid", "declined"],
-  paid: ["activated", "declined"],
+  // A reconciled payment consumes a credit. Refunds need a separate financial
+  // reconciliation workflow; declining must never turn paid money into a new credit.
+  paid: ["activated"],
 };
 
 export function isPlanRequestStatus(value: string): value is PlanRequestStatus {

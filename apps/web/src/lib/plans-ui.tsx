@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { PLAN_NAMES, PLAN_PRICES, type Plan } from "@sector/shared/plans";
+import { PLAN_NAMES, PLAN_PRICES, type Plan, type BillingCycle } from "@sector/shared/plans";
 import { api } from "./api";
 import { Mark } from "./ui";
 
 export interface PlanConfig {
   id: Plan;
   name: string;
-  monthly: number;
-  annual: number;
+  one_time: number | null;
+  monthly: number | null;
+  annual: number | null;
   badge: string;
   badgeType: "open" | "active" | "waitlist";
   audience: string;
@@ -37,11 +38,27 @@ export const PLANS_CONFIG: PlanConfig[] = [
     id: "starter",
     name: PLAN_NAMES.starter,
     ...PLAN_PRICES.starter,
+    badge: "One-time purchase",
+    badgeType: "active",
+    audience: "Understand your website. Fix its organization structured data with confidence.",
+    live: [
+      "One organization's website",
+      "Verified full-site audit and downloadable PDF report",
+      "WordPress organization structured-data fix",
+      "Preview, approve, verify and restore the change",
+      "₹1,999 credit toward your first Growth month within 30 days",
+    ],
+    cta: "Get Audit & Fix",
+  },
+  {
+    id: "growth",
+    name: PLAN_NAMES.growth,
+    ...PLAN_PRICES.growth,
     badge: "Available now",
     badgeType: "active",
     audience: "For organizations ready to fix their search presence live and publish compliant stories.",
     live: [
-      "Everything in Free",
+      "Everything in Starter",
       "Live 1-click WordPress structured-data fix with restore",
       "Verified full-site deep crawl & download-ready PDF report",
       "15 drafted content pieces a month (DPDP consent gated)",
@@ -51,14 +68,14 @@ export const PLANS_CONFIG: PlanConfig[] = [
     cta: "Ask for an invoice",
   },
   {
-    id: "growth",
-    name: PLAN_NAMES.growth,
-    ...PLAN_PRICES.growth,
-    badge: "Founding-member pricing",
+    id: "pro",
+    name: PLAN_NAMES.pro,
+    ...PLAN_PRICES.pro,
+    badge: "Waitlist",
     badgeType: "waitlist",
     audience: "For established non-profits building multi-channel digital authority and donor outreach.",
     live: [
-      "Everything in Starter",
+      "Everything in Growth",
       "Assisted Postiz draft handoff (connection required)",
       "Drafted content with no monthly cap yet",
     ],
@@ -66,23 +83,23 @@ export const PLANS_CONFIG: PlanConfig[] = [
       "Automated social platform publishing",
       "Grants, CSR RFQs & tenders discovery watchlist",
     ],
-    cta: "Request founding access",
+    cta: "Join the waitlist",
   },
   {
-    id: "pro",
-    name: PLAN_NAMES.pro,
-    ...PLAN_PRICES.pro,
-    badge: "Founding-member pricing",
+    id: "max",
+    name: PLAN_NAMES.max,
+    ...PLAN_PRICES.max,
+    badge: "Waitlist",
     badgeType: "waitlist",
     audience: "For high-impact organizations unlocking and defending Google Ad Grants ad spend.",
     live: [
-      "Everything in Growth",
+      "Everything in Pro",
     ],
     comingSoon: [
       "Live Google Ad Grants compliance monitoring (FCRA and API access required)",
       "Periodic human review by the SEctOr team",
     ],
-    cta: "Request founding access",
+    cta: "Join the waitlist",
   },
 ];
 
@@ -92,6 +109,7 @@ export interface MatrixRow {
   starter: string;
   growth: string;
   pro: string;
+  max: string;
   highlight?: boolean;
 }
 
@@ -100,39 +118,40 @@ export interface MatrixCategory {
   rows: MatrixRow[];
 }
 
-export const COMPARISON_MATRIX: MatrixCategory[] = [
+const BASE_COMPARISON_MATRIX = [
   {
     title: "Audit & Website Visibility",
     rows: [
-      { name: "Public 7-check search & AI assistant scan", free: "Yes", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "Score breakdown (0–100) & manual fix steps", free: "Yes", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "Verified full-site deep crawl & print PDF", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "1-click live WordPress structured data fix & restore", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
+      { name: "Public 7-check search & AI assistant scan", free: "Yes", growth: "Yes", pro: "Yes", max: "Yes" },
+      { name: "Score breakdown (0–100) & manual fix steps", free: "Yes", growth: "Yes", pro: "Yes", max: "Yes" },
+      { name: "Verified full-site deep crawl & print PDF", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
+      { name: "1-click live WordPress structured data fix & restore", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
     ],
   },
   {
     title: "Content & Communications",
     rows: [
-      { name: "Brand voice intake & style profile", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "DPDP Act beneficiary consent manager", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "AI-assisted content drafting allowance", free: "—", starter: "15 pieces/mo", growth: "No cap yet", pro: "No cap yet", highlight: true },
-      { name: "Publishing calendar (manual posting)", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "Campaign packs & manual multi-channel planning", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "Assisted Postiz draft handoff", free: "—", starter: "—", growth: "Connection required", pro: "Connection required" },
-      { name: "Direct social auto-publishing", free: "—", starter: "—", growth: "Coming soon", pro: "Coming soon" },
+      { name: "Brand voice intake & style profile", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
+      { name: "DPDP Act beneficiary consent manager", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
+      { name: "AI-assisted content drafting allowance", free: "—", growth: "15 pieces/mo", pro: "No cap yet", max: "No cap yet", highlight: true },
+      { name: "Publishing calendar (manual posting)", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
+      { name: "Campaign packs & manual multi-channel planning", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
+      { name: "Assisted Postiz draft handoff", free: "—", growth: "—", pro: "Connection required", max: "Connection required" },
+      { name: "Direct social auto-publishing", free: "—", growth: "—", pro: "Coming soon", max: "Coming soon" },
     ],
   },
   {
     title: "Research & Ad Grants",
     rows: [
-      { name: "Public website peer comparison", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "4-pillar research report (SEO, GEO, UI/UX, Brand)", free: "—", starter: "Yes", growth: "Yes", pro: "Yes" },
-      { name: "Grants & CSR RFQs discovery watchlist", free: "—", starter: "—", growth: "Coming soon", pro: "Coming soon" },
-      { name: "Live Google Ad Grants compliance monitoring", free: "—", starter: "—", growth: "—", pro: "Coming soon · FCRA required" },
-      { name: "Periodic human review by SEctOr ops team", free: "—", starter: "—", growth: "—", pro: "Coming soon" },
+      { name: "Public website peer comparison", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
+      { name: "4-pillar research report (SEO, GEO, UI/UX, Brand)", free: "—", growth: "Coming soon", pro: "Coming soon", max: "Coming soon" },
+      { name: "Grants & CSR RFQs discovery watchlist", free: "—", growth: "—", pro: "Coming soon", max: "Coming soon" },
+      { name: "Live Google Ad Grants compliance monitoring", free: "—", growth: "—", pro: "—", max: "Coming soon · FCRA required" },
+      { name: "Periodic human review by SEctOr ops team", free: "—", growth: "—", pro: "—", max: "Coming soon" },
     ],
   },
 ];
+export const COMPARISON_MATRIX: MatrixCategory[] = BASE_COMPARISON_MATRIX.map((category, index) => ({ ...category, rows: category.rows.map((row) => ({ ...row, starter: index === 0 ? "Yes" : "—" })) }));
 
 export function formatInr(val: number): string {
   return val.toLocaleString("en-IN");
@@ -176,7 +195,7 @@ export function PlanRequestModal({
   const [email, setEmail] = useState(initialEmail);
   const [notes, setNotes] = useState("");
   const [targetPlan, setTargetPlan] = useState<Plan>(plan);
-  const [cadence, setCadence] = useState<"monthly" | "annual">(billing);
+  const [cadence, setCadence] = useState<BillingCycle>(plan === "starter" ? "one_time" : billing);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const formId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -185,6 +204,8 @@ export function PlanRequestModal({
 
   useEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const dialog = dialogRef.current;
     const focusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]';
     dialog?.querySelector<HTMLElement>(focusableSelector)?.focus();
@@ -212,28 +233,32 @@ export function PlanRequestModal({
     dialog?.addEventListener("keydown", keepFocusInside);
     return () => {
       dialog?.removeEventListener("keydown", keepFocusInside);
+      document.body.style.overflow = previousOverflow;
       previouslyFocused?.focus();
     };
   }, [onClose]);
 
-  const isWaitlist = targetPlan === "growth" || targetPlan === "pro";
+  const isWaitlist = targetPlan === "pro" || targetPlan === "max";
   const planObj = (PLANS_CONFIG.find((p) => p.id === targetPlan) ?? PLANS_CONFIG[1])!;
-  const price = cadence === "annual" ? planObj.annual : planObj.monthly;
+  const effectiveCadence = targetPlan === "starter" ? "one_time" : cadence === "one_time" ? billing : cadence;
+  const price = PLAN_PRICES[targetPlan][effectiveCadence]!;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!orgName.trim() || !userName.trim() || !email.trim()) return;
 
     setStatus("submitting");
     try {
       await api("/plan-requests", {
         method: "POST",
+        signal: AbortSignal.timeout(15_000),
         body: {
           organizationName: orgName.trim(),
           contactName: userName.trim(),
           email: email.trim(),
           plan: targetPlan,
-          billingCycle: cadence,
+          billingCycle: effectiveCadence,
           notes: notes.trim() || undefined,
         },
       });
@@ -254,6 +279,7 @@ export function PlanRequestModal({
       }}
     >
       <div className="modal-card" ref={dialogRef}>
+        <button type="button" className="modal-dismiss" aria-label="Close invoice request" onClick={onClose} disabled={status === "submitting"}>×</button>
         {status === "success" ? (
           <div aria-live="polite" style={{ textAlign: "center", padding: "var(--s-4) 0" }}>
             <div
@@ -289,7 +315,7 @@ export function PlanRequestModal({
         ) : (
           <div>
             <h2 className="headline" id={`${formId}-title`} style={{ fontSize: "24px" }}>
-              {isWaitlist ? `Request ${planObj.name} Founding Access` : `Request ${planObj.name} Plan Invoice`}
+              {isWaitlist ? `Join the ${planObj.name} waitlist` : targetPlan === "starter" ? "Get Starter Audit & Fix" : `Request ${planObj.name} invoice`}
             </h2>
             <p className="muted small" style={{ marginTop: "var(--s-2)" }}>
               You pay by invoice. SEctOr&apos;s team will contact you; nothing is charged now.
@@ -310,7 +336,7 @@ export function PlanRequestModal({
                 />
               </label>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "var(--s-3)", marginTop: "var(--s-4)" }}>
+              <div className="modal-field-row">
                 <label className="field">
                   <span className="field-label">Your name</span>
                   <input
@@ -339,7 +365,7 @@ export function PlanRequestModal({
                 </label>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "var(--s-3)", marginTop: "var(--s-4)" }}>
+              <div className="modal-field-row">
                 <label className="field">
                   <span className="field-label">Plan</span>
                   <select
@@ -347,28 +373,28 @@ export function PlanRequestModal({
                     value={targetPlan}
                     onChange={(e) => setTargetPlan(e.target.value as Plan)}
                   >
-                    <option value="starter">Starter (₹{PLAN_PRICES.starter.monthly.toLocaleString("en-IN")}/mo + GST)</option>
-                    <option value="growth">Growth (₹{PLAN_PRICES.growth.monthly.toLocaleString("en-IN")}/mo + GST) [Founding]</option>
-                    <option value="pro">Pro (₹{PLAN_PRICES.pro.monthly.toLocaleString("en-IN")}/mo + GST) [Founding]</option>
+                    {PLANS_CONFIG.filter((p) => p.id !== "free").map((p) => <option value={p.id} key={p.id}>{p.name} (₹{formatInr(p.one_time ?? p.monthly!)} {p.id === "starter" ? "once" : "/mo"} + GST){p.badgeType === "waitlist" ? " · Waitlist" : ""}</option>)}
                   </select>
                 </label>
                 <label className="field">
                   <span className="field-label">Billing cycle</span>
                   <select
                     className="input"
-                    value={cadence}
-                    onChange={(e) => setCadence(e.target.value as "monthly" | "annual")}
+                    value={effectiveCadence}
+                    disabled={targetPlan === "starter"}
+                    onChange={(e) => setCadence(e.target.value as BillingCycle)}
                   >
-                    <option value="monthly">Monthly (+18% GST)</option>
-                    <option value="annual">Annual (~25% savings)</option>
+                    {targetPlan === "starter" ? <option value="one_time">One-time · no renewal</option> : <><option value="monthly">Monthly (+ GST)</option><option value="annual">Annual (~25% savings)</option></>}
                   </select>
                 </label>
               </div>
 
               <div style={{ marginTop: "var(--s-3)", padding: "var(--s-2) var(--s-3)", background: "var(--paper)", borderRadius: "var(--radius)", fontSize: "13px" }}>
                 <span>Invoice estimate: </span>
-                <strong>₹{formatInr(price)} + 18% GST</strong> {cadence === "annual" ? "per year" : "per month"}
+                <strong>₹{formatInr(price)} + GST</strong> {effectiveCadence === "one_time" ? "once. No renewal." : effectiveCadence === "annual" ? "per year" : "per month"}
               </div>
+              {(targetPlan === "starter" || targetPlan === "growth") && <details className="small plan-credit-note"><summary>₹1,999 Growth upgrade credit · terms</summary><p>Apply Starter&apos;s paid ₹1,999 base price once to the same organization&apos;s first monthly Growth payment within 30 days of Starter payment. First eligible Growth invoice: ₹4,000 + GST; then ₹5,999/month + GST. Operations verifies eligibility. Annual billing is excluded.</p></details>}
+              {isWaitlist && <p className="small plan-credit-note">This is a waitlist request. Additional services are not yet available; nothing is charged or activated by submitting.</p>}
 
               <label className="field" style={{ marginTop: "var(--s-4)" }}>
                 <span className="field-label">Notes or questions (optional)</span>

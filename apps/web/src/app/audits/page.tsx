@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
+import type { Capabilities } from "../../lib/capabilities";
 import { hasFeature, planRequiredMessage } from "@sector/shared/plans";
 import { AccessRecord, AppShell, AuditMap, AuditSummary, Field, FindingList, JourneySteps, Message, PageHead, RenderCaveat, RowScore, Score, Section, ValueSummary, useGuard, when, type Me } from "../../lib/ui";
 import { FullReport } from "./FullReport";
@@ -14,7 +15,7 @@ interface Connection { siteUrl: string; status: string }
 
 function Audits({ me }: { me: Me }) {
   const canWrite = me.role !== "viewer";
-  const canFixLive = hasFeature(me.plan, "wordpress_fix"); // WordPress connect and the schema fix are Starter and above
+  const canFixLive = hasFeature(me.plan, "wordpress_fix"); // Starter and above: organization structured data only.
   const [changes, setChanges] = useState<ChangeRecord[]>([]);
   const [audits, setAudits] = useState<Audit[]>([]);
   const [open, setOpen] = useState<{ audit: Audit; findings: Finding[]; fresh: boolean } | null>(null);
@@ -66,7 +67,9 @@ function Audits({ me }: { me: Me }) {
       }
     });
     api<ChangeRecord[]>("/remediations").then(setChanges).catch(() => undefined);
-    api<Connection>("/connections/wordpress").then(setConn).catch(() => setConn(null));
+    api<Capabilities>("/organization/capabilities").then(async (caps) => {
+      setConn(caps.connections.wordpress ? await api<Connection>("/connections/wordpress") : null);
+    }).catch(() => setConn(null));
     // Initial load is intentionally performed once.
   }, []);
 

@@ -1,4 +1,4 @@
-// Suggested calendar plans for Starter (docs/plans/feature-spec-calendar-planner.md).
+// Suggested calendar plans for Growth (docs/plans/feature-spec-calendar-planner.md).
 // A fixed, reviewed template: no AI, nothing stored, nothing invented about the organization.
 // Each slot is a prompt for the organization's own facts, not finished copy.
 
@@ -8,7 +8,7 @@ export type CalendarChannel = (typeof CALENDAR_CHANNELS)[number];
 export const DEFAULT_CHANNELS: readonly CalendarChannel[] = ["facebook", "instagram"];
 
 // A "month" is four weeks, so a plan always has the same number of slots. 3 posting days a week
-// gives 12 slots, which fits inside the 15 pieces a month Starter includes.
+// gives 12 slots, which fits inside the 15 pieces a month Growth includes.
 export const WEEKS_PER_MONTH = 4;
 export const POSTING_WEEKDAYS: readonly number[] = [1, 3, 5]; // Monday, Wednesday, Friday (UTC weekday of the calendar date)
 
