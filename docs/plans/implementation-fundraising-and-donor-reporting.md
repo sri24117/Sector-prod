@@ -4,6 +4,8 @@ Date: 2026-12-17. Status: PROPOSED; documentation deliverable, not a record of c
 
 Contract: [feature specification](feature-spec-fundraising-and-donor-reporting.md). Current pricing: [Starter launch decision](starter-audit-offer-2026-12-17.md). Existing architecture: one web/API/worker, PostgreSQL and Redis. No new framework, service, auth design or payment processor in R1/R2.
 
+Next-build addendum, 2026-12-18: start with [Monthly Content Packs](feature-spec-monthly-content-packs.md), reusing P0 and the CampaignGroup foundation of P1 below. Its M0–M3 slices deliver the seven-item checklist, reviews and concierge manual-delivery tracking first. Fundraising result records, programme evidence and donor reporting remain later proposed work; they are not prerequisites for the pack pilot.
+
 ## Objective and first release
 
 Deliver a manual, evidence-backed workflow: programme facts → reviewed donor update → campaign goal/link → reported result → next monthly update. First release is R1 + R2. Ship small vertical slices behind server-controlled per-organisation pilot flags; preserve the ordinary content/calendar paths.
