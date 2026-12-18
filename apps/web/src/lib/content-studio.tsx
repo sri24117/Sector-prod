@@ -3,14 +3,10 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "./api";
 import { Field, Mark, Message, PageHead, Section, useGuard, type Me } from "./ui";
-import { downloadText, type Asset } from "./content";
+import { contentReviewQueue, downloadText, missingContentConsent, type Asset, type Consent } from "./content";
 import type { Capabilities } from "./capabilities";
 import { readSlot, slotCalendarHref, type CalendarSlot } from "./calendar";
 
-// Review queue (backend PR #33, B3): drafts awaiting approval, oldest first, with whether AI wrote
-// them and who featured has no active consent. Approving never blocks on consent; export does.
-type QueueItem = Asset & { aiGenerated?: boolean; missingConsentFor?: string[] };
-type Consent = { id: string; subjectName: string; scope: string; evidenceNote: string; revokedAt: string | null };
 const TABS = ["Library", "New draft", "Brand voice", "Consent"] as const;
 const KIND: Record<string, string> = { social_post: "Social post", case_study: "Case study", quote: "Quote" };
 const blank = () => ({ kind: "social_post", title: "", body: "", facts: "", people: "", noPeople: false });
@@ -25,17 +21,15 @@ export function ContentStudio({ me }: { me: Me }) {
   const [consent, setConsent] = useState({ subjectName: "", scope: "story", evidenceNote: "" });
   const [slot, setSlot] = useState<CalendarSlot | null>(null);
   const [packReturn, setPackReturn] = useState<string | null>(null);
-  const [queue, setQueue] = useState<QueueItem[] | null>(null), [warning, setWarning] = useState<string | null>(null);
   const guard = useGuard(setMessage), canWrite = me.role !== "viewer";
   const visible = assets.filter((asset) => (filter === "all" || asset.status === filter) && `${asset.title} ${asset.body}`.toLowerCase().includes(search.toLowerCase()));
   const current = visible.find((asset) => asset.id === selected) ?? visible[0];
+  const queue = contentReviewQueue(assets, consents);
   const load = useCallback(async () => {
     const [workspace, capabilities] = await Promise.all([
       api<{ assets: Asset[]; consents: Consent[]; brandKit: { voice: string } | null }>("/content/workspace"), api<Capabilities>("/organization/capabilities"),
     ]);
     setAssets(workspace.assets); setConsents(workspace.consents); setVoice(workspace.brandKit?.voice ?? ""); setCaps(capabilities);
-    // Older APIs have no queue endpoint: fall back to the drafts already loaded.
-    setQueue(await api<QueueItem[]>("/content/review-queue").catch(() => workspace.assets.filter((asset) => asset.status === "draft")));
   }, []);
   useEffect(() => { void guard(async () => { try { await load(); } finally { setLoading(false); } }); }, [guard, load]);
   useEffect(() => {
@@ -48,11 +42,10 @@ export function ContentStudio({ me }: { me: Me }) {
     if (params.get("topic")) setDraft((value) => ({ ...value, title: params.get("topic")!.slice(0, 120) }));
   }, []);
   useEffect(() => { setReviewed(false); }, [current?.id, current?.revision]);
-  const run = (fn: () => Promise<void>) => guard(async () => { setBusy(true); setSuccess(null); setWarning(null); try { await fn(); } finally { setBusy(false); } });
+  const run = (fn: () => Promise<void>) => guard(async () => { setBusy(true); setSuccess(null); try { await fn(); } finally { setBusy(false); } });
   function chooseTab(index: number) { setTab(index); setMessage(null); setSuccess(null); }
   const exhausted = caps?.content.allowance != null && caps.content.used >= caps.content.allowance;
-  const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
-  const missing = current?.beneficiaryRefs.filter((name) => !consents.some((record) => !record.revokedAt && normalize(record.subjectName) === normalize(name) && (record.scope === "all" || record.scope === (current.kind === "quote" ? "quote" : "story")))) ?? [];
+  const missing = missingContentConsent(current, consents);
   async function save() {
     await run(async () => {
       const people = draft.people.split(",").map((name) => name.trim()).filter(Boolean), facts = draft.facts.split("\n").map((fact) => fact.trim()).filter(Boolean);
@@ -65,19 +58,19 @@ export function ContentStudio({ me }: { me: Me }) {
   return <>
     {packReturn && <div className="readiness-note"><Link href={packReturn}>← Return to the monthly pack</Link><p className="small">Copy edits require a new pack review. A generic content approval does not accept the pack version.</p></div>}
     <div className="workspace-page-head"><PageHead title="Content Studio">Turn real program facts into stories worth sharing.</PageHead>{canWrite && <button className="btn" onClick={() => { setEditing(null); setDraft(blank()); chooseTab(1); }}><svg className="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>New draft</span></button>}</div>
-    <div className="studio-stats"><div><span>In your library</span><strong>{assets.length}</strong></div><div><span>Awaiting review</span><strong>{queue?.length ?? assets.filter((asset) => asset.status === "draft").length}</strong></div><div><span>Approved or exported</span><strong>{assets.filter((asset) => asset.status !== "draft").length}</strong></div><div><span>Monthly pieces used</span><strong>{caps ? `${caps.content.used} / ${caps.content.allowance ?? "No cap yet"}` : "—"}</strong></div></div>
+    <div className="studio-stats"><div><span>In your library</span><strong>{assets.length}</strong></div><div><span>Awaiting review</span><strong>{loading ? "?" : queue.length}</strong></div><div><span>Approved or exported</span><strong>{assets.filter((asset) => asset.status !== "draft").length}</strong></div><div><span>Monthly pieces used</span><strong>{caps ? `${caps.content.used} / ${caps.content.allowance ?? "No cap yet"}` : "—"}</strong></div></div>
     <div className="workspace-tabs" role="tablist" aria-label="Content workspace" onKeyDown={(event) => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault(); const next = event.key === "Home" ? 0 : event.key === "End" ? 3 : (tab + (event.key === "ArrowRight" ? 1 : -1) + 4) % 4;
       chooseTab(next); document.getElementById(`studio-tab-${next}`)?.focus();
     }}>{TABS.map((label, index) => <button key={label} id={`studio-tab-${index}`} role="tab" aria-selected={tab === index} aria-controls={`studio-panel-${index}`} tabIndex={tab === index ? 0 : -1} onClick={() => chooseTab(index)}>{label}</button>)}</div>
-    <Message text={message} /><Message text={success} tone="ok" /><Message text={warning} />
+    <Message text={message} /><Message text={success} tone="ok" />
     {loading ? <div className="skeleton-rows" role="status" aria-label="Loading your content workspace"><span /><span /><span /></div> : <section role="tabpanel" id={`studio-panel-${tab}`} aria-labelledby={`studio-tab-${tab}`}>
       {tab === 0 && <>
-        {queue && queue.length > 0 && <section className="card review-queue" aria-labelledby="review-queue-title">
+        {queue.length > 0 && <section className="card review-queue" aria-labelledby="review-queue-title">
           <div className="card-head"><div><h2 id="review-queue-title" className="review-queue-title">Waiting for review <span className="review-count">{queue.length}</span></h2><p className="small">Your team approves every piece before it leaves SEctOr.</p></div></div>
           <ul className="review-list">{queue.map((item) => {
-            const gaps = item.missingConsentFor ?? [];
+            const gaps = item.missingConsentFor;
             return <li key={item.id} className="review-item">
               <div className="review-item-main">
                 <p className="review-item-title"><strong>{item.title}</strong></p>
@@ -96,7 +89,7 @@ export function ContentStudio({ me }: { me: Me }) {
             <div className="readiness-note"><strong>{missing.length ? "Consent needed" : "Consent check"}</strong><p className="small">{missing.length ? `Active consent is missing for ${missing.join(", ")}.` : current.beneficiaryRefs.length ? "Active consent is on file for the people featured. It is checked again on every export." : "This draft declares that no beneficiary is identified."}</p>{missing.length > 0 && <button className="btn-link" onClick={() => chooseTab(3)}>Manage consent →</button>}</div>
             {canWrite && <div className="stack-3">{current.status === "draft" && <label className="checkbox-row"><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} />I checked the facts, wording and people featured in this version.</label>}<div className="actions">
               <button className="btn btn-quiet" disabled={busy} onClick={() => { setEditing(current); setManual(true); setDraft({ kind: current.kind, title: current.title, body: current.body, facts: (current.facts ?? []).join("\n"), people: current.beneficiaryRefs.join(", "), noPeople: !current.beneficiaryRefs.length }); chooseTab(1); }}>Edit draft</button>
-              {current.status === "draft" ? <button className="btn" disabled={busy || !reviewed} onClick={() => void run(async () => { const out = await api<{ missingConsentFor?: string[] } | undefined>(`/content/${current.id}/approve`, { method: "POST", body: { revision: current.revision } }); await load(); setSuccess("Draft approved. Consent is checked before download or handoff."); if (out?.missingConsentFor?.length) setWarning(`Approved, but no consent is recorded for ${out.missingConsentFor.join(", ")}. Download, design and publishing stay blocked until it is.`); })}>Approve this version</button> : <button className="btn" disabled={busy || missing.length > 0} onClick={() => void run(async () => { const out = await api<{ title: string; body: string }>(`/content/${current.id}/export`, { method: "POST" }); downloadText(out.title, out.body); await load(); setSuccess("Text downloaded for manual posting."); })}>Download text</button>}
+              {current.status === "draft" ? <button className="btn" disabled={busy || !reviewed} onClick={() => void run(async () => { await api(`/content/${current.id}/approve`, { method: "POST", body: { revision: current.revision } }); await load(); setSuccess("Draft approved. Consent is checked before download or handoff."); })}>Approve this version</button> : <button className="btn" disabled={busy || missing.length > 0} onClick={() => void run(async () => { const out = await api<{ title: string; body: string }>(`/content/${current.id}/export`, { method: "POST" }); downloadText(out.title, out.body); await load(); setSuccess("Text downloaded for manual posting."); })}>Download text</button>}
               <Link className="btn-link" href={slot ? slotCalendarHref(slot, current.id) : `/calendar?asset=${encodeURIComponent(current.id)}#add`}>Add to calendar</Link><Link className="btn-link" href={`/campaigns?asset=${encodeURIComponent(current.id)}`}>Use in a campaign →</Link>
             </div></div>}
           </article>}

@@ -2,15 +2,10 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema.js";
 
-// This is the RAW client — no tenant scoping applied. Exists only for code
-// paths that legitimately have no organization context yet: signup
-// (creating the first Organization + User + Membership) and login
-// (looking up a User by email before we know their org).
-//
-// Every other query must go through `scopedDb()` in tenant-scope.ts
-// instead. Importing `rawDb` anywhere else is a visible red flag in
-// review — see docs/security/security.md "Tenant isolation" and
-// CLAUDE.md §3.
+// Raw client: no automatic tenant scoping. Used inside organization repositories
+// and by auth/operations code that legitimately establishes an organization context.
+// Application handlers must use scopedDb() or withContentPacks(); repository
+// implementations enforce explicit organization filters. See CLAUDE.md §3.
 
 const globalForDb = globalThis as unknown as { pgPool?: pg.Pool };
 

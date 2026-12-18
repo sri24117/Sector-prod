@@ -522,11 +522,6 @@ export function JourneySteps({ current }: { current: 1 | 2 | 3 | 4 }) {
 
 const sortByImpact = <T extends FindingLike>(items: T[]) => [...items].sort((a, b) => Number(a.passed) - Number(b.passed) || pointsFor(b) - pointsFor(a));
 
-/** Total score if every failing check were fixed. Real weights only, never an estimate. */
-export function potentialScore(score: number, items: FindingLike[]): number {
-  return Math.min(100, score + items.filter((f) => !f.passed).reduce((n, f) => n + pointsFor(f), 0));
-}
-
 /**
  * Insight cards (spec section 2): needs-attention first, biggest win first. Each failing card shows
  * plain words, why it matters, impact and effort chips, and its one action. Passed checks are compact.
@@ -580,23 +575,6 @@ export function FindingList<T extends FindingLike>({ items, fix, autoFix }: { it
           </ul>
         </>
       )}
-    </div>
-  );
-}
-
-/** Value summary card (spec section 3): what today is worth and what fixing would be worth. */
-export function ValueSummary({ score, items, children }: { score: number; items: FindingLike[]; children?: ReactNode }) {
-  const failing = items.filter((f) => !f.passed);
-  const autoFixable = failing.some((f) => f.checkId === "schema");
-  return (
-    <div className="card value-card">
-      <p className="value-line">
-        {failing.length === 0
-          ? `${score} out of 100. Every check passes.`
-          : `${score} out of 100 on this assessment. Review ${failing.length} checks that need attention.`}
-      </p>
-      {autoFixable && <p className="muted prose" style={{ marginTop: "var(--s-2)" }}>A supported WordPress change is available for review before applying.</p>}
-      {children && <div className="actions">{children}</div>}
     </div>
   );
 }

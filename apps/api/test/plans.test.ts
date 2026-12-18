@@ -85,7 +85,7 @@ describe("brand kit, consent records and content", () => {
     }
     locked(await gen(f.cookie), /Growth/);
   });
-  it("is open on starter, growth, pro and legacy pilot", async () => {
+  it("is open on Growth, Pro, Max and legacy pilot", async () => {
     for (const plan of ["growth", "pro", "max", "pilot"]) expect((await call((await org(plan)).cookie, "GET", "/content")).statusCode, plan).toBe(200);
   });
   it("needs a session", async () => { expect((await app.inject({ method: "GET", url: "/content" })).statusCode).toBe(401); });
@@ -99,14 +99,14 @@ describe("content allowance", () => {
     }
   };
 
-  it("starter gets 15 a month; the 16th is refused with a clear message", async () => {
+  it("Growth gets 15 a month; the 16th is refused with a clear message", async () => {
     const s = await org("growth");
     await seed(s.orgId, 14);
     expect((await gen(s.cookie)).statusCode).toBe(201); // the 15th
     const r = await gen(s.cookie);
     expect(r.statusCode).toBe(429); expect(r.json().error).toBe("content_allowance_reached"); expect(r.json().message).toContain("15");
   });
-  it("legacy pilot gets the same allowance as starter", async () => {
+  it("legacy pilot gets the same allowance as Growth", async () => {
     const p = await org("pilot"); await seed(p.orgId, 15);
     expect((await gen(p.cookie)).statusCode).toBe(429);
   });
@@ -122,20 +122,20 @@ describe("content allowance", () => {
     await seed(other.orgId, 15);
     expect((await gen(s.cookie)).statusCode).toBe(201);
   });
-  it("growth and pro have no cap yet", async () => {
+  it("Pro and Max have no enforced content cap yet", async () => {
     for (const plan of ["pro", "max"]) { const o = await org(plan); await seed(o.orgId, 16); expect((await gen(o.cookie)).statusCode, plan).toBe(201); }
   });
 });
 
 describe("Ad Grants", () => {
   const routes = [["POST", "/ad-grants/account", { googleCustomerId: "123-456-7890" }], ["POST", "/ad-grants/compliance/run"], ["GET", "/ad-grants/alerts"]] as const;
-  it("is locked below pro, on every route", async () => {
+  it("is locked below Max, on every route", async () => {
     for (const plan of ["free", "growth", "pro", "paid"]) {
       const o = await org(plan);
       for (const [m, u, body] of routes) locked(await call(o.cookie, m, u, body), /Max/);
     }
   });
-  it("pro passes the plan gate and is then still subject to the ops-confirmed FCRA gate", async () => {
+  it("Max passes the plan gate and is then still subject to the ops-confirmed FCRA gate", async () => {
     const p = await org("max");
     for (const [m, u, body] of routes) { const r = await call(p.cookie, m, u, body); expect(r.statusCode, u).toBe(403); expect(r.json().error, u).toBe("not_available"); }
     await rawDb.update(schema.organizationProfiles).set({ fcraConfirmedAt: new Date() }).where(eq(schema.organizationProfiles.organizationId, p.orgId));

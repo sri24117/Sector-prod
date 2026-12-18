@@ -1,7 +1,8 @@
 # SEctOr — Architecture Specification
 
-Status: PROPOSED. Stack choices below are marked individually; nothing here
-should be read as CONFIRMED unless tagged so.
+Status: mixed implementation and future design. Component, tenant and deployment
+notes were updated on 18 December 2026. Later conceptual models include proposed
+work; consult the implemented schema and the relevant approved feature spec.
 
 ## 1. System boundaries
 
@@ -45,17 +46,19 @@ run a distributed system.
 
 | Component | Responsibility | Status |
 |---|---|---|
-| `apps/web` | NGO-facing dashboard + internal ops views | PROPOSED: Next.js |
-| `apps/api` | HTTP API, auth, org/tenant logic, orchestrates skills | PROPOSED: Fastify + TypeScript |
-| `packages/ai` | LLM call wrapper, prompt templates per skill, output validation | PROPOSED |
-| `packages/skills` | Loads `skills/*.md` as retrievable domain context for the AI layer | PROPOSED |
+| `apps/web` | NGO-facing product and public pages | IMPLEMENTED: Next.js |
+| `apps/api` | HTTP API, auth, org/tenant logic, orchestrates skills | IMPLEMENTED: Fastify + TypeScript |
+| `packages/ai` | Configurable LLM call wrapper and generation | IMPLEMENTED; live-provider acceptance remains separate |
+| `packages/skills` | Loads `skills/*.md` as retrievable domain context for the AI layer | IMPLEMENTED |
 | `packages/connectors/*` | One folder per external provider; isolates provider-specific logic | CONFIRMED pattern (see AI Architecture Protocol §13) |
-| `packages/content` | Content-generation orchestration for Skill 4 | PROPOSED |
-| `packages/analytics` | Reads GA4/Search Console/Ads metrics into a common shape | PROPOSED |
-| `packages/shared` | Shared types, validation schemas, utilities | PROPOSED |
+| Content workflow | Drafts, source/consent rules and pack reviews in `apps/api` | IMPLEMENTED; unused `packages/content` scaffold removed |
+| Provider analytics | Future GA4/Search Console/Ads aggregation | DEFERRED; unused `packages/analytics` scaffold removed |
+| `packages/shared` | Shared types, plan/workflow contracts and utilities | IMPLEMENTED |
+| `packages/db` | Drizzle/Postgres schema, migrations and tenant repositories | IMPLEMENTED |
+| `packages/ad-grants` | Deterministic compliance rules and orchestration | IMPLEMENTED; live gateway remains gated |
 | `services/crawler` | Audit Engine (Skill 1) crawl workers | CONFIRMED — extends the already-validated `audit-engine.js` prototype |
-| `services/social` | Publishing/scheduling workers per platform | PROPOSED |
-| `services/workers` | Generic BullMQ worker process entrypoint (crawl, publish, report jobs run here) | PROPOSED |
+| Automatic social publishing | Future platform publishing workers | DEFERRED; empty `services/social` scaffold removed; Postiz draft handoff remains in the API |
+| `services/workers` | BullMQ audit, compliance and full-report jobs | IMPLEMENTED; no automatic publishing/rendering worker |
 
 ## 3. Data flow (one example: the audit funnel)
 
@@ -120,23 +123,29 @@ verified against the provider's signature before being trusted.
 ## 9. Tenancy model
 
 Single-database, shared-schema multi-tenancy with an `organizationId` column
-on every tenant-scoped table, enforced at the query layer (Prisma
-middleware or an equivalent query-scoping helper — HUMAN DECISION REQUIRED on
-the exact enforcement mechanism before the first tenant-scoped table is
-written). Row-level security in Postgres is a defensible upgrade once the
-team has bandwidth; do not block Phase 0-1 on it.
+on every tenant-owned table. Implemented enforcement uses the scoped repositories
+in `packages/db/src/tenant-scope.ts` and `content-packs.ts`, explicit organization
+filters and compound tenant foreign keys where applicable. Supplied foreign IDs
+must also match their expected parent relationship. This uses Drizzle, as recorded
+in ADR-0002's implementation addendum. PostgreSQL row-level security is a possible
+later defense; it is not the current enforcement mechanism.
 
 ## 10. Deployment model
 
 Single Docker Compose stack on one KVM VPS (4 vCPU / 16 GB RAM / 200 GB NVMe
 / 16 TB bandwidth). See `docker-compose.yml` for the actual service/resource
-budget and `docs/decisions/ADR-0003-hosting-topology.md` for why the headless
-browser is external rather than self-hosted at this stage. Revisit this
-entire section (and consider Fargate/ECS per the original Skill 1 spec) only
-once client volume or headless-render volume actually pressures the 16 GB
-budget — not before.
+budget. Full-report Playwright/Chromium processing runs in the worker under
+[ADR-0007](../decisions/ADR-0007-browser-in-worker-for-reports.md), which updates
+the earlier external-browser proposal in ADR-0003. Optional crawler fallback and
+full-report processing are separate concerns. Monthly-pack video/media rendering
+remains external/manual under its pilot contract; no render service is deployed.
+Revisit the topology only when measured workload requires it.
 
 ## 11. Data model (conceptual — see ADR-0002 before writing migrations)
+
+This diagram includes future entities. `packages/db/src/schema.ts` and its
+migration journal describe actual persisted records; the diagram does not imply
+that Programme/goal tracking, an Experience Ledger or grant discovery is built.
 
 ```
 Organization
@@ -147,6 +156,7 @@ Organization
   ├── Audit → Finding (Skill 1)
   ├── RemediationLog (Skill 2)
   ├── ContentAsset, ContentPillar, CalendarItem (Skills 3/4)
+  ├── CampaignGroup → PackDeliverable → PackReview / PackArtifactVersion / PackDeliveryRecord
   ├── ConsentRecord (linked to any beneficiary-identifying asset)
   ├── BrandKit (DTCG-compatible token store; Skills 4/5)
   ├── ResearchMatch (Skill 6 → Skill 4/5 task)

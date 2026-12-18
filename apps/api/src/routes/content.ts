@@ -10,7 +10,7 @@ import { missingConsent, pseudonymize, restore, type AssetKind } from "../conten
 // Slice 5: brand kit + consent records + content generation. The gate: an asset that names a beneficiary
 // cannot be EXPORTED without an active, sufficiently-scoped ConsentRecord for that person in THIS org.
 export async function registerContentRoutes(app: FastifyInstance, providerOverride?: LlmProvider): Promise<void> {
-  // Every route here is part of the Growth plan and above; the monthly generation allowance is checked in /content/generate.
+  // Growth and above. New manual and generated drafts share the monthly allowance.
   const plan = requireFeature("content");
   const read = [authenticate, plan];
   const write = [authenticate, requireRole(["owner", "staff"]), plan];
@@ -66,10 +66,11 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
     try { provider = getProvider(); } catch (e) { if (e instanceof NotConfiguredError) return reply.status(501).send({ error: "not_yet_available", message: "Content generation is not enabled yet." }); throw e; }
 
     const [org, kit] = await Promise.all([db.organization.get(), db.brandKit.get()]);
-    // Check-then-act: two requests arriving together can both pass this check, so the cap can be exceeded by a draft or two. Only a stored draft counts, so a failed generation never uses the allowance.
+    // Avoid a provider call when already at the limit. createWithinAllowance rechecks
+    // under the organization lock after generation, so concurrent requests cannot exceed it.
     const allowance = CONTENT_ALLOWANCE[normalizePlan(org!.plan)];
     if (allowance !== null && (await db.contentAssets.countSince(monthStartIst())) >= allowance) {
-      return reply.status(429).send({ error: "content_allowance_reached", message: `Your plan includes ${allowance} generated pieces of content a month and you have used them. The allowance resets at the start of next month; contact SEctOr if you need more.` });
+      return reply.status(429).send({ error: "content_allowance_reached", message: `Your plan includes ${allowance} new content pieces a month and you have used them. The allowance resets at the start of next month; contact SEctOr if you need more.` });
     }
     const protect = (value: string) => pseudonymize(value, beneficiaries);
     const safe = { name: protect(org!.name).text, voice: protect(kit?.voice ?? "clear, warm, factual").text, topic: protect(topic).text, facts: facts.map((f) => protect(f).text) };

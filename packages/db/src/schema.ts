@@ -1,11 +1,9 @@
 import { pgTable, pgEnum, text, boolean, timestamp, uniqueIndex, index, integer, jsonb, customType, check, foreignKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
-// Ported from the original Prisma schema (see ADR-0002 addendum for why).
-// Same scope: Slice 2 (org onboarding + auth) plus the auth infrastructure
-// ADR-0005/security.md require (sessions, security event log). Audit/
-// Finding/RemediationLog etc. from architecture.md §11 are intentionally
-// not here — separate scope, see CLAUDE.md §6.
+// Implemented Drizzle models; ADR-0002 records the original Prisma-to-Drizzle change.
+// The migration journal records additions to auth, audits, content, billing and
+// monthly packs. Proposed entities in architecture.md are not all implemented.
 
 export const membershipRole = pgEnum("membership_role", ["owner", "staff", "viewer"]);
 

@@ -2,7 +2,7 @@
 # command: node verify/run-check.mjs apps/api test/content-packs.test.ts
 # defect: packages/db/src/content-packs.ts:36 edit: Remove organization scoping from pack repositories; foreign packs/history must remain inaccessible.
 # exit: 1
-# digest: 4eca98e9bde1131c
+# digest: ea4036606c587f37
 FAIL  monthly-pack-system. a planted defect made the check fail at packages/db/src/content-packs.ts:36: edit: Remove organization scoping from pack repositories; foreign packs/history must remain inaccessible. (exit 1)
 + Received
 
@@ -202,5 +202,5 @@ AssertionError: {"error":"content_allowance_reached","message":"Your monthly con
 
  Test Files  1 failed (1)
       Tests  11 failed | 5 passed (16)
-   Start at  15:13:10
-   Duration  7.98s (transform 511ms, setup 0ms, collect 2.44s, tests 5.09s, environment 0ms, prepare 107ms)
+   Start at  15:31:34
+   Duration  8.53s (transform 653ms, setup 0ms, collect 2.92s, tests 5.11s, environment 0ms, prepare 112ms)

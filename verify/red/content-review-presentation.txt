@@ -1,0 +1,55 @@
+# made by 100x verify mutate
+# command: node --test apps/web/test/content.test.mjs
+# defect: apps/web/src/lib/content.ts:15 edit: Approved items must not enter the pending queue.
+# exit: 1
+# digest: 98d53eabbb1fd092
+FAIL  content-review-presentation. a planted defect made the check fail at apps/web/src/lib/content.ts:15: edit: Approved items must not enter the pending queue. (exit 1)
+✖ review queue uses the workspace snapshot, oldest first, without mutating it (7.1739ms)
+✔ review hints distinguish active story and quote consent and update after revocation (1.1787ms)
+✖ empty workspaces and drafts without identified beneficiaries need no consent hint (0.4471ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 1
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 991.1246
+
+✖ failing tests:
+
+test at apps\web\test\content.test.mjs:12:1
+✖ review queue uses the workspace snapshot, oldest first, without mutating it (7.1739ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   'approved'
+  -   'oldest',
+  -   'older',
+  -   'newest'
+    ]
+  
+      at TestContext.<anonymous> (file://<project>/apps/web/test/content.test.mjs:16:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.start (node:internal/test_runner/test:1242:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'approved' ],
+    expected: [ 'oldest', 'older', 'newest' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at apps\web\test\content.test.mjs:29:1
+✖ empty workspaces and drafts without identified beneficiaries need no consent hint (0.4471ms)
+  TypeError: Cannot read properties of undefined (reading 'missingConsentFor')
+      at TestContext.<anonymous> (file://<project>/apps/web/test/content.test.mjs:33:54)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)

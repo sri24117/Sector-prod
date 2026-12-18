@@ -15,6 +15,7 @@ what the dev team should build first. Read it before touching code.
 ```bash
 cp .env.example .env        # fill in DATABASE_URL, POSTGRES_PASSWORD, CREDENTIAL_ENCRYPTION_KEY
 pnpm install
+docker compose up -d postgres redis
 pnpm db:migrate
 pnpm dev                    # runs api + web + worker in parallel via Turborepo
 ```
@@ -76,19 +77,24 @@ checks. Tests use their dedicated package databases; never point them at a
 production database. Browser evidence and the latest implementation report record
 which real workflows were exercised, independently of mocked provider tests.
 
+Monthly packs are an additional organization pilot inside Campaign Studio. For
+the seeded Growth/Pro/Max demos, set `ENABLE_DEMO_CONTENT_PACKS=true` in the root
+`.env` and restart the API. See [the monthly-pack runbook](docs/plans/monthly-content-packs-runbook.md)
+for scripts-only/concierge scope, rollout flags and manual-delivery boundaries.
+
 ## Repository map
 
 ```
 docs/          durable project knowledge (product, architecture, security, ADRs, plans, runbooks)
 skills/        domain intelligence — how SEctOr reasons about SEO/GEO, Ad Grants, content, etc.
-apps/web/      Next.js dashboard (NGO-facing + internal ops)
+apps/web/      Next.js product and public pages
 apps/api/      Fastify API
-packages/      shared libraries: ai/, connectors/, skills/, content/, analytics/, shared/
-services/      standalone processes: crawler/, social/, workers/
+packages/      ai/, ad-grants/, connectors/, db/, shared/, skills/
+services/      crawler audit library/CLI and the BullMQ worker process
 tests/         cross-cutting test conventions and fixtures
 ```
 
-See `PROJECT.md` section "Proposed File Tree" for the full annotated tree.
+See [PROJECT.md](PROJECT.md#repository-map) for the current implementation map.
 
 ## Starter launch offer and manual credit
 

@@ -20,7 +20,15 @@ separations only where a genuinely different runtime shape justifies it
 self-hosted; a worker pool needs to scale independently of the API's request
 concurrency) — not a service-per-skill split.
 
+## Implementation note — 18 December 2026
+
+Implementation note (18 December 2026): the empty `services/social` scaffold was
+removed. The active deployment still has one worker process; the crawler is
+reused as a library/CLI, and Postiz draft handoff lives in the API. This does not
+change the modular-monolith decision or authorize a new publishing service.
+
 ## Alternatives considered
+
 - Microservices per skill: rejected. No current evidence of independent
   scaling needs per skill, and it would not fit the 16 GB box even before
   accounting for a headless-browser pool.

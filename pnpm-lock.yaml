@@ -47,15 +47,9 @@ importers:
       '@sector/ai':
         specifier: workspace:^
         version: link:../../packages/ai
-      '@sector/analytics':
-        specifier: workspace:*
-        version: link:../../packages/analytics
       '@sector/connectors':
         specifier: workspace:*
         version: link:../../packages/connectors
-      '@sector/content':
-        specifier: workspace:*
-        version: link:../../packages/content
       '@sector/crawler':
         specifier: workspace:*
         version: link:../../services/crawler
@@ -163,19 +157,6 @@ importers:
         specifier: ^5.6.0
         version: 5.9.3
 
-  packages/analytics:
-    dependencies:
-      '@sector/connectors':
-        specifier: workspace:*
-        version: link:../connectors
-      '@sector/shared':
-        specifier: workspace:*
-        version: link:../shared
-    devDependencies:
-      typescript:
-        specifier: ^5.6.0
-        version: 5.9.3
-
   packages/connectors:
     dependencies:
       '@sector/shared':
@@ -184,19 +165,6 @@ importers:
       undici:
         specifier: ^6.19.0
         version: 6.29.0
-    devDependencies:
-      typescript:
-        specifier: ^5.6.0
-        version: 5.9.3
-
-  packages/content:
-    dependencies:
-      '@sector/ai':
-        specifier: workspace:*
-        version: link:../ai
-      '@sector/shared':
-        specifier: workspace:*
-        version: link:../shared
     devDependencies:
       typescript:
         specifier: ^5.6.0
@@ -273,19 +241,6 @@ importers:
       vitest:
         specifier: ^2.1.0
         version: 2.1.9(@types/node@20.19.43)
-
-  services/social:
-    dependencies:
-      '@sector/connectors':
-        specifier: workspace:*
-        version: link:../../packages/connectors
-      '@sector/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-    devDependencies:
-      typescript:
-        specifier: ^5.6.0
-        version: 5.9.3
 
   services/workers:
     dependencies:

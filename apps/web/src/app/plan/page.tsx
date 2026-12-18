@@ -15,7 +15,6 @@ import {
 } from "../../lib/ui";
 import {
   normalizePlan,
-  PLAN_NAMES,
   PLAN_PRICES,
   CONTENT_ALLOWANCE,
   hasFeature,

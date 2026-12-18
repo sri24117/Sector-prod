@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import type { Capabilities } from "../../lib/capabilities";
 import { hasFeature, planRequiredMessage } from "@sector/shared/plans";
-import { AccessRecord, AppShell, AuditMap, AuditSummary, Field, FindingList, JourneySteps, Message, PageHead, RenderCaveat, RowScore, Score, Section, ValueSummary, useGuard, when, type Me } from "../../lib/ui";
+import { AccessRecord, AppShell, AuditMap, AuditSummary, Field, JourneySteps, Message, PageHead, RenderCaveat, RowScore, Section, useGuard, when, type Me } from "../../lib/ui";
 import { FullReport } from "./FullReport";
 import { AuditPrintSummary, type AuditPrintProfile } from "./AuditPrintSummary";
 
@@ -114,16 +114,6 @@ function Audits({ me }: { me: Me }) {
       await load();
     } finally { setBusy(null); }
   });
-
-  // The one next action for the value card (spec section 3): connect, then apply the auto-fixable win.
-  function nextAction(findings: Finding[]) {
-    if (!canWrite) return null;
-    const schema = findings.find((f) => f.checkId === "schema" && !f.passed && !outcome[f.id]);
-    if (schema && !canFixLive) return null;
-    if (schema && !conn) return <a className="btn" href="#wordpress">Connect WordPress</a>;
-    if (schema && conn) return <button type="button" className="btn" disabled={busy === schema.id} onClick={() => review(schema)}>{busy === schema.id ? "Applying fix…" : "Review the first fix"}</button>;
-    return null;
-  }
 
   function fixFor(f: Finding) {
     const o = outcome[f.id];
