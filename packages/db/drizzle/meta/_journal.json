@@ -78,6 +78,20 @@
       "when": 1797492462311,
       "tag": "0010_nebulous_colleen_wing",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797585517334,
+      "tag": "0011_magenta_namora",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797586134767,
+      "tag": "0012_vengeful_meltdown",
+      "breakpoints": true
     }
   ]
 }

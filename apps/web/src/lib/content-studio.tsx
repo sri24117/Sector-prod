@@ -24,6 +24,7 @@ export function ContentStudio({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState<string | null>(null), [success, setSuccess] = useState<string | null>(null);
   const [consent, setConsent] = useState({ subjectName: "", scope: "story", evidenceNote: "" });
   const [slot, setSlot] = useState<CalendarSlot | null>(null);
+  const [packReturn, setPackReturn] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueueItem[] | null>(null), [warning, setWarning] = useState<string | null>(null);
   const guard = useGuard(setMessage), canWrite = me.role !== "viewer";
   const visible = assets.filter((asset) => (filter === "all" || asset.status === filter) && `${asset.title} ${asset.body}`.toLowerCase().includes(search.toLowerCase()));
@@ -40,7 +41,9 @@ export function ContentStudio({ me }: { me: Me }) {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search), requested = params.get("tab");
     setSlot(readSlot(params));
-    if (requested === "consent") setTab(3); else if (requested === "voice") setTab(2);
+    if (params.get("asset")) setSelected(params.get("asset"));
+    if (params.get("pack")) setPackReturn(`/campaigns/packs?id=${encodeURIComponent(params.get("pack")!)}${params.get("item") ? `&item=${encodeURIComponent(params.get("item")!)}` : ""}`);
+    if (requested === "consent") setTab(3); else if (requested === "voice" || requested === "brand") setTab(2);
     else if (requested === "create" || params.has("topic") || window.location.hash === "#generate") setTab(1);
     if (params.get("topic")) setDraft((value) => ({ ...value, title: params.get("topic")!.slice(0, 120) }));
   }, []);
@@ -60,6 +63,7 @@ export function ContentStudio({ me }: { me: Me }) {
     });
   }
   return <>
+    {packReturn && <div className="readiness-note"><Link href={packReturn}>← Return to the monthly pack</Link><p className="small">Copy edits require a new pack review. A generic content approval does not accept the pack version.</p></div>}
     <div className="workspace-page-head"><PageHead title="Content Studio">Turn real program facts into stories worth sharing.</PageHead>{canWrite && <button className="btn" onClick={() => { setEditing(null); setDraft(blank()); chooseTab(1); }}><svg className="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>New draft</span></button>}</div>
     <div className="studio-stats"><div><span>In your library</span><strong>{assets.length}</strong></div><div><span>Awaiting review</span><strong>{queue?.length ?? assets.filter((asset) => asset.status === "draft").length}</strong></div><div><span>Approved or exported</span><strong>{assets.filter((asset) => asset.status !== "draft").length}</strong></div><div><span>Monthly pieces used</span><strong>{caps ? `${caps.content.used} / ${caps.content.allowance ?? "No cap yet"}` : "—"}</strong></div></div>
     <div className="workspace-tabs" role="tablist" aria-label="Content workspace" onKeyDown={(event) => {

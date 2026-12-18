@@ -243,7 +243,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
   }
 
   const allNav = [...NAV_PLATFORM, ...NAV_ORG];
-  const activeNav = allNav.find((n) => n.href === path) ?? { label: "Overview" };
+  const activeNav = path.startsWith("/campaigns/packs") ? { label: "Monthly packs" } : allNav.find((n) => n.href === path || path.startsWith(`${n.href}/`)) ?? { label: "Overview" };
   const initials = me.name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "NGO";
 
   return (
@@ -290,7 +290,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
             <span className="sidebar-group-title">Platform</span>
             {NAV_PLATFORM.map((n) => {
               const Icon = n.icon;
-              const isActive = path === n.href;
+              const isActive = path === n.href || path.startsWith(`${n.href}/`);
               return (
                 <Link
                   key={n.href}
@@ -310,7 +310,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
             <span className="sidebar-group-title">Organization</span>
             {NAV_ORG.map((n) => {
               const Icon = n.icon;
-              const isActive = path === n.href;
+              const isActive = path === n.href || path.startsWith(`${n.href}/`);
               return (
                 <Link
                   key={n.href}
@@ -380,7 +380,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
             </Link>
             <Link href="/plan" className="topbar-plan-chip" title="Active Plan">
               <span className="chip-dot" />
-              <span>{PLAN_NAMES[normalizePlan(me.plan)]} Plan</span>
+              <span>{PLAN_NAMES[normalizePlan(me.plan)]}<span className="topbar-plan-suffix"> Plan</span></span>
             </Link>
           </div>
         </header>

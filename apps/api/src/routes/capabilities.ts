@@ -4,6 +4,7 @@ import { CONTENT_ALLOWANCE, FEATURES, hasFeature, monthStartIst, nextMonthStartI
 import { authenticate } from "../auth/middleware.js";
 import { workflowReadiness } from "@sector/shared/readiness";
 import { siteHost } from "../lib/site-verification.js";
+import { packPilot } from "../lib/content-packs.js";
 
 export async function registerCapabilitiesRoutes(app: FastifyInstance, generationOverride = false, researchRequestsAvailable = false): Promise<void> {
   app.get("/organization/capabilities", { preHandler: authenticate }, async (req) => {
@@ -23,6 +24,7 @@ export async function registerCapabilitiesRoutes(app: FastifyInstance, generatio
     } catch { /* Missing or invalid saved URLs cannot claim ownership or a matching connection. */ }
     const capabilities = {
       plan,
+      contentPacks: packPilot(req.auth!.organizationId, plan),
       features: Object.fromEntries(Object.entries(FEATURES).map(([id, feature]) => [id, { ...feature, included: hasFeature(plan, id as Feature) }])),
       content: { used, allowance: CONTENT_ALLOWANCE[plan], resetsAt: nextMonthStartIst().toISOString(), generation },
       connections: { wordpress: wordpress?.status === "connected", postiz: postiz?.status === "connected" },

@@ -1,0 +1,206 @@
+# made by 100x verify mutate
+# command: node verify/run-check.mjs apps/api test/content-packs.test.ts
+# defect: packages/db/src/content-packs.ts:36 edit: Remove organization scoping from pack repositories; foreign packs/history must remain inaccessible.
+# exit: 1
+# digest: 4eca98e9bde1131c
+FAIL  monthly-pack-system. a planted defect made the check fail at packages/db/src/content-packs.ts:36: edit: Remove organization scoping from pack repositories; foreign packs/history must remain inaccessible. (exit 1)
++ Received
+
+- 201
++ 429
+
+ ❯ prepare test/content-packs.test.ts:148:42
+    146|       : {}),
+    147|   });
+    148|   expect(result.statusCode, result.body).toBe(201);
+       |                                          ^
+    149|   if (named)
+    150|     await call(a, "POST", "/consents", {
+ ❯ test/content-packs.test.ts:438:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/11]⎯
+
+ FAIL  test/content-packs.test.ts > brief and quote declaration edits stale approvals; cosmetic metadata and later global brand edits do not
+AssertionError: {"error":"content_allowance_reached","message":"Your monthly content allowance has been reached."}: expected 429 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 429
+
+ ❯ prepare test/content-packs.test.ts:148:42
+    146|       : {}),
+    147|   });
+    148|   expect(result.statusCode, result.body).toBe(201);
+       |                                          ^
+    149|   if (named)
+    150|     await call(a, "POST", "/consents", {
+ ❯ test/content-packs.test.ts:471:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/11]⎯
+
+ FAIL  test/content-packs.test.ts > story permission alone does not permit a quote; revocation blocks readiness and later approvals
+AssertionError: {"error":"content_allowance_reached","message":"Your monthly content allowance has been reached."}: expected 429 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 429
+
+ ❯ prepare test/content-packs.test.ts:148:42
+    146|       : {}),
+    147|   });
+    148|   expect(result.statusCode, result.body).toBe(201);
+       |                                          ^
+    149|   if (named)
+    150|     await call(a, "POST", "/consents", {
+ ❯ test/content-packs.test.ts:508:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/11]⎯
+
+ FAIL  test/content-packs.test.ts > render readiness precedes files; final approval requires current complete manifests and exact versions
+AssertionError: {"error":"content_allowance_reached","message":"Your monthly content allowance has been reached."}: expected 429 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 429
+
+ ❯ prepare test/content-packs.test.ts:148:42
+    146|       : {}),
+    147|   });
+    148|   expect(result.statusCode, result.body).toBe(201);
+       |                                          ^
+    149|   if (named)
+    150|     await call(a, "POST", "/consents", {
+ ❯ test/content-packs.test.ts:544:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/11]⎯
+
+ FAIL  test/content-packs.test.ts > external references stay private to owner/staff; viewers cannot write, review or see snapshots
+AssertionError: {"error":"content_allowance_reached","message":"Your monthly content allowance has been reached."}: expected 429 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 429
+
+ ❯ prepare test/content-packs.test.ts:148:42
+    146|       : {}),
+    147|   });
+    148|   expect(result.statusCode, result.body).toBe(201);
+       |                                          ^
+    149|   if (named)
+    150|     await call(a, "POST", "/consents", {
+ ❯ test/content-packs.test.ts:606:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/11]⎯
+
+ FAIL  test/content-packs.test.ts > manual delivery is idempotent, rejects future times and correction branching, counters count distinct slots
+AssertionError: {"error":"content_allowance_reached","message":"Your monthly content allowance has been reached."}: expected 429 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 429
+
+ ❯ prepare test/content-packs.test.ts:148:42
+    146|       : {}),
+    147|   });
+    148|   expect(result.statusCode, result.body).toBe(201);
+       |                                          ^
+    149|   if (named)
+    150|     await call(a, "POST", "/consents", {
+ ❯ test/content-packs.test.ts:637:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/11]⎯
+
+ FAIL  test/content-packs.test.ts > retains a late reported handoff after consent revocation with follow-up, including after archive
+AssertionError: {"error":"content_allowance_reached","message":"Your monthly content allowance has been reached."}: expected 429 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 429
+
+ ❯ prepare test/content-packs.test.ts:148:42
+    146|       : {}),
+    147|   });
+    148|   expect(result.statusCode, result.body).toBe(201);
+       |                                          ^
+    149|   if (named)
+    150|     await call(a, "POST", "/consents", {
+ ❯ test/content-packs.test.ts:688:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/11]⎯
+
+ FAIL  test/content-packs.test.ts > completes all seven rendered items, records handoffs, and preserves seven historical deliveries after a source edit
+AssertionError: {"error":"content_allowance_reached","message":"Your monthly content allowance has been reached."}: expected 429 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 429
+
+ ❯ prepare test/content-packs.test.ts:148:42
+    146|       : {}),
+    147|   });
+    148|   expect(result.statusCode, result.body).toBe(201);
+       |                                          ^
+    149|   if (named)
+    150|     await call(a, "POST", "/consents", {
+ ❯ test/content-packs.test.ts:718:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+ FAIL  test/content-packs.test.ts > receipts prevent duplicate draft admissions/reviews/manifests and unsupported source kinds fail closed
+AssertionError: {"error":"content_allowance_reached","message":"Your monthly content allowance has been reached."}: expected 429 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 429
+
+ ❯ prepare test/content-packs.test.ts:148:42
+    146|       : {}),
+    147|   });
+    148|   expect(result.statusCode, result.body).toBe(201);
+       |                                          ^
+    149|   if (named)
+    150|     await call(a, "POST", "/consents", {
+ ❯ test/content-packs.test.ts:817:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+ FAIL  test/content-packs.test.ts > history cursors paginate tied timestamps without losing or repeating events
+AssertionError: {"error":"content_allowance_reached","message":"Your monthly content allowance has been reached."}: expected 429 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 429
+
+ ❯ prepare test/content-packs.test.ts:148:42
+    146|       : {}),
+    147|   });
+    148|   expect(result.statusCode, result.body).toBe(201);
+       |                                          ^
+    149|   if (named)
+    150|     await call(a, "POST", "/consents", {
+ ❯ test/content-packs.test.ts:863:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+
+ Test Files  1 failed (1)
+      Tests  11 failed | 5 passed (16)
+   Start at  15:13:10
+   Duration  7.98s (transform 511ms, setup 0ms, collect 2.44s, tests 5.09s, environment 0ms, prepare 107ms)

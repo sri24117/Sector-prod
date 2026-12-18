@@ -1,8 +1,8 @@
 # Feature specification: Monthly Content Packs
 
-Date: 2026-12-18. Status: PROPOSED implementation contract for the next build.
+Date: 2026-12-18. Status: IMPLEMENTED for local pilot testing after the owner's direction to continue implementation. Production rollout and two-customer validation remain pending.
 
-This is a specification, not a record of shipped functionality. It defines the next customer-facing slice inside the existing SEctOr application. Existing pricing and entitlement decisions remain authoritative. No production migration, new storage service or external publishing action is authorised by creating this document.
+This document defines the implementation contract. See [the pilot runbook](monthly-content-packs-runbook.md) for the implemented boundaries, verification and remaining production decisions. Existing pricing and entitlement decisions remain authoritative. No production migration, new storage service or external publishing action is authorised by this local implementation.
 
 ## 1. Goal and first useful outcome
 

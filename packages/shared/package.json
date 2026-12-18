@@ -25,6 +25,7 @@
     "./research-score": "./src/research-score.ts",
     "./plans": "./src/plans.ts",
     "./readiness": "./src/readiness.ts",
-    "./demo": "./src/demo.ts"
+    "./demo": "./src/demo.ts",
+    "./content-packs": "./src/content-packs.ts"
   }
 }

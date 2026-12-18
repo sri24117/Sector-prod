@@ -10,6 +10,7 @@ import { registerOrgAuditRoutes } from "./routes/org-audits.js";
 import { registerRemediationRoutes } from "./routes/remediation.js";
 import { registerAdGrantsRoutes } from "./routes/ad-grants.js";
 import { registerContentRoutes } from "./routes/content.js";
+import { registerContentPackRoutes } from "./routes/content-packs.js";
 import type { LlmProvider } from "@sector/ai";
 import type { GoogleAdsGateway } from "@sector/ad-grants";
 import { registerAuthDecorators } from "./auth/middleware.js";
@@ -58,6 +59,7 @@ export async function buildApp(opts: { logger?: boolean; adsGateway?: GoogleAdsG
   await registerRemediationRoutes(app);
   await registerAdGrantsRoutes(app, opts.adsGateway);
   await registerContentRoutes(app, opts.llmProvider);
+  await registerContentPackRoutes(app);
   await registerCalendarRoutes(app);
   await registerReportRoutes(app, opts.reportQueue ?? bullReportQueue());
   await registerFcraReportRoutes(app);

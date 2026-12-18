@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, text, boolean, timestamp, uniqueIndex, index, integer, jsonb, customType, check, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, text, boolean, timestamp, uniqueIndex, index, integer, jsonb, customType, check, foreignKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 // Ported from the original Prisma schema (see ADR-0002 addendum for why).
@@ -307,7 +307,74 @@ export const contentAssets = pgTable("content_assets", {
   model: text("model"), createdAt: created(),
   revision: integer("revision").notNull().default(1),
   facts: jsonb("facts").$type<string[]>().notNull().default([]),
-}, (t) => [index("content_org_idx").on(t.organizationId)]);
+}, (t) => [index("content_org_idx").on(t.organizationId), uniqueIndex("content_id_org_unique").on(t.id, t.organizationId)]);
+
+// Monthly content packs: immutable reviews/manifests/handoffs; copy stays in content_assets.
+export const campaignGroups = pgTable("campaign_groups", {
+  id: id(), organizationId: orgRef(), kind: text("kind").notNull().default("monthly_pack"),
+  name: text("name").notNull(), objective: text("objective").notNull(), audience: text("audience").notNull(),
+  lifecycle: text("lifecycle").notNull().default("active"), revision: integer("revision").notNull().default(1),
+  period: text("period").notNull(), templateKey: text("template_key").notNull(), deliveryMode: text("delivery_mode").notNull(),
+  brief: jsonb("brief").$type<Record<string, unknown>>().notNull(), briefRevision: integer("brief_revision").notNull().default(1),
+  createdBy: text("created_by").notNull(), createdAt: created(), updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("campaign_group_id_org").on(t.id, t.organizationId), index("campaign_group_org_idx").on(t.organizationId, t.id),
+  check("campaign_group_lifecycle_ck", sql`${t.lifecycle} in ('active','archived')`),
+  check("campaign_group_mode_ck", sql`${t.deliveryMode} in ('scripts_only','concierge_rendered')`),
+  check("campaign_group_template_ck", sql`${t.kind} = 'monthly_pack' and ${t.templateKey} = 'seven_asset_v1'`),
+]);
+export const packDeliverables = pgTable("pack_deliverables", {
+  id: id(), organizationId: orgRef(), campaignGroupId: text("campaign_group_id").notNull(),
+  slotKey: text("slot_key").notNull(), type: text("type").notNull(), sourceAssetId: text("source_asset_id"),
+  quotedBeneficiaryRefs: jsonb("quoted_beneficiary_refs").$type<string[]>().notNull().default([]),
+  assigneeUserId: text("assignee_user_id"), dueDate: text("due_date"), revision: integer("revision").notNull().default(1),
+  createdAt: created(), updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("pack_item_id_org").on(t.id, t.organizationId), uniqueIndex("pack_slot_unique").on(t.campaignGroupId, t.slotKey),
+  uniqueIndex("pack_source_unique").on(t.campaignGroupId, t.sourceAssetId), index("pack_item_org_idx").on(t.organizationId, t.campaignGroupId),
+  foreignKey({ columns: [t.campaignGroupId, t.organizationId], foreignColumns: [campaignGroups.id, campaignGroups.organizationId] }).onDelete("cascade"),
+  foreignKey({ columns: [t.sourceAssetId, t.organizationId], foreignColumns: [contentAssets.id, contentAssets.organizationId] }),
+  foreignKey({ columns: [t.assigneeUserId, t.organizationId], foreignColumns: [memberships.userId, memberships.organizationId] }),
+]);
+export const packReviews = pgTable("pack_reviews", {
+  id: id(), organizationId: orgRef(), campaignGroupId: text("campaign_group_id").notNull(), deliverableId: text("deliverable_id"),
+  stage: text("stage").notNull(), decision: text("decision").notNull(), briefRevision: integer("brief_revision").notNull(),
+  assetId: text("asset_id"), assetRevision: integer("asset_revision"), assetFingerprint: text("asset_fingerprint"),
+  artifactVersionId: text("artifact_version_id"), artifactFingerprint: text("artifact_fingerprint"),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(), actorId: text("actor_id").notNull(),
+  createdAt: created(), note: text("note"),
+}, (t) => [uniqueIndex("pack_review_id_org").on(t.id, t.organizationId), index("pack_review_org_idx").on(t.organizationId, t.campaignGroupId),
+  foreignKey({ columns: [t.campaignGroupId, t.organizationId], foreignColumns: [campaignGroups.id, campaignGroups.organizationId] }).onDelete("cascade"),
+  foreignKey({ columns: [t.deliverableId, t.organizationId], foreignColumns: [packDeliverables.id, packDeliverables.organizationId] }).onDelete("cascade"),
+  check("pack_review_stage_ck", sql`(${t.stage} = 'brief' and ${t.deliverableId} is null) or (${t.stage} in ('copy','final') and ${t.deliverableId} is not null)`),
+  check("pack_review_decision_ck", sql`${t.decision} in ('approved','changes_requested','withdrawn')`),
+]);
+export const packArtifactVersions = pgTable("pack_artifact_versions", {
+  id: id(), organizationId: orgRef(), deliverableId: text("deliverable_id").notNull(), version: integer("version").notNull(),
+  sourceCopyReviewId: text("source_copy_review_id").notNull(), briefRevision: integer("brief_revision").notNull(), assetRevision: integer("asset_revision").notNull(),
+  files: jsonb("files").$type<Record<string, unknown>[]>().notNull(), manifestFingerprint: text("manifest_fingerprint").notNull(),
+  createdBy: text("created_by").notNull(), createdAt: created(), productionNote: text("production_note"),
+}, (t) => [uniqueIndex("pack_artifact_id_org").on(t.id, t.organizationId), uniqueIndex("pack_artifact_version_unique").on(t.deliverableId, t.version),
+  index("pack_artifact_org_idx").on(t.organizationId, t.deliverableId),
+  foreignKey({ columns: [t.deliverableId, t.organizationId], foreignColumns: [packDeliverables.id, packDeliverables.organizationId] }).onDelete("cascade"),
+  foreignKey({ columns: [t.sourceCopyReviewId, t.organizationId], foreignColumns: [packReviews.id, packReviews.organizationId] }),
+]);
+export const packDeliveryRecords = pgTable("pack_delivery_records", {
+  id: id(), organizationId: orgRef(), deliverableId: text("deliverable_id").notNull(), deliveryKind: text("delivery_kind").notNull(),
+  materialReviewId: text("material_review_id").notNull(), artifactVersionId: text("artifact_version_id"),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }).notNull(), recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(), recordedBy: text("recorded_by").notNull(),
+  deliveryReference: text("delivery_reference").notNull(), eligibilityAtRecordTime: jsonb("eligibility_at_record_time").$type<{ allowed: boolean; reasons: string[]; checkedAt: string }>().notNull(),
+  supersedesId: text("supersedes_id").references((): AnyPgColumn => packDeliveryRecords.id), correctionReason: text("correction_reason"),
+}, (t) => [uniqueIndex("pack_delivery_successor_unique").on(t.supersedesId),
+  uniqueIndex("pack_delivery_initial_unique").on(t.deliverableId, t.materialReviewId).where(sql`${t.supersedesId} is null`),
+  index("pack_delivery_org_idx").on(t.organizationId, t.deliverableId),
+  foreignKey({ columns: [t.deliverableId, t.organizationId], foreignColumns: [packDeliverables.id, packDeliverables.organizationId] }).onDelete("cascade"),
+  foreignKey({ columns: [t.materialReviewId, t.organizationId], foreignColumns: [packReviews.id, packReviews.organizationId] }),
+  foreignKey({ columns: [t.artifactVersionId, t.organizationId], foreignColumns: [packArtifactVersions.id, packArtifactVersions.organizationId] }),
+  check("pack_delivery_kind_ck", sql`${t.deliveryKind} in ('text','files')`),
+]);
+export const workflowRequestReceipts = pgTable("workflow_request_receipts", {
+  id: id(), organizationId: orgRef(), operation: text("operation").notNull(), requestKeyHash: text("request_key_hash").notNull(),
+  requestBodyHash: text("request_body_hash").notNull(), resultIds: jsonb("result_ids").$type<{ id: string }>().notNull(), createdAt: created(),
+}, (t) => [uniqueIndex("workflow_receipt_unique").on(t.organizationId, t.operation, t.requestKeyHash)]);
 
 // ---------------- Full report (docs/superpowers/specs/2026-10-04-full-report-design.md) ----------------
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });

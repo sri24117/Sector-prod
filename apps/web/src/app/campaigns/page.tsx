@@ -43,6 +43,7 @@ function CampaignStudio({ me }: { me: Me }) {
     });
   }
   return <>
+    {caps?.contentPacks?.enabled && <div className="content-sheet pack-entry"><div><span className="eyebrow">Monthly content pilot</span><h2>Your seven-piece production checklist</h2><p>Agree the brief, review each version and track manual handoffs.</p></div><Link className="btn" href="/campaigns/packs">Open monthly packs →</Link></div>}
     <div className="workspace-page-head"><PageHead title="Campaign Studio">One story. A clear purpose. The right channels.</PageHead><Link href="/content" className="btn btn-quiet">Open content library →</Link></div>
     <div className="studio-stats"><div><span>Content pieces</span><strong>{assets.length}</strong></div><div><span>Approved or exported</span><strong>{assets.filter((item) => item.status !== "draft").length}</strong></div><div><span>Planned posts</span><strong>{entries.length}</strong></div><div><span>Distribution</span><strong className="stat-word">{connection.connected ? "Postiz connected" : "Manual handoff"}</strong></div></div>
     <Message text={message} /><Message text={success} tone="ok" />
