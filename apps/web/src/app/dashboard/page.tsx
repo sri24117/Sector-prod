@@ -40,12 +40,19 @@ function Overview({ me }: { me: Me }) {
   const [latest, setLatest] = useState<FindingLike[] | null>(null);
   const [alerts, setAlerts] = useState<Alert[] | "plan_required" | "fcra_required" | "unavailable" | null>(null);
   const [connected, setConnected] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  useEffect(() => {
+  // A failed load is shown as a failure with a retry, never as "no audits yet".
+  const loadAudits = () => {
+    setLoadFailed(false);
     api<Audit[]>("/audits").then(async (list) => {
       setAudits(list);
       if (list[0]) setLatest(((await api(`/audits/${list[0].id}`)) as { findings: FindingLike[] }).findings);
-    }).catch(() => setAudits([]));
+    }).catch(() => setLoadFailed(true));
+  };
+
+  useEffect(() => {
+    loadAudits();
     api("/connections/wordpress").then(() => setConnected(true)).catch(() => setConnected(false));
     if (!hasFeature(me.plan, "ad_grants")) setAlerts("plan_required");
     else api<Alert[]>("/ad-grants/alerts").then(setAlerts)
@@ -159,7 +166,13 @@ function Overview({ me }: { me: Me }) {
       <div className="columns">
         {/* Left Column (Primary Tasks & Wins) */}
         <div>
-          {audits === null && <p className="muted" role="status">Loading dashboard information…</p>}
+          {loadFailed && (
+            <div className="card" role="alert" style={{ marginBottom: "var(--s-6)" }}>
+              <p className="notice notice-attention"><Mark passed={false} /><span>We could not load your website results. Check your connection, then try again.</span></p>
+              <div className="actions" style={{ marginTop: "var(--s-3)" }}><button type="button" className="btn btn-quiet" onClick={loadAudits}>Try again</button></div>
+            </div>
+          )}
+          {audits === null && !loadFailed && <p className="muted" role="status">Loading your results…</p>}
 
           {/* Next Action Priority Card */}
           {audits !== null && (audits.length === 0 || latest !== null) && (() => {

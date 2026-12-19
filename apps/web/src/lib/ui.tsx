@@ -485,8 +485,9 @@ export function RowScore({ value }: { value: number | null }) {
 export function RenderCaveat() {
   return (
     <p className="small prose" style={{ marginTop: "var(--s-4)" }}>
-      This audit reads the page as delivered, before any JavaScript runs. Sites that build their
-      content with JavaScript may score lower than they should. This is a heuristic readiness assessment, not proof of search rankings, AI citations, or donations. Review the evidence before acting.
+      We read your homepage as it first arrives, before any JavaScript runs, so sites built with
+      JavaScript can score a little lower than they should. The score is a guide to what to fix. It
+      does not measure search rankings, AI mentions or donations.
     </p>
   );
 }

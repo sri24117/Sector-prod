@@ -680,3 +680,13 @@ a { text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .btn-link { min-height: 44px; display: inline-flex; align-items: center; }
 }
 .sidebar-brand-sub, .sidebar-plan-pill, .sidebar-user-role, .toggle-badge, .sidebar-group-title { font-size: 12px; }
+
+/* Status pills: text darkened for AA contrast on their tinted backgrounds (axe, 2026-12-19). */
+.status-pill-pass { color: var(--brand-strong); }
+.status-pill-attention { color: #6e4106; }
+.status-pill-unverified { color: var(--ink-secondary); }
+@media (prefers-color-scheme: dark) {
+  .status-pill-pass { color: var(--brand-strong); }
+  .status-pill-attention { color: var(--amber); }
+  .status-pill-unverified { color: var(--ink-secondary); }
+}

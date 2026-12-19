@@ -245,9 +245,10 @@
 .hm-del { color: var(--ink-muted); font-family: var(--mono); }
 .hm-hunk { padding: 6px 14px; background: var(--surface-secondary); color: var(--ink-muted); font-family: var(--mono); font-size: 12px; border-bottom: 1px solid var(--line); }
 .hm-ln { display: grid; grid-template-columns: 30px 30px minmax(0, 1fr); font-family: var(--mono); font-size: 12px; line-height: 1.75; }
-.hm-ln i { font-style: normal; text-align: right; padding-right: 8px; color: var(--ink-muted); opacity: 0.8; user-select: none; }
+.hm-ln i { font-style: normal; text-align: right; padding-right: 8px; color: var(--ink-muted); user-select: none; }
 .hm-ln code { font-family: inherit; white-space: pre; overflow: hidden; text-overflow: ellipsis; padding-left: 8px; }
 .hm-ln[data-kind="add"] { background: color-mix(in srgb, var(--brand) 10%, var(--surface)); }
+.hm-ln[data-kind] i { color: var(--ink-secondary); }
 .hm-ln[data-kind="add"] code::before { content: "+"; margin-left: -8px; color: var(--brand); }
 .hm-ln[data-kind="target"] mark { background: var(--amber-soft); color: var(--amber); border-radius: 3px; padding: 0 2px; }
 .hm-ln .k { color: var(--brand-strong); }

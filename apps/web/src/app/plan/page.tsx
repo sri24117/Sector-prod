@@ -282,7 +282,7 @@ function PlanView({ me }: { me: Me }) {
               Current capabilities and roadmap features across all SEctOr plans. Your active plan is highlighted below.
             </p>
 
-            <div className="matrix-wrap" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius)" }}>
+            <div className="matrix-wrap" tabIndex={0} role="region" aria-label="Plan comparison, scrolls sideways" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius)" }}>
               <table className="matrix-table" aria-label="Feature comparison">
                 <thead>
                   <tr>
