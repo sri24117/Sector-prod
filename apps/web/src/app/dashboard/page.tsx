@@ -11,15 +11,15 @@ interface NextStep { title: string; body: string; href: string; label: string }
 
 /** Spec 2026-10-04 section 4: exactly one next action, chosen deterministically from real state. */
 function nextStepFor(audits: Audit[], findings: FindingLike[] | null, connected: boolean, canFixLive: boolean): NextStep {
-  if (audits.length === 0) return { title: "Run your first audit", body: "It takes a few seconds and shows exactly what to fix, in plain words.", href: "/audits", label: "Run your first audit" };
+  if (audits.length === 0) return { title: "Run your first audit", body: "It takes a few seconds and shows exactly what to fix, in plain words.", href: "/audits#run", label: "Run your first audit" };
   const failing = (findings ?? []).filter((f) => !f.passed).sort((a, b) => pointsFor(b) - pointsFor(a));
   const schema = failing.find((f) => f.checkId === "schema");
   if (schema && !canFixLive) return { title: "Make your organization easier to understand", body: "Review the structured-data example and manual steps for your website. The supported WordPress structured-data fix is available on Starter.", href: "/audits", label: "Review the manual steps" };
   if (schema && !connected) return { title: "Connect WordPress for supported improvements", body: "Once connected, SEctOr adds the missing organization details to your site for you and re-checks it.", href: "/audits#wordpress", label: "Connect WordPress" };
   if (schema && connected) return { title: "Review your first website improvement", body: "Your WordPress site is connected. Review the target and organization details before approving the change.", href: "/audits", label: "Review the change" };
   const top = failing[0];
-  if (top) return { title: `Fix: ${checkCopy(top.checkId).title} (+${pointsFor(top)} points)`, body: `${checkCopy(top.checkId).effort}. The Audits page has the steps.`, href: "/audits", label: "Show me how" };
-  return { title: "Re-check your site", body: "Every check passes. Sites change over time, so run an audit now and then to keep it that way.", href: "/audits", label: "Run a new audit" };
+  if (top) return { title: `Fix: ${checkCopy(top.checkId).title} (+${pointsFor(top)} points)`, body: `${checkCopy(top.checkId).effort}. The Website page shows the steps.`, href: "/audits", label: "Show me how" };
+  return { title: "Re-check your site", body: "Every check passes. Sites change over time, so run an audit now and then to keep it that way.", href: "/audits#run", label: "Run a new audit" };
 }
 
 function changeLine(audits: Audit[]): string {
@@ -57,6 +57,8 @@ function Overview({ me }: { me: Me }) {
   const attention = latest?.filter((f) => !f.passed).length ?? 0;
   const totalChecks = (latest?.length && latest.length > 0) ? latest.length : 7;
   const planName = PLAN_NAMES[normalizePlan(me.plan)];
+  const showContent = hasFeature(me.plan, "content");
+  const showAds = hasFeature(me.plan, "ad_grants");
 
   return (
     <div>
@@ -65,21 +67,16 @@ function Overview({ me }: { me: Me }) {
         <div>
           <h1 className="headline">Overview</h1>
           <p className="muted prose" style={{ marginTop: "var(--s-2)", fontSize: "14.5px" }}>
-            Welcome back, <strong>{me.name}</strong>. Here is your NGO&apos;s digital search health and compliance overview.
+            Welcome back, <strong>{me.name}</strong>. Here is how your website is doing and what to do next.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "var(--s-3)" }}>
-          <Link href="/audits" className="btn btn-quiet">
-            View audits
-          </Link>
-          <Link href="/" className="btn">
-            Run new audit
-          </Link>
-        </div>
+        <Link href="/audits#run" className="btn btn-quiet">
+          Check my website again
+        </Link>
       </div>
 
       {/* 4-Column Modular Metric Cards Row */}
-      <div className="metrics-grid">
+      <div className={`metrics-grid metrics-grid-${2 + Number(showContent) + Number(showAds)}`}>
         {/* Metric 1: Featured Emerald Card - Overall Health Score */}
         <div className="metric-card metric-card-featured">
           <div className="metric-header">
@@ -121,8 +118,8 @@ function Overview({ me }: { me: Me }) {
           </div>
         </div>
 
-        {/* Metric 3: Plan & Drafting */}
-        <div className="metric-card">
+        {/* Metric 3: Content (Growth and above only) */}
+        {showContent && <div className="metric-card">
           <div className="metric-header">
             <span className="metric-title">Content Studio</span>
             <Link href="/plan" className="metric-badge-icon" title="View plan details" aria-label="View plan details"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z" /><path d="m13.5 6.5 3 3" /></svg></Link>
@@ -131,12 +128,12 @@ function Overview({ me }: { me: Me }) {
             <span className="metric-value metric-value-text">{planName}</span>
           </div>
           <div className="metric-footer">
-            <span>DPDP Consent Gated Comms</span>
+            <span>Drafts need consent and approval</span>
           </div>
-        </div>
+        </div>}
 
-        {/* Metric 4: Ad Grants & FCRA */}
-        <div className="metric-card">
+        {/* Metric 4: Ad Grants (Max only) */}
+        {showAds && <div className="metric-card">
           <div className="metric-header">
             <span className="metric-title">Google Ad Grants</span>
             <Link href="/ad-grants" className="metric-badge-icon" title="Open Google Ad Grants" aria-label="Open Google Ad Grants"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 17 9 11l4 4 8-8" /><path d="M15 7h6v6" /></svg></Link>
@@ -155,7 +152,7 @@ function Overview({ me }: { me: Me }) {
               <span className="muted">{alerts === null ? "Loading records" : "Saved records · live API access required"}</span>
             )}
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Main 2-Column Dashboard Body */}
@@ -177,7 +174,7 @@ function Overview({ me }: { me: Me }) {
                   <h2 className="next-step-title" id="next-step-title">
                     {step.title}
                   </h2>
-                  <span className="chip chip-win">Biggest win</span>
+                  {audits.length > 0 && <span className="chip chip-win">Biggest win</span>}
                 </div>
                 <p className="muted prose" style={{ marginTop: "var(--s-2)", fontSize: "13.5px" }}>
                   {step.body}
@@ -202,7 +199,7 @@ function Overview({ me }: { me: Me }) {
                   </p>
                 </div>
                 <Link href="/audits" className="small" style={{ fontWeight: 600 }}>
-                  View all checks →
+                  See all results →
                 </Link>
               </div>
 
@@ -210,8 +207,8 @@ function Overview({ me }: { me: Me }) {
 
               <p className="prose" style={{ marginTop: "var(--s-4)", fontSize: "13.5px" }}>
                 {attention === 0
-                  ? "Every check passed on your latest audit. Your website schema, headings, and AI readability conform to standard."
-                  : `${attention} ${attention === 1 ? "check needs" : "checks need"} attention. Fix the highest-point improvements first to boost discovery across search engines and AI assistants.`}
+                  ? "Every check passed on your latest audit."
+                  : `${attention} ${attention === 1 ? "check needs" : "checks need"} attention. Start with the ones worth the most points below.`}
               </p>
 
               {latest && attention > 0 && (() => {
@@ -221,11 +218,11 @@ function Overview({ me }: { me: Me }) {
                     <h3 style={{ fontSize: "15px", fontWeight: 600, marginBottom: "var(--s-3)", color: "var(--ink)" }}>
                       Fixes worth the most points
                     </h3>
-                    <FindingList items={top} fix={() => <Link href="/audits">Fix this on the Audits page</Link>} />
+                    <FindingList items={top} fix={() => <Link href="/audits">See how to fix this</Link>} />
                     {attention > 3 && (
                       <p style={{ marginTop: "var(--s-4)", fontSize: "13px" }}>
                         <Link href="/audits" style={{ fontWeight: 600 }}>
-                          See all {attention} findings on the Audits page →
+                          See all {attention} results →
                         </Link>
                       </p>
                     )}
@@ -272,25 +269,25 @@ function Overview({ me }: { me: Me }) {
                 <strong>{me.organizationName}</strong>
               </div>
               <div>
-                <span className="muted small" style={{ display: "block" }}>Primary Website</span>
+                <span className="muted small" style={{ display: "block" }}>Website</span>
                 <span>{me.websiteUrl || last?.url || "Not configured"}</span>
               </div>
               <div>
-                <span className="muted small" style={{ display: "block" }}>Active Tier</span>
+                <span className="muted small" style={{ display: "block" }}>Plan</span>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                   <strong>{planName}</strong>
                   <Link href="/plan" className="small" style={{ fontWeight: 600 }}>Change →</Link>
                 </span>
               </div>
               <div>
-                <span className="muted small" style={{ display: "block" }}>Account Role</span>
+                <span className="muted small" style={{ display: "block" }}>Your role</span>
                 <span>{me.role.charAt(0).toUpperCase() + me.role.slice(1)}</span>
               </div>
             </div>
           </div>
 
-          {/* Ad Grants Status Card */}
-          <div className="card">
+          {/* Ad Grants Status Card (Max only) */}
+          {showAds && <div className="card">
             <h2 className="section-heading" style={{ fontSize: "16px", marginBottom: "var(--s-2)" }}>
               Google Ad Grants
             </h2>
@@ -318,7 +315,7 @@ function Overview({ me }: { me: Me }) {
                 </p>
               )}
             </div>
-          </div>
+          </div>}
         </aside>
       </div>
     </div>

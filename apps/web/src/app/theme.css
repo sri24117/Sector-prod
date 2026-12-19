@@ -314,6 +314,10 @@ a:hover { text-decoration-color: currentColor; }
 
 /* Metric tiles (overview) */
 .metrics-grid { gap: 16px; margin-bottom: 28px; }
+.metrics-grid.metrics-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.metrics-grid.metrics-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1200px) { .metrics-grid.metrics-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 380px) { .metrics-grid.metrics-grid-2, .metrics-grid.metrics-grid-3 { grid-template-columns: minmax(0, 1fr); } }
 .metric-card { padding: 18px 20px 16px; min-height: 140px; }
 .metric-title { font-size: 13px; font-weight: 500; color: var(--ink-secondary); }
 .metric-value { font-size: 34px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.05; }

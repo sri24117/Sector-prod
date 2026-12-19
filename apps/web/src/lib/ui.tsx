@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { api, ApiError } from "./api";
 import { checkCopy, pointsFor } from "./checks";
-import { planRequiredMessage, normalizePlan, PLAN_NAMES, type Feature } from "@sector/shared/plans";
+import { hasFeature, planRequiredMessage, normalizePlan, PLAN_NAMES, type Feature } from "@sector/shared/plans";
 
 // Visual vocabulary lives in app/globals.css (docs/design/design-system.pdf).
 
@@ -146,14 +146,14 @@ export function Wordmark() {
   return <Link className="wordmark wordmark-brand" href="/" aria-label="SEctOr home"><BrandMark size={22} /><span>SEctOr</span></Link>;
 }
 
-const NAV_PLATFORM = [
+const NAV_PLATFORM: { href: string; label: string; icon: (p: { className?: string }) => JSX.Element; feature?: Feature }[] = [
   { href: "/dashboard", label: "Overview", icon: DashboardIcon },
-  { href: "/audits", label: "Audits & Fixes", icon: AuditsIcon },
-  { href: "/calendar", label: "Editorial Calendar", icon: CalendarIcon },
-  { href: "/content", label: "Content Studio", icon: ContentIcon },
-  { href: "/campaigns", label: "Campaign Studio", icon: CampaignIcon },
-  { href: "/competitors", label: "Brand & Peers", icon: PeersIcon },
-  { href: "/ad-grants", label: "Google Ad Grants", icon: AdGrantsIcon },
+  { href: "/audits", label: "Website", icon: AuditsIcon },
+  { href: "/content", label: "Content Studio", icon: ContentIcon, feature: "content" },
+  { href: "/calendar", label: "Editorial Calendar", icon: CalendarIcon, feature: "content" },
+  { href: "/campaigns", label: "Campaign Studio", icon: CampaignIcon, feature: "content" },
+  { href: "/competitors", label: "Brand & Peers", icon: PeersIcon, feature: "research_report" },
+  { href: "/ad-grants", label: "Google Ad Grants", icon: AdGrantsIcon, feature: "ad_grants" },
 ];
 
 export const WorkspaceSession = createContext<{ me: Me; refresh: () => Promise<void> } | null>(null);
@@ -277,7 +277,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
         <nav className="sidebar-nav-container" aria-label="Main Navigation">
           <div className="sidebar-nav-group">
             <span className="sidebar-group-title">Platform</span>
-            {NAV_PLATFORM.map((n) => {
+            {NAV_PLATFORM.filter((n) => !n.feature || hasFeature(me.plan, n.feature)).map((n) => {
               const Icon = n.icon;
               const isActive = path === n.href || path.startsWith(`${n.href}/`);
               return (
@@ -293,6 +293,12 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
                 </Link>
               );
             })}
+            {NAV_PLATFORM.some((n) => n.feature && !hasFeature(me.plan, n.feature)) && (
+              <Link href="/plan#features" className="sidebar-nav-item sidebar-nav-more" onClick={() => setSidebarOpen(false)}>
+                <PlanIcon className="sidebar-icon" />
+                <span className="sidebar-item-label">{hasFeature(me.plan, "content") ? "More on higher plans" : "More with Growth"}</span>
+              </Link>
+            )}
           </div>
 
           <div className="sidebar-nav-group">
@@ -820,28 +826,6 @@ export function AccessRecord() {
       <p className="small" style={{ marginTop: "var(--s-4)" }}>
         Access is one administrator-level application password. Remove it here at any time, or delete it in
         WordPress under Users, Profile, Application Passwords.
-      </p>
-    </div>
-  );
-}
-
-/**
- * Google Ad Grants program facts, in the same card language as everything else. The
- * unqualified "most non-profits use under $300" claim was removed here: PRODUCT.md says not
- * to state a benchmark we cannot source.
- */
-export function AdGrantsBenchmarkCard() {
-  return (
-    <div className="card">
-      <div className="card-head">
-        <p className="finding-title">Google Ad Grants</p>
-        <p className="small">$10,000 per month</p>
-      </div>
-      <p className="prose" style={{ marginTop: "var(--s-3)" }}>
-        Eligible organisations can receive up to $10,000 per month in free Google Search ads.
-      </p>
-      <p className="prose" style={{ marginTop: "var(--s-2)" }}>
-        The program has rules about account structure, click-through rate and the site itself. Failing them suspends the grant.
       </p>
     </div>
   );
