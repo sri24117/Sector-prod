@@ -150,7 +150,7 @@ export function ReportMock() {
 
 export function DiffMock() {
   const ln = (a: string, b: string, code: ReactNode, kind?: "add" | "target") => (
-    <div className="hm-ln" data-kind={kind}><i>{a}</i><i>{b}</i><code>{code}</code></div>
+    <div className="hm-ln" data-kind={kind}><i aria-hidden="true">{a}</i><i aria-hidden="true">{b}</i><code>{code}</code></div>
   );
   return (
     <div className="home-frame" role="img" aria-label="A proposed change to a made-up trust's home page that adds NGO structured data, with a button to apply the fix to its WordPress site">

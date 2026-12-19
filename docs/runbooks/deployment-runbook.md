@@ -18,8 +18,10 @@
    commands: `docs/runbooks/uptime-and-backups.md`.
 4. `docker compose up -d`
 5. `docker compose ps` — confirm all services report healthy.
-6. Hit `/health` on the API through the public domain to confirm the proxy
-   and app are both up.
+6. Hit `/health/ready` on the API through the public domain. It answers 200
+   only when the proxy, app and database are up **and** every committed
+   migration is applied; a 503 lists the missing migrations. Do not finish a
+   deploy on a 503. (`/health` stays the lightweight check for uptime monitors.)
 
 ## Rollback
 - `docker compose down` the new build; `git checkout` the previous tag;

@@ -1,8 +1,10 @@
-# Starter plan: live NGO launch checklist
+# Free and Starter: live NGO launch checklist
 
-This is the single launch checklist for the Rs 5,999 + GST Starter pilot. It
+This is the single launch checklist for Free and the one-time Starter offer
+(Rs 1,999 + GST, `packages/shared/src/plans.ts`). Updated 2026-12-19. It
 separates software that is complete from work that requires a real account,
-credential, website, legal decision, or human verification.
+credential, website, legal decision, or human verification. Content, calendar,
+team and research items below belong to Growth and above.
 
 ## 1. Product scope (code complete)
 
@@ -10,8 +12,8 @@ credential, website, legal decision, or human verification.
       password reset tokens, roles, and tenant isolation.
 - [x] Resend adapter for password-reset and plan-request email. Missing email
       credentials do not lose a persisted request.
-- [x] One shared price source: Starter Rs 5,999/month or Rs 53,999/year,
-      plus GST.
+- [x] One shared price source (`plans.ts`): Starter Rs 1,999 once; Growth
+      Rs 5,999/month or Rs 53,999/year; all plus GST.
 - [x] The pricing and signed-in plan forms create a persisted manual-invoice
       request instead of displaying a fake success state.
 - [x] Ops lifecycle for each request: `requested -> contacted -> invoiced ->
@@ -22,10 +24,10 @@ credential, website, legal decision, or human verification.
       credentials, exact-site checks, review, compare-and-swap apply, re-crawl
       verification, history, and restore.
 - [x] Content: brand voice, beneficiary consent records, manual drafts, human
-      approval, export, and the 15-piece monthly Starter allowance.
+      approval, export, and the 15-piece monthly Growth allowance.
 - [x] Calendar: manual entries plus a reviewed one-month suggested plan. A
       three-month plan unlocks after eight exports. It never claims to publish.
-- [x] Team invitations with three total Starter seats, atomic seat reservations,
+- [x] Team invitations with three total Growth seats, atomic seat reservations,
       renewable expired links, and safe rejection of unsupported multi-org accounts.
 - [x] Campaign packs and public website peer comparison. Four-pillar research
       scan requests remain unavailable until processing is deployed; existing
@@ -56,9 +58,7 @@ the first pilot; manual drafting is a complete fallback and needs no model key.
 ## 3. Database and deployment
 
 - [ ] Take a database backup before deployment.
-- [ ] Apply the complete migration chain through `0009_invitations.sql`
-      (`0007_regular_redwing.sql` creates plan requests; `0008` enforces its
-      plan, billing-cycle, and lifecycle constraints; `0009` creates invitations):
+- [ ] Apply every committed migration in `packages/db/drizzle/`:
       `pnpm db:migrate` locally or
       `docker compose run --rm api npm run migrate` on the server.
 - [ ] Run `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm build` against
@@ -68,7 +68,11 @@ the first pilot; manual drafting is a complete fallback and needs no model key.
       `browser.newPage()`; rerun with the execution sandbox's permission rather
       than disabling Chromium's renderer sandbox or weakening egress assertions.
 - [ ] Deploy API, web, worker, Postgres, and Redis using the deployment runbook.
-- [ ] Confirm `/health` returns 200 and includes a healthy database check.
+- [ ] Confirm `/health/ready` returns 200. A 503 names any missing migration;
+      do not finish the deploy until it is 200.
+- [ ] Confirm the end-to-end Starter journey test passed in CI for this commit
+      (`apps/api/test/starter-journey.test.ts`: free audit through WordPress
+      restore, plus another organization seeing none of it).
 - [ ] Create external uptime alerts for web and API.
 - [ ] Confirm nightly database backups, off-server copy, retention, and one
       restore drill. A backup that has not been restored is not proven.
@@ -79,10 +83,12 @@ the first pilot; manual drafting is a complete fallback and needs no model key.
 - [ ] Create a WordPress Application Password and test connect, preview, apply,
       page-source JSON-LD, re-crawl verification, and restore.
 - [ ] Run the public audit on five real NGO sites and manually compare every
-      finding with the live page.
+      finding with the live page. Include one site with more than 20 pages, one
+      built with JavaScript, and one that already has organization structured
+      data (it must not be offered the structured-data fix).
 - [ ] On one site you control, verify ownership and complete a paid full-site
       report; inspect the HTML and downloaded PDF.
-- [ ] In a Starter test organization, create 15 pieces and confirm the 16th is
+- [ ] In a Growth test organization, create 15 pieces and confirm the 16th is
       blocked; confirm the next calendar month resets the allowance.
 - [ ] Test consent: approve and export a beneficiary story, revoke consent, and
       confirm another export is blocked and the calendar shows consent required.
@@ -118,7 +124,7 @@ pnpm --filter @sector/api plan-request -- <requestId> activate <organizationId>
 - [ ] Never activate from a verbal promise. Reconcile the payment first and
       move the request to `paid`.
 - [ ] After activation, sign in as the NGO and confirm Starter gates open while
-      Pro-only Ad Grants remains locked.
+      Max-only Ad Grants remains locked.
 - [ ] Run `pnpm --filter @sector/api funnel -- 7` weekly and record the outcome
       North Star, not only signups.
 

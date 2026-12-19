@@ -2,7 +2,8 @@
 import Link from "next/link";
 
 // Slice 1 v1: see docs/plans/feature-spec-slice1-audit-funnel-v1.md.
-// Calls apps/api's POST /audit directly; nothing here is persisted.
+// Calls apps/api's POST /audit directly. The API keeps only the audited address and time
+// (a funnel event); the result itself is not saved until the visitor creates an account.
 //
 // Presentation (2026-10-27): the result is a summary card, then one card per finding with the
 // highest-impact one open. One staggered reveal when a result lands; disclosures open in place.
@@ -10,7 +11,7 @@ import Link from "next/link";
 // shown on the signed-in result instead of here.
 
 import { useState } from "react";
-import { AdGrantsBenchmarkCard, AuditMap, AuditSummary, JourneySteps, Message, RenderCaveat, when, type FindingLike } from "../lib/ui";
+import { AuditMap, AuditSummary, JourneySteps, Message, RenderCaveat, when, type FindingLike } from "../lib/ui";
 import { track } from "../lib/api";
 
 // speed is informational and not part of the score; older API builds may omit it.
@@ -51,6 +52,26 @@ export default function AuditForm() {
   // Connect-intent signal for the funnel (feature-spec-slice1): recorded, then the visitor
   // goes to signup with the audited site carried over.
   const signupFor = (r: AuditResult) => `/signup?url=${encodeURIComponent(r.url)}`;
+  // One next step, chosen from what was found (product-direction 2026-12-19): never offer
+  // the structured-data fix to a site that already has it.
+  const nextStep = (r: AuditResult) => {
+    const failing = r.checks.filter((c) => !c.passed);
+    if (failing.some((c) => c.checkId === "schema")) return {
+      title: "We can fix the biggest one for you",
+      body: "On Starter, SEctOr adds your organization's details to your WordPress site in the standard format search engines read, then checks it worked. You also get the full report on up to 20 pages, with a to-do list for everything else.",
+      cta: "Start with Starter · ₹1,999 + GST once",
+    };
+    if (failing.length) return {
+      title: `See everything behind ${failing.length === 1 ? "this result" : `these ${failing.length} results`}`,
+      body: "The full report checks up to 20 of your pages for search, speed, accessibility and sharing, and gives you a plain to-do list with who should do each fix and how long it takes.",
+      cta: "Get the full report · ₹1,999 + GST once",
+    };
+    return {
+      title: "Your homepage passes every check",
+      body: "Create a free account to keep your results and re-check whenever your website changes.",
+      cta: "Create a free account",
+    };
+  };
   const fixLink = (r: AuditResult) => (
     <Link href={signupFor(r)} onClick={() => track("fix_clicked", r.url)}>Create an account to fix this</Link>
   );
@@ -102,16 +123,17 @@ export default function AuditForm() {
                 <AuditMap items={result.checks} fix={() => fixLink(result)} />
               </div>
 
-              <div className="actions" style={{ marginTop: "var(--s-6)" }}>
-                <Link className="btn btn-quiet" href={signupFor(result)} onClick={() => track("connect_cta_clicked", result.url)}>
-                  {failing.length ? "Create an account to fix these" : "Create an account to keep watch"}
-                </Link>
-                <span className="small">Takes about a minute.</span>
-              </div>
-
-              <div style={{ marginTop: "var(--s-6)" }}>
-                <AdGrantsBenchmarkCard />
-              </div>
+              {(() => { const step = nextStep(result); return (
+                <section className="card" aria-labelledby="next-step-h" style={{ marginTop: "var(--s-6)" }}>
+                  <h2 id="next-step-h" className="insight-title">{step.title}</h2>
+                  <p className="prose" style={{ marginTop: "var(--s-2)" }}>{step.body}</p>
+                  <div className="actions" style={{ marginTop: "var(--s-4)" }}>
+                    <Link className="btn" href={signupFor(result)} onClick={() => track("connect_cta_clicked", result.url)}>{step.cta}</Link>
+                    {failing.length > 0 && <a className="btn btn-quiet" href="/sample-full-report.pdf" target="_blank" rel="noopener">See a sample report</a>}
+                  </div>
+                  <p className="small" style={{ marginTop: "var(--s-3)" }}>{failing.length ? "Creating an account takes about a minute. You pay only after we send a tax invoice." : "Takes about a minute."}</p>
+                </section>
+              ); })()}
             </div>
           );
         })()}

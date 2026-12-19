@@ -255,7 +255,7 @@ export async function renderPdf(browser: Browser, html: string): Promise<Buffer>
     return await page.pdf({
       format: "A4", printBackground: true, displayHeaderFooter: true,
       headerTemplate: "<span></span>",
-      footerTemplate: `<div style="width:100%;font:9px system-ui;color:#5b6058;padding:0 14mm;display:flex;justify-content:space-between"><span>SEctOr full report</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
+      footerTemplate: `<div style="width:100%;font:9px system-ui;color:#5b6058;padding:0 15mm;display:flex;justify-content:space-between"><span>SEctOr website report</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
       margin: { top: "14mm", bottom: "16mm", left: "0", right: "0" },
     });
   } finally {

@@ -178,7 +178,7 @@ export default function PricingPage() {
           Everything in SEctOr is designed for transparent operation. If a feature is not live, we say so plainly.
         </p>
 
-        <div className="matrix-wrap">
+        <div className="matrix-wrap" tabIndex={0} role="region" aria-label="Plan comparison, scrolls sideways">
           <table className="matrix-table" aria-label="Feature comparison matrix">
             <thead>
               <tr>

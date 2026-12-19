@@ -9,7 +9,7 @@ import { buildApp } from "../src/app.js";
 // Full report (docs/superpowers/specs/2026-10-04-full-report-design.md): plan gating,
 // website ownership verification, own-website-only audits, report tenancy and serving.
 let app: FastifyInstance;
-let site: Server; let siteUrl: string; let metaToken = "";
+let site: Server; let siteUrl: string; let metaToken = ""; let tagInBody = false;
 const queued: { reportId: string; organizationId: string }[] = [];
 
 async function signup(name: string, email: string, websiteUrl?: string) {
@@ -21,7 +21,7 @@ async function signup(name: string, email: string, websiteUrl?: string) {
 const call = (cookie: string, method: "GET" | "POST" | "PATCH", url: string, payload?: unknown) => app.inject({ method, url, headers: { cookie }, payload: payload as never });
 
 beforeAll(async () => {
-  site = createServer((_q, r) => { r.writeHead(200, { "content-type": "text/html" }); r.end(`<html><head><title>NGO</title>${metaToken ? `<meta name="sector-site-verification" content="${metaToken}">` : ""}</head><body><h1>NGO</h1></body></html>`); });
+  site = createServer((_q, r) => { r.writeHead(200, { "content-type": "text/html" }); const tag = metaToken ? `<meta name="sector-site-verification" content="${metaToken}">` : ""; r.end(`<html><head><title>NGO</title>${tagInBody ? "" : tag}</head><body><h1>NGO</h1>${tagInBody ? tag : ""}</body></html>`); });
   await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
   siteUrl = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`;
   app = await buildApp({ reportQueue: { add: async (job) => { queued.push(job); } } });
@@ -101,6 +101,11 @@ describe("full report", () => {
     expect(fail.statusCode).toBe(400);
     expect(fail.json().error).toBe("not_verified");
     metaToken = info.json().token;
+    // Security review M2: a tag echoed into page content proves nothing about who runs the site.
+    tagInBody = true;
+    const echoed = await call(A.cookie, "POST", "/site-verification/check");
+    expect(echoed.statusCode).toBe(400);
+    tagInBody = false;
     const ok = await call(A.cookie, "POST", "/site-verification/check");
     expect(ok.statusCode).toBe(200);
     expect(ok.json()).toMatchObject({ verified: true, method: "meta" });

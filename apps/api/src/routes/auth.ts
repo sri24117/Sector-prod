@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { rawDb, scopedDb, schema } from "@sector/db";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { generateSessionToken, hashSessionToken, sessionExpiry, setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME } from "../auth/session.js";
+import { clearFailedLogins, loginBlocked, recordFailedLogin } from "../auth/login-limit.js";
 import { authenticate, logSecurityEvent } from "../auth/middleware.js";
 import { consumeResetToken, createResetToken } from "../auth/password-reset.js";
 import { sendPasswordResetEmail } from "../lib/email.js";
@@ -157,6 +158,11 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(400).send({ error: "invalid_input", message: "Email and password are required." });
       }
       const { email, password } = parsed.data;
+      const key = email.toLowerCase();
+      if (loginBlocked(key)) {
+        await logSecurityEvent({ action: "login_failed", result: "denied", detail: "account_rate_limited" });
+        return reply.status(429).send({ error: "too_many_attempts", message: "Too many failed attempts for this account. Wait an hour, or reset your password." });
+      }
 
       const [user] = await rawDb
         .select()
@@ -173,9 +179,11 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
           result: "denied",
           detail: user ? "bad_password" : "unknown_email",
         });
+        recordFailedLogin(key);
         return reply.status(401).send({ error: "invalid_credentials", message: "Incorrect email or password." });
       }
 
+      clearFailedLogins(key);
       const token = generateSessionToken();
       await rawDb.insert(schema.sessions).values({
         userId: user.id,

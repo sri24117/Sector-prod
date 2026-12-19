@@ -138,7 +138,7 @@ function Audits({ me }: { me: Me }) {
   return (
     <>
       <JourneySteps current={conn ? 4 : 3} />
-      <PageHead title="Audits & Fixes">Run an audit, see what needs attention, and fix it.</PageHead>
+      <PageHead title="Your website">Check your website, see what needs attention, and fix it.</PageHead>
       <Message text={msg} />
       <Message text={ok} tone="ok" />
       {proposal && <Section title="Review this website change" id="proposal">
