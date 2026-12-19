@@ -28,8 +28,8 @@ describe("self-serve billing rules", () => {
     expect(financialYear(new Date("2026-03-31T18:30:00Z"))).toBe("26-27"); // 00:00 IST on 1 April
     expect(financialYear(new Date("2099-12-01T00:00:00Z"))).toBe("99-00");
     expect(invoiceNumber("SEC", "26-27", 7)).toBe("SEC/26-27/0007");
-    expect(invoiceNumber("ABCDE", "26-27", 12345)).toHaveLength(16);
+    expect(invoiceNumber("ABCDE", "26-27", 1234)).toHaveLength(16);
     expect(() => invoiceNumber("sec", "26-27", 1)).toThrow();
-    expect(() => invoiceNumber("ABCDE", "26-27", 123456)).toThrow();
+    expect(() => invoiceNumber("ABCDE", "26-27", 12345)).toThrow();
   });
 });
