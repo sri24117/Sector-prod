@@ -7,6 +7,8 @@ RUN pnpm install --frozen-lockfile --filter @sector/web...
 # NEXT_PUBLIC_* is inlined at build time, so it must be present here, not only at runtime.
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_WHATSAPP_NUMBER=
+ENV NEXT_PUBLIC_WHATSAPP_NUMBER=$NEXT_PUBLIC_WHATSAPP_NUMBER
 RUN pnpm --filter @sector/web build
 
 FROM node:20-alpine AS runtime

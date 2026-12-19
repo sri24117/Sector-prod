@@ -56,3 +56,22 @@ jobs:
       # is disposable, so relax it here. Production does not: see infra/seccomp/README.md.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm exec turbo run typecheck lint test build --concurrency=1
+
+  # The WordPress companion plugin on a throwaway WordPress (plugins/wordpress/test-kit).
+  # Starter sells the WordPress fix, so the PHP plugin is checked on real WordPress, not only the mock.
+  wordpress-plugin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: plugins/wordpress/test-kit
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: php -l ../sector-companion/sector-companion.php
+      - run: docker compose up -d db wordpress
+      - run: docker compose run --rm setup
+      - run: docker compose run --rm test
+      - if: failure()
+        run: docker compose logs wordpress
+      - if: always()
+        run: docker compose down -v

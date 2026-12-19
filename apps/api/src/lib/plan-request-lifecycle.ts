@@ -2,7 +2,9 @@ export const PLAN_REQUEST_STATUSES = ["requested", "contacted", "invoiced", "pai
 export type PlanRequestStatus = (typeof PLAN_REQUEST_STATUSES)[number];
 
 const allowedTransitions: Readonly<Record<Exclude<PlanRequestStatus, "activated" | "declined">, readonly PlanRequestStatus[]>> = {
-  requested: ["contacted", "declined"],
+  // requested -> invoiced is the self-serve checkout (lib/billing.ts): the buyer is signed in, so
+  // there is no one for ops to contact first. The invoice quote is still computed by quote().
+  requested: ["contacted", "invoiced", "declined"],
   contacted: ["invoiced", "declined"],
   invoiced: ["paid", "declined"],
   // A reconciled payment consumes a credit. Refunds need a separate financial

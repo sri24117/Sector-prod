@@ -92,6 +92,20 @@
       "when": 1797586134767,
       "tag": "0012_vengeful_meltdown",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797663583976,
+      "tag": "0013_plan_expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797686400000,
+      "tag": "0014_self_serve_sales",
+      "breakpoints": true
     }
   ]
 }

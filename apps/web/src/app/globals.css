@@ -1835,3 +1835,17 @@ select.input { appearance: auto; }
 @media (max-width: 380px) { .metrics-grid { grid-template-columns: minmax(0, 1fr); } .library-toolbar { flex-direction: column; } .library-toolbar select { width: 100%; } .topbar-plan-chip { font-size: 12px; } .topbar-plan-suffix { display: none; } }
 @media (max-width: 1100px), (pointer: coarse) { .sidebar-brand, .sidebar-plan-pill { min-height: 44px; } .sidebar-plan-pill { display: flex; align-items: center; } .sidebar-logout-btn { min-height: 44px; min-width: 44px; } }
 @media (max-width: 380px) { .topbar-left { gap: 8px; } .app-topbar { gap: 8px; } }
+
+/* Self-serve checkout (lib/checkout.tsx) */
+.link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--emerald); text-decoration: underline; cursor: pointer; }
+.link-button:disabled { color: var(--ink-muted); cursor: default; }
+.invoice table { width: 100%; border-collapse: collapse; margin: var(--s-4) 0; }
+.invoice td, .invoice th { padding: 8px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.invoice-parties { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-5); margin-top: var(--s-5); }
+@media print { .no-print, .site-footer, .whatsapp-support { display: none !important; } }
+.welcome-fixes { padding-left: 1.25rem; display: grid; gap: var(--s-3); margin: var(--s-3) 0 var(--s-5); }
+/* Floating WhatsApp support (lib/whatsapp.tsx). Below the assistant panel (z 44) and modals. */
+.whatsapp-support { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 40; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 999px; background: #1B7F4B; color: #fff; font-weight: 600; font-size: 14px; text-decoration: none; box-shadow: var(--shadow-popover); }
+.whatsapp-support:hover { background: #156B3F; }
+.whatsapp-support:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+@media (max-width: 640px) { .whatsapp-support { padding: 0; width: 52px; justify-content: center; } .whatsapp-support-label { display: none; } }

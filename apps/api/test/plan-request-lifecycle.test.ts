@@ -5,6 +5,7 @@ describe("plan request lifecycle", () => {
   it("allows the paid activation path and decline from every open state", () => {
     expect(canTransitionPlanRequest("requested", "contacted")).toBe(true);
     expect(canTransitionPlanRequest("contacted", "invoiced")).toBe(true);
+    expect(canTransitionPlanRequest("requested", "invoiced")).toBe(true); // self-serve checkout
     expect(canTransitionPlanRequest("invoiced", "paid")).toBe(true);
     expect(canTransitionPlanRequest("paid", "activated")).toBe(true);
     for (const status of ["requested", "contacted", "invoiced"] as const) {

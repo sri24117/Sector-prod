@@ -66,8 +66,8 @@ export default function SignupPage() {
         setError(body?.message ?? "Could not create your account.");
         return;
       }
-      // With a website on file, land on Audits and run the first audit straight away.
-      router.push(website(form.websiteUrl) ? "/audits?first=1" : "/dashboard");
+      // Onboarding: straight to a first score (asks for the website there if it was skipped).
+      router.push("/welcome");
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
     } finally {
