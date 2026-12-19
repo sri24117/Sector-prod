@@ -10,7 +10,7 @@ import { hasFeature, planRequiredMessage, normalizePlan, PLAN_NAMES, type Featur
 // Visual vocabulary lives in app/globals.css (docs/design/design-system.pdf).
 
 
-export interface Me { userId: string; email: string; name: string; role: "owner" | "staff" | "viewer"; organizationId: string; organizationName: string; plan: string; websiteUrl: string | null; readOnlyDemo?: boolean }
+export interface Me { userId: string; email: string; name: string; role: "owner" | "staff" | "viewer"; organizationId: string; organizationName: string; plan: string; websiteUrl: string | null; platformAdmin?: boolean; readOnlyDemo?: boolean }
 
 const ROLE_LABEL = { owner: "Owner", staff: "Staff", viewer: "Viewer" } as const;
 
@@ -151,6 +151,8 @@ const NAV_PLATFORM: { href: string; label: string; icon: (p: { className?: strin
   { href: "/audits", label: "Website", icon: AuditsIcon },
   { href: "/content", label: "Content Studio", icon: ContentIcon, feature: "content" },
   { href: "/calendar", label: "Editorial Calendar", icon: CalendarIcon, feature: "content" },
+  { href: "/impact", label: "Impact & donor reports", icon: AuditsIcon, feature: "full_report" },
+  { href: "/media", label: "Design & video", icon: ContentIcon, feature: "design_video" },
   { href: "/campaigns", label: "Campaign Studio", icon: CampaignIcon, feature: "content" },
   { href: "/competitors", label: "Brand & Peers", icon: PeersIcon, feature: "research_report" },
   { href: "/ad-grants", label: "Google Ad Grants", icon: AdGrantsIcon, feature: "ad_grants" },
@@ -303,6 +305,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
 
           <div className="sidebar-nav-group">
             <span className="sidebar-group-title">Organization</span>
+            {me.platformAdmin && <Link className="sidebar-nav-item" href="/admin/ngos">Platform administration</Link>}
             {NAV_ORG.map((n) => {
               const Icon = n.icon;
               const isActive = path === n.href || path.startsWith(`${n.href}/`);

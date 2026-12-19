@@ -570,3 +570,9 @@ export const impactReports = pgTable("impact_reports", {
   createdBy: text("created_by").notNull(), createdAt: created(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
 }, (t) => [index("impact_reports_org_created_idx").on(t.organizationId, t.createdAt)]);
+
+export const mediaJobs = pgTable("media_jobs", {
+  id: id(), organizationId: orgRef(), assetId: text("asset_id").notNull().references(() => contentAssets.id, { onDelete: "cascade" }),
+  assetRevision: integer("asset_revision").notNull(), format: text("format").notNull(), title: text("title").notNull(),
+  status: text("status").notNull().default("queued"), error: text("error"), createdAt: created(),
+}, t => [index("media_jobs_org_created_idx").on(t.organizationId, t.createdAt)]);

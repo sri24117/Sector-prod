@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
+import { sql, and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { rawDb, schema } from "./client.js";
 import { planInForce } from "./plan-term.js";
@@ -268,6 +268,12 @@ export function scopedDb(organizationId: string) {
         .where(and(eq(schema.calendarItems.organizationId, organizationId), eq(schema.calendarItems.id, itemId))).returning().then((r) => r[0] ?? null),
       remove: (itemId: string) => rawDb.delete(schema.calendarItems).where(and(eq(schema.calendarItems.organizationId, organizationId), eq(schema.calendarItems.id, itemId))).returning().then((r) => r[0] ?? null),
     },
+    media: {
+      list: () => rawDb.select().from(schema.mediaJobs).where(eq(schema.mediaJobs.organizationId, organizationId)).orderBy(desc(schema.mediaJobs.createdAt)).limit(50),
+      get: (id: string) => rawDb.select().from(schema.mediaJobs).where(and(eq(schema.mediaJobs.organizationId, organizationId), eq(schema.mediaJobs.id, id))).then(rows => rows[0]),
+      create: (values: Pick<typeof schema.mediaJobs.$inferInsert, "assetId" | "assetRevision" | "title" | "format">) => rawDb.insert(schema.mediaJobs).values({ ...values, organizationId }).returning().then(rows => rows[0]!),
+      update: (id: string, status: string, error: string | null = null) => rawDb.update(schema.mediaJobs).set({status, error}).where(and(eq(schema.mediaJobs.organizationId, organizationId), eq(schema.mediaJobs.id, id))),
+    },
     contentAssets: {
       createWithinAllowance: (data: Omit<typeof schema.contentAssets.$inferInsert, "organizationId" | "id" | "createdAt">, allowance: number | null, since: Date) => rawDb.transaction(async (tx) => {
         await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
@@ -396,6 +402,8 @@ export function scopedDb(organizationId: string) {
     // ---- Add-ons, impact and donor reporting (build plan 2026-12-19). Every lookup by a caller-supplied
     // id filters by that id AND organizationId; child rows check their parent belongs to this organization.
     addons: {
+      withDatabaseTime: () => rawDb.select({ addon: schema.organizationAddons.addon, activeFrom: schema.organizationAddons.activeFrom, expiresAt: schema.organizationAddons.expiresAt, checkedAt: sql<string>`now()`.mapWith((value: string) => new Date(value)) })
+        .from(schema.organizationAddons).where(eq(schema.organizationAddons.organizationId, organizationId)),
       list: () => rawDb.select({ addon: schema.organizationAddons.addon, activeFrom: schema.organizationAddons.activeFrom, expiresAt: schema.organizationAddons.expiresAt })
         .from(schema.organizationAddons).where(eq(schema.organizationAddons.organizationId, organizationId)),
     },

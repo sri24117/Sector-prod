@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { rawDb, scopedDb, schema } from "@sector/db";
+import { platformAdmin, rawDb, scopedDb, schema } from "@sector/db";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { generateSessionToken, hashSessionToken, sessionExpiry, setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME } from "../auth/session.js";
 import { clearFailedLogins, loginBlocked, recordFailedLogin } from "../auth/login-limit.js";
@@ -287,6 +287,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       plan: org.plan,
       websiteUrl: profile?.websiteUrl ?? null,
       readOnlyDemo: org.readOnlyDemo,
+      platformAdmin: await platformAdmin.isAdmin(user.id),
     });
   });
 }

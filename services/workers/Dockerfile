@@ -23,5 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-no
 RUN node node_modules/playwright/cli.js install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* \
     && chmod -R a+rX /ms-playwright
+# A new named volume takes its ownership from this directory; without it the volume is root's and
+# the node user cannot save media exports.
+RUN mkdir -p /var/lib/sector/media && chown node:node /var/lib/sector/media
 USER node
 CMD ["node", "--import", "tsx", "src/index.ts"]

@@ -26,6 +26,7 @@
     "./plans": "./src/plans.ts",
     "./readiness": "./src/readiness.ts",
     "./demo": "./src/demo.ts",
+    "./media-file": "./src/media-file.ts",
     "./billing": "./src/billing.ts",
     "./content-packs": "./src/content-packs.ts",
     "./addons": "./src/addons.ts",

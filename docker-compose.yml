@@ -80,8 +80,11 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    volumes:
+      - media_exports:/var/lib/sector/media:ro
     env_file: .env
     environment:
+      MEDIA_STORAGE_DIR: /var/lib/sector/media
       # api publishes no port; only Caddy on the compose network can reach it.
       TRUST_PROXY: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       # Explicit: env_file may carry NODE_ENV=development, which would bind loopback only.
@@ -132,7 +135,14 @@ services:
       NODE_ENV: production
       DATABASE_URL: ${DATABASE_URL:?set in .env}
       REDIS_URL: ${REDIS_URL:?set in .env}
+      MEDIA_STORAGE_DIR: /var/lib/sector/media
+      MEDIA_RETENTION_DAYS: ${MEDIA_RETENTION_DAYS:-30}
+      REPORT_BRAND_NAME: ${REPORT_BRAND_NAME:-}
+      REPORT_BRAND_CONTACT: ${REPORT_BRAND_CONTACT:-}
+      REPORT_DONE_FOR_YOU: ${REPORT_DONE_FOR_YOU:-}
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+    volumes:
+      - media_exports:/var/lib/sector/media
     # Lets Chromium create the user namespaces its renderer sandbox needs; without it the
     # report browser cannot start sandboxed. See infra/seccomp/README.md.
     security_opt:
@@ -172,6 +182,7 @@ services:
           memory: 256M
 
 volumes:
+  media_exports:
   pgdata:
   redisdata:
   caddy_data:

@@ -25,7 +25,7 @@ const DETAIL: Record<(typeof CHECKS)[number], [string, string]> = {
   robots_txt_ai_block: ["No AI crawlers blocked in robots.txt", "robots.txt blocks GPTBot"],
   freshness: ["Last-Modified header present", "No freshness signal found"],
 };
-// Three audits a month apart: 35 -> 60 -> 85, the story a pitch tells.
+// Three audits a month apart: 35 -> 65 -> 85, the story a pitch tells.
 const HISTORY: { ago: number; passing: (typeof CHECKS)[number][] }[] = [
   { ago: 62, passing: ["robots_txt_ai_block", "heading_hierarchy", "llms_txt"] },
   { ago: 31, passing: ["robots_txt_ai_block", "heading_hierarchy", "llms_txt", "schema", "freshness"] },

@@ -51,6 +51,14 @@ async function snapshotData(organizationId: string, from: string, to: string, mo
   return { org, profile, programmes, summaries, missing: programIds ? programIds.filter((id) => !programmes.some((p) => p.id === id)) : [] };
 }
 
+function configuredPrice(addon: keyof typeof ADDON_PRICES) {
+  const price = (cycle: string) => {
+    const value = process.env[(addon + "_" + cycle + "_INR").toUpperCase()];
+    return value && /^\d+$/.test(value) && Number(value) > 0 && Number.isSafeInteger(Number(value)) ? Number(value) : null;
+  };
+  return { monthly: price("monthly"), annual: price("annual") };
+}
+
 export async function registerImpactRoutes(app: FastifyInstance, queue: ReportQueue): Promise<void> {
   const write = [authenticate, requireRole(["owner", "staff"])];
   const read = [authenticate, requireAddon("impact_reporting")];
@@ -65,7 +73,7 @@ export async function registerImpactRoutes(app: FastifyInstance, queue: ReportQu
       plan, planName: PLAN_NAMES[plan],
       addons: ADDONS.map((a) => {
         const g = grants.find((x) => x.addon === a);
-        return { addon: a, ...ADDON_INFO[a], price: ADDON_PRICES[a], active: active.has(a), activeFrom: g?.activeFrom ?? null, expiresAt: g?.expiresAt ?? null };
+        return { addon: a, ...ADDON_INFO[a], price: configuredPrice(a), active: active.has(a), activeFrom: g?.activeFrom ?? null, expiresAt: g?.expiresAt ?? null };
       }),
       csrAreas: SCHEDULE_VII,
     };

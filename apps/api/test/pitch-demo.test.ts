@@ -35,7 +35,7 @@ describe("pitch demo", () => {
     const me = (await app.inject({ method: "GET", url: "/auth/me", headers: { cookie } })).json();
     expect(me).toMatchObject({ organizationId: PITCH_DEMO.organizationId, readOnlyDemo: true, plan: "growth", websiteUrl: "https://nirmala-learning.example/" });
     const audits = (await app.inject({ method: "GET", url: "/audits", headers: { cookie } })).json() as { score: number }[];
-    expect(audits.map((a) => a.score).sort((x, y) => x - y)).toEqual([35, 60, 85]);
+    expect(audits.map((a) => a.score).sort((x, y) => x - y)).toEqual([35, 65, 85]);
 
     for (const [method, url, payload] of [["POST", "/audits", {}], ["PATCH", "/organization/profile", { websiteUrl: "https://real-ngo.org" }], ["POST", "/billing/checkout", { plan: "starter", billingCycle: "one_time", buyerStateCode: "36" }]] as const) {
       const res = await app.inject({ method, url, headers: { cookie }, payload });
