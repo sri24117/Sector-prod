@@ -5,6 +5,21 @@ const nextConfig = {
   output: process.platform === "win32" ? undefined : "standalone",
   reactStrictMode: true,
   transpilePackages: ["@sector/shared"], // the plan table is shared TypeScript source
+  poweredByHeader: false,
+  // Baseline browser protections (security review 2026-10, L12). No page is meant to be
+  // framed by another site; a full script CSP needs nonces and is a separate change.
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+      ],
+    }];
+  },
   // Default API/CORS/session URLs use localhost; keep loopback spellings from
   // creating different browser sites in dev. Explicit API settings win.
   async redirects() {

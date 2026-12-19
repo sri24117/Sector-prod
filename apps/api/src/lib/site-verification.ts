@@ -25,14 +25,23 @@ export function wordpressMatches(connectionSiteUrl: string | null | undefined, h
   try { return siteHost(connectionSiteUrl) === host; } catch { return false; }
 }
 
-/** True when the homepage carries <meta name="sector-site-verification" content="<token>">. */
+/**
+ * True when the homepage carries <meta name="sector-site-verification" content="<token>"> in
+ * its <head>. Only the site root is fetched and only the head is read (security review
+ * 2026-10, M2): a tag echoed into page content, a comment or another path proves nothing
+ * about who controls the site.
+ */
 export async function metaTagMatches(siteUrl: string, token: string): Promise<boolean> {
-  if (!(await isSafePublicUrl(siteUrl))) return false;
+  let home: string;
+  try { home = new URL("/", siteUrl).toString(); } catch { return false; }
+  if (!(await isSafePublicUrl(home))) return false;
   try {
-    const res = await request(siteUrl, { dispatcher: guardedAgent(), signal: AbortSignal.timeout(10_000), headers: { "user-agent": "SEctOrVerify/1.0" } });
+    const res = await request(home, { dispatcher: guardedAgent(), signal: AbortSignal.timeout(10_000), headers: { "user-agent": "SEctOrVerify/1.0" } });
     if (res.statusCode >= 300) { await res.body.dump(); return false; }
     const { text } = await readCapped(res.body, 512 * 1024);
-    for (const tag of text.match(/<meta\b[^>]*>/gi) ?? []) {
+    const end = text.search(/<\/head\s*>|<body\b/i);
+    const head = (end === -1 ? text : text.slice(0, end)).replace(/<!--[\s\S]*?-->/g, "");
+    for (const tag of head.match(/<meta\b[^>]*>/gi) ?? []) {
       const name = tag.match(/\bname\s*=\s*["']([^"']+)["']/i)?.[1];
       const content = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i)?.[1];
       if (name?.toLowerCase() === META_NAME && content === token) return true;
