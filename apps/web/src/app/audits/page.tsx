@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import type { Capabilities } from "../../lib/capabilities";
+import { ResearchReports } from "./ResearchReports";
 import { hasFeature, planRequiredMessage } from "@sector/shared/plans";
 import { AccessRecord, AppShell, AuditMap, AuditSummary, Field, JourneySteps, Message, PageHead, RenderCaveat, RowScore, Section, useGuard, when, type Me } from "../../lib/ui";
 import { FullReport } from "./FullReport";
@@ -137,7 +138,7 @@ function Audits({ me }: { me: Me }) {
   return (
     <>
       <JourneySteps current={conn ? 4 : 3} />
-      <PageHead title="Audits">Run an audit, see what needs attention, and fix it.</PageHead>
+      <PageHead title="Audits & Fixes">Run an audit, see what needs attention, and fix it.</PageHead>
       <Message text={msg} />
       <Message text={ok} tone="ok" />
       {proposal && <Section title="Review this website change" id="proposal">
@@ -189,6 +190,8 @@ function Audits({ me }: { me: Me }) {
           </div>
         </Section>
       )}
+
+      {hasFeature(me.plan, "research_report") && <ResearchReports me={me} />}
 
       <Section title="Website change history" id="changes">
         {changes.length === 0 ? <p className="muted">Approved changes and their verification outcomes appear here.</p> : <ul className="rows">{changes.map((change) => <li key={change.id} style={{ flexWrap: "wrap" }}><div className="row-main"><p>{change.status.replaceAll("_", " ")} · {when(change.createdAt)}</p><p className="small">{change.payload?.siteUrl ?? "Website change"} · {change.detail}</p></div>{canWrite && ["verified", "applied_unverified"].includes(change.status) && <button className="btn-link" onClick={() => { if (window.confirm(`Restore the previous Sector-managed schema on ${change.payload?.siteUrl}?`)) void guard(async () => { await api(`/remediations/${change.id}/restore`, { method: "POST", body: { confirm: true } }); setOk("Previous plugin value restored. Check the public page after refreshing cache."); await load(); }); }}>Restore previous schema</button>}</li>)}</ul>}

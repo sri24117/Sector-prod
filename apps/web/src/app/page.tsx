@@ -92,7 +92,7 @@ export default function HomePage() {
               </p>
               <AuditForm />
               <p className="home-proof">
-                Free, with no signup, and nothing is saved. Starter Audit &amp; Fix is ₹1,999 once, plus GST. <a href="#pricing">See prices</a>
+                Free, with no signup. We keep only the website address and the time of the audit, to count usage. <a href="/privacy">Privacy</a>. Starter Audit &amp; Fix is ₹1,999 once, plus GST. <a href="#pricing">See prices</a>
               </p>
             </div>
             <div className="home-hero-art"><HeroMock /></div>
@@ -102,7 +102,7 @@ export default function HomePage() {
         <section className="home-section" id="report" aria-labelledby="report-h">
           <div className="home-wrap">
             <div className="home-head">
-              <h2 id="report-h">A full report on every page of your NGO&apos;s website</h2>
+              <h2 id="report-h">A full report on up to 20 pages of your NGO&apos;s website</h2>
               <p>
                 On Starter and above, once you show you own the website, SEctOr crawls its pages and tests the home page for speed
                 and accessibility. Each fix says which pages it touches, how long it takes and who does it. The report

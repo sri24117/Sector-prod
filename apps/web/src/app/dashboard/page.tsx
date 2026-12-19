@@ -107,12 +107,16 @@ function Overview({ me }: { me: Me }) {
             <span className="metric-value">{last ? `${passedCount}/${totalChecks}` : "—"}</span>
           </div>
           <div className="metric-footer">
-            {attention > 0 ? (
+            {!last ? (
+              <Link href="/audits#run" className="metric-attention">Run your first audit</Link>
+            ) : !latest ? (
+              <span className="muted">Loading results…</span>
+            ) : attention > 0 ? (
               <span className="metric-attention">
                 {attention} {attention === 1 ? "check needs" : "checks need"} attention
               </span>
             ) : (
-              <span className="metric-trend-up">All monitored checks pass</span>
+              <span className="metric-trend-up">All {passedCount} checks pass</span>
             )}
           </div>
         </div>
