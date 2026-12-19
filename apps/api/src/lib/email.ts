@@ -201,3 +201,112 @@ export async function sendInvitationEmail(input: {
 
   return true;
 }
+
+// ---------------- Self-serve sales emails (2026-12-19) ----------------
+// Same rules as above: best effort, never the source of truth, nothing sent without RESEND_API_KEY
+// and EMAIL_FROM, and each send carries an idempotency key so a retried webhook can't email twice.
+
+function appLink(path: string, appUrl = process.env.APP_URL ?? "http://localhost:3000"): string {
+  return `${appUrl.replace(/\/+$/, "")}${path}`;
+}
+
+function rupees(paise: number): string {
+  return `Rs ${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+const WRAP_START = '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:34rem;line-height:1.5;color:#1a1a1a">';
+const button = (href: string, label: string) =>
+  `<p><a href="${href}" style="display:inline-block;background:#087A50;color:#fff;padding:.75rem 1.25rem;border-radius:.375rem;text-decoration:none">${escapeHtml(label)}</a></p>`;
+
+export interface PaymentEmailInput {
+  paymentId: string;
+  to: string;
+  contactName: string;
+  organizationName: string;
+  planName: string;
+  totalPaise: number;
+  invoiceNumber?: string | null;
+  livemode: boolean;
+}
+
+/** After a captured payment: the plan is active, with the invoice number and a link to the GST invoice. */
+export async function sendPaymentReceiptEmail(input: PaymentEmailInput, deps: { transport?: EmailTransport | null; appUrl?: string } = {}): Promise<boolean> {
+  const transport = deps.transport === undefined ? emailTransportFromEnv() : deps.transport;
+  if (!transport) return false;
+  const link = appLink(`/billing/invoice/${encodeURIComponent(input.paymentId)}`, deps.appUrl);
+  const test = input.livemode ? [] : ["TEST MODE: no money moved and this is not a tax invoice."];
+  await transport.send({
+    to: input.to,
+    subject: `${input.livemode ? "" : "[Test] "}Payment received: SEctOr ${input.planName}`,
+    text: [
+      `Hi ${input.contactName},`, "",
+      `Thank you. We received ${rupees(input.totalPaise)} (including GST) for ${input.organizationName}'s ${input.planName} plan, and the plan is active now.`,
+      `Invoice: ${input.invoiceNumber ?? "being issued"}`, `Your GST invoice: ${link}`, ...test, "", "SEctOr",
+    ].join("\n"),
+    html: [
+      WRAP_START, `<p>Hi ${escapeHtml(input.contactName)},</p>`,
+      `<p>Thank you. We received <strong>${rupees(input.totalPaise)}</strong> (including GST) for ${escapeHtml(input.organizationName)}&apos;s <strong>${escapeHtml(input.planName)}</strong> plan, and the plan is active now.</p>`,
+      `<p>Invoice: ${escapeHtml(input.invoiceNumber ?? "being issued")}</p>`, button(link, "View your GST invoice"),
+      ...test.map((line) => `<p style="font-size:.875rem;color:#8a4b00">${line}</p>`), "<p>SEctOr</p></div>",
+    ].join(""),
+    idempotencyKey: `payment-receipt:${input.paymentId}`,
+  });
+  return true;
+}
+
+/**
+ * Razorpay reported a failed attempt (nothing was taken), or the payment was taken but needs a
+ * person before the plan switches on. The second case also notifies the ops inbox when set.
+ */
+export async function sendPaymentProblemEmail(
+  input: PaymentEmailInput & { kind: "failed" | "needs_review"; attemptId: string },
+  deps: { transport?: EmailTransport | null; appUrl?: string; notifyTo?: string } = {},
+): Promise<boolean> {
+  const transport = deps.transport === undefined ? emailTransportFromEnv() : deps.transport;
+  if (!transport) return false;
+  const planLink = appLink("/plan", deps.appUrl);
+  const failed = input.kind === "failed";
+  const lines = failed
+    ? [`Your payment of ${rupees(input.totalPaise)} for the ${input.planName} plan didn't go through, so nothing was charged.`,
+       `You can try again from your plan page: ${planLink}`,
+       "If it keeps failing, reply to this email and we'll send you an invoice to pay by bank transfer instead."]
+    : [`We received your payment of ${rupees(input.totalPaise)} for the ${input.planName} plan. We're checking it by hand before your plan switches on, usually within one working day.`,
+       "You don't need to pay again. We'll email you as soon as it's done."];
+  const sends = [transport.send({
+    to: input.to,
+    subject: failed ? `Your SEctOr payment didn't go through` : `We're confirming your SEctOr payment`,
+    text: [`Hi ${input.contactName},`, "", ...lines, "", "SEctOr"].join("\n"),
+    html: [WRAP_START, `<p>Hi ${escapeHtml(input.contactName)},</p>`, ...lines.map((line) => `<p>${escapeHtml(line)}</p>`), ...(failed ? [button(planLink, "Try again")] : []), "<p>SEctOr</p></div>"].join(""),
+    idempotencyKey: `payment-${input.kind}:${input.attemptId}`,
+  })];
+  const notifyTo = deps.notifyTo === undefined ? process.env.PLAN_REQUEST_NOTIFY_TO?.trim() : deps.notifyTo.trim();
+  if (!failed && notifyTo) sends.push(transport.send({
+    to: notifyTo,
+    subject: `Payment needs review: ${input.organizationName}`,
+    text: [`Payment row: ${input.paymentId}`, `Razorpay payment: ${input.attemptId}`, `Organization: ${input.organizationName}`, `Plan: ${input.planName}`, `Amount: ${rupees(input.totalPaise)}`, "",
+      "The plan was not activated. Check the review reason on the payments row, then activate with the plan-request ops script or refund in the Razorpay dashboard."].join("\n"),
+    idempotencyKey: `payment-needs_review-ops:${input.attemptId}`,
+  }));
+  const results = await Promise.allSettled(sends);
+  const rejected = results.find((r) => r.status === "rejected");
+  if (rejected?.status === "rejected") throw rejected.reason;
+  return true;
+}
+
+/** Right after signup: one link straight to the first audit. */
+export async function sendWelcomeEmail(input: { userId: string; to: string; name: string; organizationName: string }, deps: { transport?: EmailTransport | null; appUrl?: string } = {}): Promise<boolean> {
+  const transport = deps.transport === undefined ? emailTransportFromEnv() : deps.transport;
+  if (!transport) return false;
+  const link = appLink("/welcome", deps.appUrl);
+  await transport.send({
+    to: input.to,
+    subject: "Welcome to SEctOr: see your website's score",
+    text: [`Hi ${input.name},`, "", `Welcome to SEctOr. ${input.organizationName}'s first audit takes under a minute and shows how easily search engines and AI assistants can find and describe your work.`,
+      `Run it here: ${link}`, "", "SEctOr"].join("\n"),
+    html: [WRAP_START, `<p>Hi ${escapeHtml(input.name)},</p>`,
+      `<p>Welcome to SEctOr. ${escapeHtml(input.organizationName)}&apos;s first audit takes under a minute and shows how easily search engines and AI assistants can find and describe your work.</p>`,
+      button(link, "Run your first audit"), "<p>SEctOr</p></div>"].join(""),
+    idempotencyKey: `welcome:${input.userId}`,
+  });
+  return true;
+}

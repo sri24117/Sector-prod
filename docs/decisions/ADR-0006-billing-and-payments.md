@@ -9,6 +9,21 @@ currently lists a billing system as a Phase 0-1 **non-goal** — this ADR is
 what turns "charge 5 real NGOs" from a non-goal into a scoped decision, not
 an assumption to build against quietly.
 
+## Update 2026-12-19: self-serve checkout built in test mode
+The founder asked (19 Dec 2026) for self-serve Razorpay payments so NGOs can buy without a manual
+invoice. Built on branch `feat/self-serve-sales`, **test mode only**:
+- Razorpay **Orders + Checkout**, not Subscriptions: one order per purchase (Starter once, Growth
+  one month at a time). Nothing renews automatically; a renewal is another payment.
+- Each payment row (`payments`) belongs to one organization and one `plan_requests` row; the
+  existing invoiced -> paid -> activated rules and the Starter credit are reused unchanged.
+- Activation only after Razorpay confirms a captured payment for that exact order and amount
+  (signed Checkout callback + API read, or a signed webhook), in one transaction with a gapless
+  GST invoice number. Duplicate callbacks and webhooks are no-ops.
+- Live keys are refused unless `RAZORPAY_ALLOW_LIVE=true` and every seller detail is set.
+- Manual invoicing stays the fallback, and is the only path for Pro, Max and annual Growth.
+Going live (KYC, live keys, CA sign-off on GST rate, SAC and invoice format, privacy policy naming
+Razorpay) is a separate decision; this ADR stays PROPOSED until then.
+
 ## Context
 Nothing in this repo — not `PROJECT.md`, not `docs/product/product.md`, not
 `.env.example`, not `docs/integrations/integrations.md` — names a payment

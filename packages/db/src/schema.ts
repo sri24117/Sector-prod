@@ -13,6 +13,12 @@ export const organizations = pgTable("organizations", {
   // free | starter | growth | pro | max. Set only by operations after invoicing (apps/api/src/scripts/set-plan.ts,
   // ADR-0006 manual invoicing). Gates the full report.
   plan: text("plan").notNull().default("free"),
+  // End of the paid term (set at activation from the payment date, see apps/api/src/lib/plan-invoicing.ts).
+  // Null = no end date (Free, Starter, or a plan ops set by hand). After it passes the organization counts as Free.
+  planExpiresAt: timestamp("plan_expires_at", { withTimezone: true }),
+  // The sales demo workspace (scripts/seed-pitch-demo.ts). The API refuses every change made from
+  // a read-only demo session (auth/middleware.ts), so a shared demo can't crawl, connect or buy.
+  readOnlyDemo: boolean("read_only_demo").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -446,3 +452,50 @@ export const calendarItems = pgTable("calendar_items", {
   objective: text("objective").notNull(), assignee: text("assignee").notNull(),
   createdAt: created(),
 }, (t) => [index("calendar_org_date_idx").on(t.organizationId, t.date)]);
+
+// ---------------- Self-serve payments (Razorpay, ADR-0006 update of 2026-12-19) ----------------
+// One row per Razorpay order. A payment always belongs to one organization and one plan request;
+// the plan request keeps the existing invoiced -> paid -> activated rules (lib/plan-invoicing.ts).
+// Amounts are integer paise. Seller details are copied in when the invoice number is issued, so a
+// later change of address or GSTIN never rewrites an invoice already issued.
+export const payments = pgTable("payments", {
+  id: id(), organizationId: orgRef(),
+  planRequestId: text("plan_request_id").notNull().references(() => planRequests.id),
+  provider: text("provider").notNull().default("razorpay"),
+  providerOrderId: text("provider_order_id").notNull(),
+  providerPaymentId: text("provider_payment_id"),
+  livemode: boolean("livemode").notNull(),
+  status: text("status").notNull().default("created"), // created | paid | needs_review | abandoned
+  reviewReason: text("review_reason"),
+  currency: text("currency").notNull().default("INR"),
+  taxablePaise: integer("taxable_paise").notNull(),
+  cgstPaise: integer("cgst_paise").notNull(),
+  sgstPaise: integer("sgst_paise").notNull(),
+  igstPaise: integer("igst_paise").notNull(),
+  totalPaise: integer("total_paise").notNull(),
+  buyerName: text("buyer_name").notNull(),
+  buyerEmail: text("buyer_email").notNull(),
+  buyerGstin: text("buyer_gstin"),
+  buyerStateCode: text("buyer_state_code").notNull(),
+  invoiceNumber: text("invoice_number"),
+  invoicedAt: timestamp("invoiced_at", { withTimezone: true }),
+  seller: jsonb("seller"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("payments_provider_order_idx").on(t.provider, t.providerOrderId),
+  uniqueIndex("payments_provider_payment_idx").on(t.provider, t.providerPaymentId),
+  uniqueIndex("payments_invoice_number_idx").on(t.invoiceNumber),
+  index("payments_org_created_idx").on(t.organizationId, t.createdAt),
+  check("payments_status_ck", sql`${t.status} in ('created','paid','needs_review','abandoned')`),
+  check("payments_amounts_ck", sql`${t.taxablePaise} >= 0 and ${t.cgstPaise} >= 0 and ${t.sgstPaise} >= 0 and ${t.igstPaise} >= 0 and ${t.totalPaise} = ${t.taxablePaise} + ${t.cgstPaise} + ${t.sgstPaise} + ${t.igstPaise}`),
+  check("payments_paid_ck", sql`${t.status} <> 'paid' or (${t.providerPaymentId} is not null and ${t.paidAt} is not null and ${t.invoiceNumber} is not null)`),
+]);
+
+// One gapless invoice series per financial year ("SEC/26-27"). Incremented inside the same
+// transaction that marks a payment paid, so a rolled-back payment never uses up a number.
+export const invoiceCounters = pgTable("invoice_counters", {
+  series: text("series").primaryKey(),
+  lastNumber: integer("last_number").notNull(),
+});

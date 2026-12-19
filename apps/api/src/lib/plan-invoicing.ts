@@ -1,9 +1,9 @@
 import { and, desc, eq, ne, sql } from "drizzle-orm";
-import { rawDb, schema } from "@sector/db";
-import { PLANS, STARTER_CREDIT_AMOUNT, STARTER_CREDIT_DAYS, isPlanBillingCycle, planPrice, planRank, normalizePlan, type Plan, type BillingCycle } from "@sector/shared/plans";
+import { planInForce, rawDb, schema } from "@sector/db";
+import { PLANS, STARTER_CREDIT_AMOUNT, STARTER_CREDIT_DAYS, isPlanBillingCycle, planPrice, planRank, planTermEnd, PLAN_GRACE_DAYS, normalizePlan, type Plan, type BillingCycle } from "@sector/shared/plans";
 import { canTransitionPlanRequest, isPlanRequestStatus, type PlanRequestStatus } from "./plan-request-lifecycle.js";
 
-type Transaction = Parameters<Parameters<typeof rawDb.transaction>[0]>[0];
+export type Transaction = Parameters<Parameters<typeof rawDb.transaction>[0]>[0];
 type Request = typeof schema.planRequests.$inferSelect;
 export interface InvoiceQuote { base: number; credit: number; subtotal: number; creditSourceRequestId: string | null; creditExpiresAt: string | null }
 
@@ -50,9 +50,17 @@ export async function quotePlanRequest(requestId: string, organizationId: string
 
 // Internal operations only. No public route calls this function. The database
 // uniqueness constraints are a second guard against simultaneous credit claims.
-export async function transitionPlanRequest(input: { requestId: string; action: PlanRequestStatus; organizationId?: string; now?: Date }): Promise<Request> {
+export async function transitionPlanRequest(input: TransitionInput): Promise<Request> {
+  return rawDb.transaction((tx) => transitionPlanRequestInTx(tx, input));
+}
+
+type TransitionInput = { requestId: string; action: PlanRequestStatus; organizationId?: string; now?: Date };
+
+// The same rules inside a caller's transaction, so a verified online payment (lib/billing.ts) can
+// record the payment, mark the request paid and activate the plan in one commit or none.
+export async function transitionPlanRequestInTx(tx: Transaction, input: TransitionInput): Promise<Request> {
   const now = input.now ?? new Date();
-  return rawDb.transaction(async (tx) => {
+  {
     const [initial] = await tx.select().from(schema.planRequests).where(eq(schema.planRequests.id, input.requestId));
     if (!initial) throw new Error("Plan request not found.");
     const organizationId = input.organizationId ?? initial.organizationId;
@@ -60,7 +68,7 @@ export async function transitionPlanRequest(input: { requestId: string; action: 
     const [request] = await tx.select().from(schema.planRequests).where(eq(schema.planRequests.id, input.requestId)).for("update");
     if (!request || !isPlanRequestStatus(request.status) || !canTransitionPlanRequest(request.status, input.action)) throw new Error(`Cannot move ${request?.status ?? 'missing'} to ${input.action}.`);
     if (request.organizationId && request.organizationId !== organizationId) throw new Error("Request belongs to a different organization.");
-    const { plan } = purchase(request);
+    const { plan, cycle } = purchase(request);
     const changes: Partial<typeof schema.planRequests.$inferInsert> = { status: input.action, updatedAt: now };
     if (["invoiced", "paid", "activated"].includes(input.action)) {
       if (!organizationId) throw new Error("Organization ID is required for invoicing, payment and activation.");
@@ -82,12 +90,19 @@ export async function transitionPlanRequest(input: { requestId: string; action: 
         changes.paidAt = now;
       }
       if (input.action === "activated") {
-        if (planRank(normalizePlan(organization.plan)) > planRank(plan)) throw new Error("Activation would downgrade this organization. Use the explicit set-plan operation to change an existing higher plan.");
-        await tx.update(schema.organizations).set({ plan, updatedAt: now }).where(eq(schema.organizations.id, organizationId));
+        // A lapsed term counts as Free here too, so a former Growth customer can buy Starter.
+        if (planRank(normalizePlan(planInForce(organization, now).plan)) > planRank(plan)) throw new Error("Activation would downgrade this organization. Use the explicit set-plan operation to change an existing higher plan.");
+        // Monthly and annual terms end one period after payment (plus grace); a renewal is a new request
+        // activated the same way. A one-time Starter has no end date: its report allowance limits it instead.
+        // An early renewal of the same plan continues from the current term's end instead of cutting it short.
+        const paid = request.paidAt ?? now, currentEnd = organization.planExpiresAt;
+        const continuing = normalizePlan(organization.plan) === plan && currentEnd !== null && currentEnd.getTime() > paid.getTime();
+        const termEnd = planTermEnd(cycle, continuing ? new Date(currentEnd!.getTime() - PLAN_GRACE_DAYS * 86_400_000) : paid);
+        await tx.update(schema.organizations).set({ plan, planExpiresAt: termEnd, updatedAt: now }).where(eq(schema.organizations.id, organizationId));
       }
     }
     const [updated] = await tx.update(schema.planRequests).set(changes).where(eq(schema.planRequests.id, request.id)).returning();
     await tx.insert(schema.securityEventLog).values({ organizationId: organizationId ?? null, action: `plan_request_${input.action}`, result: "success", detail: `request=${request.id};plan=${plan};credit=${updated!.creditAmount}` });
     return updated!;
-  });
+  }
 }

@@ -14,6 +14,7 @@
     "clean": "rm -rf dist .turbo",
     "seed:demo": "tsx src/scripts/seed-demo.ts",
     "seed:plans": "tsx src/scripts/seed-plans.ts",
+    "seed:pitch-demo": "tsx src/scripts/seed-pitch-demo.ts",
     "reset-link": "tsx src/scripts/reset-link.ts",
     "funnel": "tsx src/scripts/funnel-report.ts",
     "migrate": "tsx node_modules/@sector/db/src/migrate.ts",

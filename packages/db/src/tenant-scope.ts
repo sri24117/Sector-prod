@@ -1,6 +1,7 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { rawDb, schema } from "./client.js";
+import { planInForce } from "./plan-term.js";
 
 // The mechanism docs/security/security.md calls "HUMAN DECISION REQUIRED
 // before the first tenant table ships." Chosen: a hand-written, narrow
@@ -41,7 +42,7 @@ export function scopedDb(organizationId: string) {
           .select()
           .from(schema.organizations)
           .where(eq(schema.organizations.id, organizationId))
-          .then((rows) => rows[0] ?? null),
+          .then((rows) => (rows[0] ? planInForce(rows[0]) : null)),
     },
 
     organizationProfile: {
@@ -205,6 +206,10 @@ export function scopedDb(organizationId: string) {
         rawDb.insert(schema.platformConnections).values({ ...data, organizationId })
           .onConflictDoUpdate({ target: [schema.platformConnections.organizationId, schema.platformConnections.provider], set: { siteUrl: data.siteUrl, credentialsEncrypted: data.credentialsEncrypted, status: data.status ?? "connected", updatedAt: new Date() } })
           .returning().then((r) => r[0]!),
+      // Deletes the stored (encrypted) credentials outright; change history in remediation_logs is kept.
+      remove: (provider: string) =>
+        rawDb.delete(schema.platformConnections).where(and(eq(schema.platformConnections.provider, provider), eq(schema.platformConnections.organizationId, organizationId)))
+          .returning({ id: schema.platformConnections.id }).then((r) => r[0] ?? null),
     },
     remediationLogs: {
       findById: (logId: string) => rawDb.select().from(schema.remediationLogs).where(and(eq(schema.remediationLogs.id, logId), eq(schema.remediationLogs.organizationId, organizationId))).then((r) => r[0] ?? null),
@@ -302,13 +307,30 @@ export function scopedDb(organizationId: string) {
       markVerified: (method: "wordpress" | "meta" | "dns") =>
         rawDb.update(schema.siteVerifications).set({ method, verifiedAt: new Date() }).where(eq(schema.siteVerifications.organizationId, organizationId)).returning().then((r) => r[0] ?? null),
     },
+    // Self-serve payments. Writes happen only in apps/api/src/lib/billing.ts (inside the payment
+    // transaction); org-facing reads go through here and always filter by organizationId.
+    payments: {
+      list: () => rawDb.select({ id: schema.payments.id, status: schema.payments.status, totalPaise: schema.payments.totalPaise, invoiceNumber: schema.payments.invoiceNumber,
+        livemode: schema.payments.livemode, paidAt: schema.payments.paidAt, createdAt: schema.payments.createdAt, planRequestId: schema.payments.planRequestId })
+        .from(schema.payments).where(eq(schema.payments.organizationId, organizationId)).orderBy(desc(schema.payments.createdAt)).limit(50),
+      findById: (paymentId: string) => rawDb.select().from(schema.payments)
+        .where(and(eq(schema.payments.id, paymentId), eq(schema.payments.organizationId, organizationId))).then((r) => r[0] ?? null),
+      findByOrderId: (orderId: string) => rawDb.select().from(schema.payments)
+        .where(and(eq(schema.payments.providerOrderId, orderId), eq(schema.payments.organizationId, organizationId))).then((r) => r[0] ?? null),
+    },
     reports: {
-      admit: (data: { siteUrl: string; createdBy: string }, dailyLimit: number) => rawDb.transaction(async (tx) => {
+      admit: (data: { siteUrl: string; createdBy: string }, dailyLimit: number, totalLimit: number | null = null) => rawDb.transaction(async (tx) => {
         await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
         const rows = await tx.select({ status: schema.reports.status, createdAt: schema.reports.createdAt }).from(schema.reports)
           .where(and(eq(schema.reports.organizationId, organizationId), gt(schema.reports.createdAt, new Date(Date.now() - 86_400_000))));
         if (rows.some((r) => ["queued", "running"].includes(r.status) && r.createdAt.getTime() > Date.now() - 15 * 60_000)) return { error: "report_in_progress" } as const;
         if (rows.length >= dailyLimit) return { error: "daily_limit" } as const;
+        if (totalLimit !== null) {
+          // Lifetime allowance (Starter): every report that did not fail counts, under the same organization lock.
+          const used = await tx.select({ id: schema.reports.id }).from(schema.reports)
+            .where(and(eq(schema.reports.organizationId, organizationId), ne(schema.reports.status, "failed")));
+          if (used.length >= totalLimit) return { error: "plan_report_limit" } as const;
+        }
         const [report] = await tx.insert(schema.reports).values({ ...data, organizationId }).returning({ id: schema.reports.id, status: schema.reports.status, siteUrl: schema.reports.siteUrl, createdAt: schema.reports.createdAt });
         return { report: report! };
       }),

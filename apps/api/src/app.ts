@@ -28,9 +28,12 @@ import { registerCampaignRoutes } from "./routes/campaigns.js";
 import type { PostizGateway } from "@sector/connectors";
 import type { DeliveryStore } from "./lib/delivery-store.js";
 import { registerCompetitorRoutes, type BrandInspector } from "./routes/competitors.js";
+import { registerBillingRoutes } from "./routes/billing.js";
+import type { RazorpayGateway } from "@sector/connectors";
+import type { BillingConfig } from "./lib/billing.js";
 
 // Single place the server is assembled, so tests exercise the exact production wiring.
-export async function buildApp(opts: { logger?: boolean; adsGateway?: GoogleAdsGateway; llmProvider?: LlmProvider; reportQueue?: ReportQueue; researchQueue?: ResearchQueue; postiz?: PostizGateway; deliveries?: DeliveryStore; brandInspector?: BrandInspector } = {}): Promise<FastifyInstance> {
+export async function buildApp(opts: { logger?: boolean; adsGateway?: GoogleAdsGateway; llmProvider?: LlmProvider; reportQueue?: ReportQueue; researchQueue?: ResearchQueue; postiz?: PostizGateway; deliveries?: DeliveryStore; brandInspector?: BrandInspector; razorpay?: RazorpayGateway; billingConfig?: BillingConfig } = {}): Promise<FastifyInstance> {
   // TRUST_PROXY: comma-separated proxy IPs/CIDRs whose X-Forwarded-For is believed (per-client
   // rate limits behind Caddy). Unset = trust nothing; only set it where the API is unreachable except via the proxy.
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: process.env.TRUST_PROXY || false });
@@ -54,6 +57,7 @@ export async function buildApp(opts: { logger?: boolean; adsGateway?: GoogleAdsG
   await registerAuditRoutes(app);
   await registerFunnelRoutes(app);
   await registerPlanRequestRoutes(app);
+  await registerBillingRoutes(app, { gateway: opts.razorpay, config: opts.billingConfig });
   await registerAuthRoutes(app);
   await registerOrgAuditRoutes(app);
   await registerRemediationRoutes(app);
