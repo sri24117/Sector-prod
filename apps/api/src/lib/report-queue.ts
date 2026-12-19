@@ -16,7 +16,7 @@ export function bullReportQueue(): ReportQueue {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
-          producer.add("report", job, { jobId: job.reportId, removeOnComplete: 100, removeOnFail: 100, attempts: 1 }),
+          producer.add(job.kind === "impact" ? "impact-report" : "report", { reportId: job.reportId, organizationId: job.organizationId }, { jobId: job.reportId, removeOnComplete: 100, removeOnFail: 100, attempts: 1 }),
           new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Report submission timed out")), 5000); }),
         ]);
       } finally {

@@ -102,6 +102,14 @@ function Audits({ me }: { me: Me }) {
       setWp({ siteUrl: "", username: "", applicationPassword: "" });
     } finally { setBusy(null); }
   });
+  const disconnect = () => guard(async () => {
+    if (!window.confirm("Disconnect WordPress? SEctOr will delete its copy of the application password. You can connect again later.")) return;
+    setBusy("disconnect");
+    try {
+      await api("/connections/wordpress", { method: "DELETE" });
+      setConn(null); setOk("WordPress is disconnected. Also delete the SEctOr application password in WordPress under Users, Profile, Application Passwords.");
+    } finally { setBusy(null); }
+  });
   const review = (f: Finding) => guard(async () => {
     const p = await api<{ siteUrl: string; previous: unknown; jsonLd: unknown; approvalToken: string }>(`/findings/${f.id}/proposal`);
     setProposal({ id: f.id, ...p });
@@ -228,8 +236,9 @@ function Audits({ me }: { me: Me }) {
           {canWrite && canFixLive && (
             <form style={{ marginTop: "var(--s-5)", maxWidth: 480 }} onSubmit={(e) => { e.preventDefault(); void connect(); }}>
               <p className="small prose" style={{ marginBottom: "var(--s-4)" }}>
-                Install the SEctOr Companion plugin on your site first. In WordPress, open Users, then Profile, then
-                Application Passwords, and create one named SEctOr. Your password is stored encrypted and never shown again.
+                Install the SEctOr Companion plugin (version 0.3.0 or later) on your site first. In WordPress, add a new user
+                with the SEctOr Connector role, sign in as that user, open Users, then Profile, then Application Passwords,
+                and create one named SEctOr. Do not use an administrator account. Your password is stored encrypted and never shown again.
               </p>
               <Field label="Site address"><input className="input" inputMode="url" value={wp.siteUrl} onChange={(e) => setWp({ ...wp, siteUrl: e.target.value })} required /></Field>
               <Field label="WordPress username"><input className="input" autoComplete="off" value={wp.username} onChange={(e) => setWp({ ...wp, username: e.target.value })} required /></Field>
@@ -237,6 +246,13 @@ function Audits({ me }: { me: Me }) {
               <div className="actions"><button type="submit" className="btn" disabled={busy === "connect"}>{busy === "connect" ? "Checking connection…" : conn ? "Reconnect WordPress" : "Connect WordPress"}</button></div>
               <p className="small" style={{ marginTop: "var(--s-3)" }}>Connecting does not apply a fix. You choose the fix from the findings on this page.</p>
             </form>
+          )}
+          {canWrite && conn && (
+            <div className="actions" style={{ marginTop: "var(--s-4)" }}>
+              <button type="button" className="btn btn-quiet" onClick={() => void disconnect()} disabled={busy === "disconnect"}>
+                {busy === "disconnect" ? "Disconnecting…" : "Disconnect WordPress"}
+              </button>
+            </div>
           )}
         </div>
       </Section>

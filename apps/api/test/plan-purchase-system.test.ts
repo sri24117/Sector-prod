@@ -17,8 +17,10 @@ it("uses a public request, reconciled ops payments and real API gates to go Free
     const get = (url: string) => app.inject({ url, headers: { cookie } });
     expect((await get("/organization/plan")).json().plan).toBe("free");
     for (const [plan, billingCycle, expectedSubtotal, expectedContentStatus, now] of [
-      ["starter", "one_time", 1999, 403, new Date("2026-12-01T10:00:00Z")],
-      ["growth", "monthly", 4000, 200, new Date("2026-12-15T10:00:00Z")],
+      // Relative to today: a monthly plan now has a term end (one month after payment plus grace),
+      // so fixed past dates would make this test fail once that term ended.
+      ["starter", "one_time", 1999, 403, new Date(Date.now() - 14 * 86_400_000)],
+      ["growth", "monthly", 4000, 200, new Date()],
     ] as const) {
       const response = await app.inject({ method: "POST", url: "/plan-requests", payload: { organizationName: "Purchase system test", contactName: "Owner", email, plan, billingCycle } });
       expect(response.statusCode).toBe(202);

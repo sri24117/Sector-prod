@@ -1,7 +1,8 @@
 import { scopedDb } from "@sector/db";
 import { startGuardedProxy } from "./proxy.js";
 import { crawlSite, launchBrowser, runLighthouse, renderPdf, checkSocial } from "./collect.js";
-import { buildActions, overallScore, socialProfilesFrom, bucketOf, homeLighthouse, coverage } from "./analysis.js";
+import { buildActions, overallScore, socialProfilesFrom, bucketOf, homeLighthouse, coverage, platformOf } from "./analysis.js";
+import { workerBrand } from "./brand.js";
 import { renderReportHtml } from "./render.js";
 import { SCORE_MODEL, type LighthouseResult, type ReportData } from "./types.js";
 
@@ -39,10 +40,11 @@ export async function buildReport(siteUrl: string, organizationName: string, sig
       siteUrl, organizationName, generatedAt: new Date().toISOString(),
       pages: crawl.pages, brokenLinks: crawl.brokenLinks, unreachable: crawl.unreachable, lighthouse, axe: crawl.axe, screenshots: crawl.screenshots, social, notes,
     };
-    const actions = buildActions(data);
-    const html = renderReportHtml(data, actions);
+    const platform = platformOf(data);
+    const actions = buildActions(data, platform);
+    const html = renderReportHtml(data, actions, { brand: workerBrand(), platform });
     log("pdf");
-    const pdf = await renderPdf(browser, html);
+    const pdf = await renderPdf(browser, html, `${workerBrand().name} website report`);
     return { data, html, pdf };
   } finally {
     signal.removeEventListener("abort", stop);
@@ -69,6 +71,7 @@ export async function runReportJob(job: { reportId: string; organizationId: stri
     const actions = buildActions(data);
     const summary = {
       scoreModel: SCORE_MODEL,
+      platform: platformOf(data),
       overall: overallScore(data),
       areas: homeLighthouse(data)?.scores ?? null,
       coverage: coverage(data),
