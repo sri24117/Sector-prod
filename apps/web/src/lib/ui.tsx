@@ -363,7 +363,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
 
           <div className="topbar-right">
             {tools}
-            <Link href="/" className="btn btn-quiet btn-sm">
+            <Link href="/audits#run" className="btn btn-quiet btn-sm">
               <PlusIcon />
               <span>New audit</span>
             </Link>

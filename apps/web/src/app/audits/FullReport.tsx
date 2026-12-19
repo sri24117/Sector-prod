@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, API_URL } from "../../lib/api";
 import { hasFeature, planRequiredMessage } from "@sector/shared/plans";
+import { PlanRequestModal } from "../../lib/plans-ui";
 import { GOOD_SCORE, Mark, Message, RowScore, Score, Section, useGuard, when, type FindingLike, type Me } from "../../lib/ui";
 
 // Paid full report (spec 2026-10-04-full-report-design.md): locked on the free plan,
@@ -24,6 +25,7 @@ export function FullReport({ me, website }: { me: Me; website: string | null }) 
   const [busy, setBusy] = useState<"check" | "create" | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const [requesting, setRequesting] = useState(false);
   const guard = useGuard((m) => { setMsg(m); if (m) setOk(null); });
 
   const loadReports = useCallback(async () => setReports(await api<Report[]>("/reports")), []);
@@ -80,8 +82,13 @@ export function FullReport({ me, website }: { me: Me; website: string | null }) 
           </p>
           <p className="chips" style={{ marginTop: "var(--s-4)" }}><span className="chip">Starter plan and above</span><span className="chip">Your own website only</span></p>
           <p className="muted prose" style={{ marginTop: "var(--s-4)" }}>{planRequiredMessage("full_report")}</p>
-          <div className="actions"><a className="btn btn-quiet" href="/sample-full-report.pdf" target="_blank" rel="noopener">See a sample report (PDF)</a></div>
+          <div className="actions">
+            {canWrite && <button type="button" className="btn" onClick={() => setRequesting(true)}>Request Starter · ₹1,999 + GST once</button>}
+            <a className="btn btn-quiet" href="/sample-full-report.pdf" target="_blank" rel="noopener">See a sample report (PDF)</a>
+          </div>
+          {canWrite && <p className="small muted" style={{ marginTop: "var(--s-3)" }}>We send a tax invoice. After payment, you confirm you own the website and we run the full report.</p>}
         </div>
+        {requesting && <PlanRequestModal plan="starter" onClose={() => setRequesting(false)} initialOrgName={me.organizationName} initialUserName={me.name} initialEmail={me.email} />}
       </Section>
     );
   }

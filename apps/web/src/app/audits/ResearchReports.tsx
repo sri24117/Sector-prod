@@ -154,7 +154,13 @@ export function ResearchReports({ me }: { me: Me }) {
     });
 
   if (!audits) return <Message text={msg} />;
-  if (!audits.length && !requestsAvailable && !msg) return null;
+  if (!audits.length && !requestsAvailable && !msg) {
+    return (
+      <Section title="Website research" id="research">
+        <p className="muted prose">New research scans are not available yet. When a research report is released for your organization, it appears here.</p>
+      </Section>
+    );
+  }
 
   const activeAudit = currentDetail?.audit ?? audits?.[0];
   const isReleased = activeAudit?.status === "released" && activeAudit?.releasedAt !== null;
