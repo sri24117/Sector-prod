@@ -808,7 +808,7 @@ export function ProposedChange({ organizationName, siteUrl }: { organizationName
   );
 }
 
-/** The four statements a person needs before handing over WordPress admin access. */
+/** The four statements a person needs before handing over WordPress access. */
 export function AccessRecord() {
   return (
     <div style={{ marginTop: "var(--s-5)" }}>
@@ -825,7 +825,8 @@ export function AccessRecord() {
         <li>Keep your application password in readable form, or show it again.</li>
       </ul>
       <p className="small" style={{ marginTop: "var(--s-4)" }}>
-        Access is one administrator-level application password. Remove it here at any time, or delete it in
+        Access is one application password for a user with only the SEctOr Connector role: it can change the
+        SEctOr organization block and nothing else on your site. Disconnect it here at any time, and delete it in
         WordPress under Users, Profile, Application Passwords.
       </p>
     </div>

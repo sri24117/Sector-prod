@@ -5,7 +5,7 @@ import { authenticate, requireRole, logSecurityEvent } from "../auth/middleware.
 import { normalizeUrl } from "./audit.js";
 import { requireFeature } from "../auth/plan.js";
 import { siteHost, instructions, wordpressMatches, metaTagMatches, dnsMatches } from "../lib/site-verification.js";
-import { normalizePlan, PLAN_NAMES, CONTENT_ALLOWANCE, monthStartIst, nextMonthStartIst } from "@sector/shared/plans";
+import { normalizePlan, PLAN_NAMES, CONTENT_ALLOWANCE, FULL_REPORT_TOTAL, monthStartIst, nextMonthStartIst } from "@sector/shared/plans";
 
 // Full report (docs/superpowers/specs/2026-10-04-full-report-design.md):
 // website ownership, the organization's website, and paid reports. Every query
@@ -59,6 +59,10 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
       contentAllowance: allowance,
       contentUsedThisMonth: usedThisMonth,
       resetDate: resetDate.toISOString(),
+      // A lapsed paid term reads as Free above; these say which plan lapsed and when.
+      planExpiresAt: org.planExpiresAt?.toISOString() ?? null,
+      expiredPlan: org.planExpired ? PLAN_NAMES[normalizePlan(org.storedPlan)] : null,
+      fullReportAllowance: FULL_REPORT_TOTAL[plan],
       createdAt: org.createdAt.toISOString(),
       updatedAt: org.updatedAt.toISOString(),
     };
@@ -98,6 +102,14 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
       const url = trimmed ? normalizeUrl(trimmed) : null;
       if (trimmed && !url) {
         return reply.status(400).send({ error: "invalid_input", message: "Enter a valid website address, for example yourorganization.org." });
+      }
+      // Starter covers one website (docs/plans/starter-audit-offer-2026-12-17.md). Once it is verified, moving
+      // to another host goes through SEctOr; ops unlock it by deleting the organization's site_verifications row.
+      const [org, verification] = await Promise.all([db.organization.get(), db.siteVerification.get()]);
+      let newHost: string | null = null;
+      try { newHost = url ? siteHost(url) : null; } catch { newHost = null; }
+      if (normalizePlan(org?.plan) === "starter" && verification?.verifiedAt && newHost !== verification.host) {
+        return reply.status(409).send({ error: "website_locked", message: "Starter covers one website, and yours is already verified. Contact SEctOr to change it." });
       }
       updates.websiteUrl = url;
     }
@@ -160,9 +172,12 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
     if (!site || !verification?.verifiedAt || verification.host !== site.host) {
       return reply.status(403).send({ error: "site_not_verified", message: "Verify that you own your website first." });
     }
-    const admission = await db.reports.admit({ siteUrl: site.url, createdBy: auth.userId }, DAILY_LIMIT);
+    const plan = normalizePlan((await db.organization.get())?.plan);
+    const totalLimit = FULL_REPORT_TOTAL[plan];
+    const admission = await db.reports.admit({ siteUrl: site.url, createdBy: auth.userId }, DAILY_LIMIT, totalLimit);
     if (admission.error === "report_in_progress") return reply.status(409).send({ error: admission.error, message: "A report is already being prepared." });
     if (admission.error === "daily_limit") return reply.status(429).send({ error: admission.error, message: `You can create up to ${DAILY_LIMIT} reports a day.` });
+    if (admission.error === "plan_report_limit") return reply.status(403).send({ error: admission.error, message: `Your ${PLAN_NAMES[plan]} plan includes ${totalLimit} full reports, and you have used them. Contact SEctOr to move to Growth.` });
     const report = admission.report!;
     try {
       await queue.add({ reportId: report.id, organizationId: auth.organizationId });

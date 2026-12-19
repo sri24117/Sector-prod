@@ -2,20 +2,37 @@
 /**
  * Plugin Name: SEctOr Companion
  * Description: Lets SEctOr (authenticated via WordPress Application Passwords) apply audit fixes. Renders JSON-LD server-side so non-JS AI crawlers can read it.
- * Version: 0.2.0
+ * Version: 0.3.0
  *
- * NOTE: written to the WordPress REST/options API contract but NOT yet run on a
- * real WordPress install (the build sandbox had no WP). Test on a staging site
- * before any client install — see docs/plans/feature-spec-slice3-remediation.md.
+ * Access: SEctOr connects as a dedicated user with the "SEctOr Connector" role, which this plugin
+ * creates. That role can sign in and manage the SEctOr schema block, nothing else, so a leaked
+ * SEctOr credential cannot take over the site. Administrators do NOT get this capability.
+ *
+ * test-kit/ checks it on a throwaway WordPress in CI. Before the first client install, also
+ * try it on a staging copy with the client's page cache and SEO plugins active.
  */
 if (!defined('ABSPATH')) { exit; }
 
+const SECTOR_COMPANION_VERSION = '0.3.0';
+const SECTOR_COMPANION_CAP = 'sector_manage_schema';
+const SECTOR_COMPANION_ROLE = 'sector_connector';
+
+function sector_companion_ensure_role() {
+  if (!get_role(SECTOR_COMPANION_ROLE)) {
+    add_role(SECTOR_COMPANION_ROLE, 'SEctOr Connector', ['read' => true, SECTOR_COMPANION_CAP => true]);
+  }
+}
+register_activation_hook(__FILE__, 'sector_companion_ensure_role');
+// Plugin updates skip the activation hook, so make sure the role exists on every load too.
+add_action('init', 'sector_companion_ensure_role');
+
 add_action('rest_api_init', function () {
-  $can = function () { return current_user_can('manage_options'); };
+  $can = function () { return current_user_can(SECTOR_COMPANION_CAP); };
 
   register_rest_route('sector/v1', '/status', [
     'methods' => 'GET', 'permission_callback' => $can,
-    'callback' => function () { return ['ok' => true, 'version' => '0.2.0']; },
+    // `admin` lets SEctOr refuse a connection made with an administrator account.
+    'callback' => function () { return ['ok' => true, 'version' => SECTOR_COMPANION_VERSION, 'admin' => current_user_can('manage_options')]; },
   ]);
 
   register_rest_route('sector/v1', '/schema', [
@@ -61,9 +78,10 @@ add_action('rest_api_init', function () {
 });
 
 add_action('wp_head', function () {
-  $json = get_option('sector_jsonld');
-  if ($json && is_array(json_decode($json, true))) {
-    // wp_json_encode output, escaped for </script> safety.
-    echo '<script type="application/ld+json">' . str_replace('</', '<\/', $json) . '</script>' . "\n";
+  $data = json_decode((string) get_option('sector_jsonld'), true);
+  if (is_array($data)) {
+    // JSON_HEX_TAG/AMP: no "<", ">" or "&" reaches the page, so the data can never close the
+    // script element or open an HTML comment, whatever the organization name contains.
+    echo '<script type="application/ld+json">' . wp_json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP) . '</script>' . "\n";
   }
 });

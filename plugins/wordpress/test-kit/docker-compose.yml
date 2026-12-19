@@ -35,8 +35,13 @@ services:
         for i in 1 2 3 4 5 6 7 8 9 10 11 12; do wp db check >/dev/null 2>&1 && break; echo "waiting for the database..."; sleep 5; done
         wp core is-installed || wp core install --url=http://wordpress --title=SEctOrTest --admin_user=admin --admin_password=admin-$$RANDOM --admin_email=test@example.invalid --skip-email
         wp plugin activate sector-companion
+        # SEctOr connects as a dedicated, limited user; the admin password is only for the negative checks.
+        wp user get sector >/dev/null 2>&1 || wp user create sector sector@example.invalid --role=sector_connector --user_pass=unused-$$RANDOM
+        wp user set-role sector sector_connector
+        wp user application-password delete sector --all >/dev/null 2>&1 || true
+        wp user application-password create sector sector-test --porcelain > /out/app-password.txt
         wp user application-password delete admin --all >/dev/null 2>&1 || true
-        wp user application-password create admin sector-test --porcelain > /out/app-password.txt
+        wp user application-password create admin sector-admin-test --porcelain > /out/admin-password.txt
         echo "Setup done. Plugin active:"; wp plugin list --name=sector-companion
   test:
     image: curlimages/curl:8.10.1

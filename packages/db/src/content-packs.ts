@@ -10,6 +10,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { planInForce } from "./plan-term.js";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { rawDb } from "./client.js";
 import * as s from "./schema.js";
@@ -40,7 +41,7 @@ function packRepository(tx: Transaction, organizationId: string) {
         .select()
         .from(s.organizations)
         .where(eq(s.organizations.id, organizationId))
-        .then((r) => r[0]!),
+        .then((r) => planInForce(r[0]!)),
     list: (after?: string) =>
       tx
         .select()
