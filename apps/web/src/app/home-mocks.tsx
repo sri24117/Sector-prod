@@ -108,7 +108,7 @@ const ACTIONS: { title: string; where: string; bucket: string; on?: boolean }[] 
 
 export function ReportMock() {
   return (
-    <div className="home-frame home-frame--wide" role="img" aria-label="A sample full report for a made-up trust's website: 24 pages crawled, eight fixes sorted into do first, this month and later, with the broken-links fix open and the three links listed">
+    <div className="home-frame home-frame--wide" role="img" aria-label="A sample full report for a made-up trust's website: 20 pages checked, eight fixes sorted into do first, this month and later, with the broken-links fix open and the three links listed">
       <div className="hm-win hm-win--report" aria-hidden="true">
         <Bar crumb={<>Neelvidya Trust <i>/</i> <b>Full report</b></>}><span className="hm-spacer" /><span className="hm-btn hm-btn--quiet">Download PDF</span></Bar>
         <div className="hm-body hm-body--report">
@@ -117,7 +117,7 @@ export function ReportMock() {
             <span>Do first<em>3</em></span>
             <span>This month<em>3</em></span>
             <span>Later<em>2</em></span>
-            <small>24 pages crawled</small>
+            <small>20 pages checked</small>
           </div>
           <ul className="hm-actions">
             {ACTIONS.map((a) => (
