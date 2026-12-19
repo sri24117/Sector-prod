@@ -142,7 +142,14 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     "/auth/login",
     {
-      config: { rateLimit: { max: 10, timeWindow: "10 minutes" } },
+      config: {
+        rateLimit:
+          process.env.npm_lifecycle_event === "dev" &&
+          process.env.NODE_ENV !== "production" &&
+          (process.env.HOST ?? "127.0.0.1") === "127.0.0.1"
+            ? false
+            : { max: 10, timeWindow: "10 minutes" },
+      },
     },
     async (request, reply) => {
       const parsed = LoginSchema.safeParse(request.body);

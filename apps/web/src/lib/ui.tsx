@@ -35,16 +35,6 @@ function AuditsIcon({ className = "sidebar-icon" }: { className?: string }) {
   );
 }
 
-function ResearchIcon({ className = "sidebar-icon" }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="11" cy="11" r="8" />
-      <path d="m21 21-4.3-4.3" />
-      <path d="M11 8v6M8 11h6" />
-    </svg>
-  );
-}
-
 function CalendarIcon({ className = "sidebar-icon" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -159,7 +149,6 @@ export function Wordmark() {
 const NAV_PLATFORM = [
   { href: "/dashboard", label: "Overview", icon: DashboardIcon },
   { href: "/audits", label: "Audits & Fixes", icon: AuditsIcon },
-  { href: "/research", label: "Website Research", icon: ResearchIcon },
   { href: "/calendar", label: "Editorial Calendar", icon: CalendarIcon },
   { href: "/content", label: "Content Studio", icon: ContentIcon },
   { href: "/campaigns", label: "Campaign Studio", icon: CampaignIcon },
