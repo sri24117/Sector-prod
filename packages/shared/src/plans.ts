@@ -37,7 +37,7 @@ export function isPlanBillingCycle(plan: Plan, cycle: BillingCycle): boolean {
   return plan !== "free" && planPrice(plan, cycle) !== null;
 }
 
-export type Feature = "full_report" | "wordpress_fix" | "content" | "research_report" | "team_invite" | "ad_grants" | "distribution";
+export type Feature = "full_report" | "wordpress_fix" | "content" | "research_report" | "team_invite" | "ad_grants" | "distribution" | "design_video";
 
 // The lowest plan that includes each feature. Higher plans include everything below them.
 export const FEATURES: Readonly<Record<Feature, { label: string; minPlan: Plan }>> = {
@@ -48,6 +48,8 @@ export const FEATURES: Readonly<Record<Feature, { label: string; minPlan: Plan }
   team_invite: { label: "Team invitations", minPlan: "growth" },
   ad_grants: { label: "Ad Grants monitoring", minPlan: "max" },
   distribution: { label: "Assisted Postiz distribution", minPlan: "pro" },
+  // Build plan 2026-12-19 section 3. The library exists (Figma template fill, FFmpeg video); routes and storage are not built yet.
+  design_video: { label: "Design and video production", minPlan: "pro" },
 };
 
 // Total team seats (active members + pending invites); null = no cap.

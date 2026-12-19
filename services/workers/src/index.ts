@@ -4,6 +4,7 @@ import { Redis } from "ioredis";
 import { runAudit } from "@sector/crawler";
 import { runAllComplianceChecks, unavailableGateway } from "@sector/ad-grants";
 import { runReportJob } from "./report/run.js";
+import { runImpactReportJob } from "./impact/run.js";
 
 // Concurrency is env-controlled per docs/decisions/ADR-0003-hosting-topology.md — do not hardcode.
 const connection = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: null });
@@ -22,7 +23,9 @@ const adGrantsWorker = new Worker("ad-grants-compliance", async () => {
 }, { connection, concurrency: 1 });
 
 // Full reports (ADR-0007): Chromium-heavy, so strictly one at a time with a long lock.
-const reportWorker = new Worker("report", async (job: Job<{ reportId: string; organizationId: string }>) => runReportJob(job.data), { connection, concurrency: 1, lockDuration: 10 * 60_000 });
+// Impact and donor report PDFs share this queue (job name "impact-report"), so only one Chromium runs at a time.
+const reportWorker = new Worker("report", async (job: Job<{ reportId: string; organizationId: string }>) =>
+  job.name === "impact-report" ? runImpactReportJob(job.data) : runReportJob(job.data), { connection, concurrency: 1, lockDuration: 10 * 60_000 });
 
 for (const w of [auditWorker, adGrantsWorker, reportWorker]) w.on("failed", (job, err) => console.error(`Job ${job?.id} (${w.name}) failed:`, err.message));
 console.log(`Worker started. concurrency=${concurrency}. Queues: audit, ad-grants-compliance (daily 03:00), report (1 at a time).`);

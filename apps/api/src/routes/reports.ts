@@ -11,7 +11,8 @@ import { normalizePlan, PLAN_NAMES, CONTENT_ALLOWANCE, FULL_REPORT_TOTAL, monthS
 // website ownership, the organization's website, and paid reports. Every query
 // goes through scopedDb(request.auth.organizationId).
 
-export interface ReportQueue { add(job: { reportId: string; organizationId: string }): Promise<void> }
+// kind "impact" = an impact or donor report (routes/impact.ts); absent = a website report. Same queue, one worker.
+export interface ReportQueue { add(job: { reportId: string; organizationId: string; kind?: "impact" }): Promise<void> }
 
 const DAILY_LIMIT = 10;
 // Reports are self-contained HTML built by the worker: no scripts, only inline styles and data: images.
@@ -37,6 +38,7 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
       fcraSelfDeclared: profile?.fcraSelfDeclared ?? false,
       fcraRegistrationNo: profile?.fcraRegistrationNo ?? null,
       fcraConfirmedAt: profile?.fcraConfirmedAt ?? null,
+      csr1RegistrationNo: profile?.csr1RegistrationNo ?? null,
     };
   });
 
@@ -80,6 +82,7 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
       section80GNumber: z.string().max(50).nullable().optional(),
       fcraSelfDeclared: z.boolean().optional(),
       fcraRegistrationNo: z.string().max(50).nullable().optional(),
+      csr1RegistrationNo: z.string().max(50).nullable().optional(),
     }).safeParse(req.body);
 
     if (!p.success) {
@@ -96,6 +99,7 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
     if (profileFields.section80GNumber !== undefined) updates.section80GNumber = profileFields.section80GNumber?.trim() || null;
     if (profileFields.fcraSelfDeclared !== undefined) updates.fcraSelfDeclared = profileFields.fcraSelfDeclared;
     if (profileFields.fcraRegistrationNo !== undefined) updates.fcraRegistrationNo = profileFields.fcraRegistrationNo?.trim() || null;
+    if (profileFields.csr1RegistrationNo !== undefined) updates.csr1RegistrationNo = profileFields.csr1RegistrationNo?.trim() || null;
 
     if (profileFields.websiteUrl !== undefined) {
       const trimmed = profileFields.websiteUrl ? profileFields.websiteUrl.trim() : "";
@@ -130,6 +134,7 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
       fcraSelfDeclared: updatedProfile?.fcraSelfDeclared ?? false,
       fcraRegistrationNo: updatedProfile?.fcraRegistrationNo ?? null,
       fcraConfirmedAt: updatedProfile?.fcraConfirmedAt ?? null,
+      csr1RegistrationNo: updatedProfile?.csr1RegistrationNo ?? null,
     };
   });
 

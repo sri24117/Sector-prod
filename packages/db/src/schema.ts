@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, text, boolean, timestamp, uniqueIndex, index, integer, jsonb, customType, check, foreignKey, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, text, boolean, timestamp, uniqueIndex, index, integer, jsonb, numeric, customType, check, foreignKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 // Implemented Drizzle models; ADR-0002 records the original Prisma-to-Drizzle change.
@@ -44,6 +44,8 @@ export const organizationProfiles = pgTable("organization_profiles", {
   websiteUrl: text("website_url"),
   // Self-declared at signup: ngo | csr | foundation | social_enterprise. Ops read it before set-plan.
   orgType: text("org_type"),
+  // MCA CSR-1 registration number (needed to receive CSR funds). Self-declared; printed on CSR donor reports.
+  csr1RegistrationNo: text("csr1_registration_no"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -510,3 +512,61 @@ export const invoiceCounters = pgTable("invoice_counters", {
   series: text("series").primaryKey(),
   lastNumber: integer("last_number").notNull(),
 });
+// ---------------- Add-ons, impact and donor reporting (docs/plans/build-plan-branded-report-addons-media-2026-12-19.md) ----------------
+// Paid add-ons on top of a plan. Written only by ops (apps/api/src/scripts/set-addon.ts), like organizations.plan.
+export const organizationAddons = pgTable("organization_addons", {
+  id: id(), organizationId: orgRef(), addon: text("addon").notNull(),
+  activeFrom: timestamp("active_from", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }), // null = no end date
+  note: text("note"), createdAt: created(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("organization_addons_org_addon_uq").on(t.organizationId, t.addon)]);
+
+// Aggregate programme data only: no beneficiary names, photos or quotes (CLAUDE.md section 5).
+export const impactPrograms = pgTable("impact_programs", {
+  id: id(), organizationId: orgRef(), name: text("name").notNull(), description: text("description"),
+  csrArea: text("csr_area"), // Companies Act Schedule VII clause code (packages/shared/src/impact.ts), or null
+  createdBy: text("created_by").notNull(), createdAt: created(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+}, (t) => [index("impact_programs_org_idx").on(t.organizationId)]);
+
+export const impactIndicators = pgTable("impact_indicators", {
+  id: id(), organizationId: orgRef(),
+  programId: text("program_id").notNull().references(() => impactPrograms.id, { onDelete: "cascade" }),
+  name: text("name").notNull(), kind: text("kind").notNull(), unit: text("unit").notNull(), // activity|output|outcome; count|inr|percent
+  target: numeric("target", { precision: 16, scale: 2 }), measurementMethod: text("measurement_method"),
+  createdAt: created(), archivedAt: timestamp("archived_at", { withTimezone: true }),
+}, (t) => [
+  index("impact_indicators_org_program_idx").on(t.organizationId, t.programId),
+  check("impact_indicators_kind_check", sql`${t.kind} in ('activity', 'output', 'outcome')`),
+  check("impact_indicators_unit_check", sql`${t.unit} in ('count', 'inr', 'percent')`),
+]);
+
+// One value per indicator and calendar month (Asia/Kolkata), "YYYY-MM". Changing a value clears its review.
+export const impactResults = pgTable("impact_results", {
+  id: id(), organizationId: orgRef(),
+  indicatorId: text("indicator_id").notNull().references(() => impactIndicators.id, { onDelete: "cascade" }),
+  month: text("month").notNull(), value: numeric("value", { precision: 16, scale: 2 }).notNull(),
+  sourceLabel: text("source_label").notNull(), note: text("note"),
+  enteredBy: text("entered_by").notNull(), reviewedBy: text("reviewed_by"), reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: created(), updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("impact_results_indicator_month_uq").on(t.indicatorId, t.month),
+  index("impact_results_org_month_idx").on(t.organizationId, t.month),
+  check("impact_results_month_check", sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+  check("impact_results_value_check", sql`${t.value} >= 0`),
+]);
+
+// Impact and donor report PDFs. Separate from `reports` (website reports), as the donor-reporting spec requires.
+// `snapshot` freezes the figures when the report is requested, so later edits never change it.
+export const impactReports = pgTable("impact_reports", {
+  id: id(), organizationId: orgRef(),
+  kind: text("kind").notNull(), template: text("template").notNull(), // impact|donor; general|csr
+  periodFrom: text("period_from").notNull(), periodTo: text("period_to").notNull(),
+  params: jsonb("params").notNull(), snapshot: jsonb("snapshot").notNull(),
+  status: text("status").notNull().default("queued"), // queued | running | done | failed
+  error: text("error"), html: text("html"), pdf: bytea("pdf"),
+  createdBy: text("created_by").notNull(), createdAt: created(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+}, (t) => [index("impact_reports_org_created_idx").on(t.organizationId, t.createdAt)]);

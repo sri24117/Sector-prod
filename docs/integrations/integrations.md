@@ -19,6 +19,7 @@ gate status is visible to the whole team, not buried in one skill's thread.
 | Wix App Market listing | `packages/connectors` (future) | App review, timeline unconfirmed | Unconfirmed | NOT STARTED | 2 |
 | Webflow robots.txt API | n/a | Enterprise-plan-only | N/A | Manual fallback assumed permanently for non-Enterprise clients | 2 |
 | Razorpay (billing/payments) | `packages/connectors/src/razorpay` | Business KYC (bank account + registration docs), no partner-approval review | Typically 1-5 business days once docs submitted, can stall on document mismatches | BUILT IN TEST MODE (branch `feat/self-serve-sales`, 2026-12-19): Orders + Checkout + webhooks for Starter and monthly Growth. Live keys refused until `RAZORPAY_ALLOW_LIVE=true` with full seller details. KYC not started. | n/a — billing, not a skill |
+| Figma REST API (read-only frame export) | `packages/connectors/src/figma` | Personal or OAuth token; no partner review. REST cannot edit files, so SEctOr exports SVG and fills it itself | Immediate once the token model is chosen | NOT LIVE (2026-12-19): connector and tests only, no route; token model is HUMAN DECISION REQUIRED (build plan D09) | 5 |
 | Resend (transactional email) | `packages/connectors/email` | None — domain verification only | Immediate | **LIVE** (2026-11-16) — SEctOr's own mail only: password reset. Not an NGO outbound channel. | n/a — platform, not a skill |
 
 ## Rule

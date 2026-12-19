@@ -113,6 +113,13 @@
       "when": 1797694343271,
       "tag": "0015_platform_admins",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797694422423,
+      "tag": "0016_impact_addons",
+      "breakpoints": true
     }
   ]
 }

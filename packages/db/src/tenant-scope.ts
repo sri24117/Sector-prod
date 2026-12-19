@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { rawDb, schema } from "./client.js";
 import { planInForce } from "./plan-term.js";
@@ -390,6 +390,92 @@ export function scopedDb(organizationId: string) {
         if (!released[0]) return null;
         return rawDb.select().from(schema.researchFindings)
           .where(and(eq(schema.researchFindings.auditId, auditId), eq(schema.researchFindings.organizationId, organizationId)));
+      },
+    },
+
+    // ---- Add-ons, impact and donor reporting (build plan 2026-12-19). Every lookup by a caller-supplied
+    // id filters by that id AND organizationId; child rows check their parent belongs to this organization.
+    addons: {
+      list: () => rawDb.select({ addon: schema.organizationAddons.addon, activeFrom: schema.organizationAddons.activeFrom, expiresAt: schema.organizationAddons.expiresAt })
+        .from(schema.organizationAddons).where(eq(schema.organizationAddons.organizationId, organizationId)),
+    },
+    impact: {
+      programs: {
+        list: (includeArchived = false) => rawDb.select().from(schema.impactPrograms)
+          .where(includeArchived ? eq(schema.impactPrograms.organizationId, organizationId) : and(eq(schema.impactPrograms.organizationId, organizationId), isNull(schema.impactPrograms.archivedAt)))
+          .orderBy(schema.impactPrograms.createdAt),
+        get: (programId: string) => rawDb.select().from(schema.impactPrograms)
+          .where(and(eq(schema.impactPrograms.id, programId), eq(schema.impactPrograms.organizationId, organizationId))).then((r) => r[0] ?? null),
+        count: () => rawDb.select({ id: schema.impactPrograms.id }).from(schema.impactPrograms)
+          .where(and(eq(schema.impactPrograms.organizationId, organizationId), isNull(schema.impactPrograms.archivedAt))).then((r) => r.length),
+        create: (data: { name: string; description: string | null; csrArea: string | null; createdBy: string }) =>
+          rawDb.insert(schema.impactPrograms).values({ ...data, organizationId }).returning().then((r) => r[0]!),
+        update: (programId: string, set: Partial<Pick<typeof schema.impactPrograms.$inferInsert, "name" | "description" | "csrArea" | "archivedAt">>) =>
+          rawDb.update(schema.impactPrograms).set({ ...set, updatedAt: new Date() })
+            .where(and(eq(schema.impactPrograms.id, programId), eq(schema.impactPrograms.organizationId, organizationId))).returning().then((r) => r[0] ?? null),
+      },
+      indicators: {
+        list: (programIds?: string[]) => rawDb.select().from(schema.impactIndicators)
+          .where(and(eq(schema.impactIndicators.organizationId, organizationId), isNull(schema.impactIndicators.archivedAt), ...(programIds ? [inArray(schema.impactIndicators.programId, programIds.length ? programIds : ["-"])] : [])))
+          .orderBy(schema.impactIndicators.createdAt),
+        get: (indicatorId: string) => rawDb.select().from(schema.impactIndicators)
+          .where(and(eq(schema.impactIndicators.id, indicatorId), eq(schema.impactIndicators.organizationId, organizationId))).then((r) => r[0] ?? null),
+        countFor: (programId: string) => rawDb.select({ id: schema.impactIndicators.id }).from(schema.impactIndicators)
+          .where(and(eq(schema.impactIndicators.programId, programId), eq(schema.impactIndicators.organizationId, organizationId), isNull(schema.impactIndicators.archivedAt))).then((r) => r.length),
+        /** Null when the programme is not this organization's (or is archived). */
+        create: async (data: { programId: string; name: string; kind: string; unit: string; target: string | null; measurementMethod: string | null }) => {
+          const [own] = await rawDb.select({ id: schema.impactPrograms.id }).from(schema.impactPrograms)
+            .where(and(eq(schema.impactPrograms.id, data.programId), eq(schema.impactPrograms.organizationId, organizationId), isNull(schema.impactPrograms.archivedAt)));
+          if (!own) return null;
+          return rawDb.insert(schema.impactIndicators).values({ ...data, organizationId }).returning().then((r) => r[0]!);
+        },
+        update: (indicatorId: string, set: Partial<Pick<typeof schema.impactIndicators.$inferInsert, "name" | "target" | "measurementMethod" | "archivedAt">>) =>
+          rawDb.update(schema.impactIndicators).set(set)
+            .where(and(eq(schema.impactIndicators.id, indicatorId), eq(schema.impactIndicators.organizationId, organizationId))).returning().then((r) => r[0] ?? null),
+      },
+      results: {
+        list: (fromMonth: string, toMonth: string) => rawDb.select().from(schema.impactResults)
+          .where(and(eq(schema.impactResults.organizationId, organizationId), gte(schema.impactResults.month, fromMonth), lte(schema.impactResults.month, toMonth))),
+        get: (resultId: string) => rawDb.select().from(schema.impactResults)
+          .where(and(eq(schema.impactResults.id, resultId), eq(schema.impactResults.organizationId, organizationId))).then((r) => r[0] ?? null),
+        /** One value per indicator and month. Saving again replaces the value and clears its review. Null when the indicator is not this organization's. */
+        save: async (data: { indicatorId: string; month: string; value: string; sourceLabel: string; note: string | null; enteredBy: string }) => {
+          const [own] = await rawDb.select({ id: schema.impactIndicators.id }).from(schema.impactIndicators)
+            .where(and(eq(schema.impactIndicators.id, data.indicatorId), eq(schema.impactIndicators.organizationId, organizationId), isNull(schema.impactIndicators.archivedAt)));
+          if (!own) return null;
+          return rawDb.insert(schema.impactResults).values({ ...data, organizationId })
+            .onConflictDoUpdate({
+              target: [schema.impactResults.indicatorId, schema.impactResults.month],
+              set: { value: data.value, sourceLabel: data.sourceLabel, note: data.note, enteredBy: data.enteredBy, reviewedBy: null, reviewedAt: null, updatedAt: new Date() },
+              setWhere: eq(schema.impactResults.organizationId, organizationId),
+            })
+            .returning().then((r) => r[0] ?? null);
+        },
+        review: (resultId: string, userId: string) => rawDb.update(schema.impactResults).set({ reviewedBy: userId, reviewedAt: new Date() })
+          .where(and(eq(schema.impactResults.id, resultId), eq(schema.impactResults.organizationId, organizationId))).returning().then((r) => r[0] ?? null),
+        remove: (resultId: string) => rawDb.delete(schema.impactResults)
+          .where(and(eq(schema.impactResults.id, resultId), eq(schema.impactResults.organizationId, organizationId))).returning({ id: schema.impactResults.id }).then((r) => r[0] ?? null),
+      },
+      reports: {
+        create: (data: { kind: string; template: string; periodFrom: string; periodTo: string; params: unknown; snapshot: unknown; createdBy: string }) =>
+          rawDb.insert(schema.impactReports).values({ ...data, organizationId })
+            .returning({ id: schema.impactReports.id, kind: schema.impactReports.kind, template: schema.impactReports.template, periodFrom: schema.impactReports.periodFrom, periodTo: schema.impactReports.periodTo, status: schema.impactReports.status, createdAt: schema.impactReports.createdAt })
+            .then((r) => r[0]!),
+        list: () => rawDb.select({ id: schema.impactReports.id, kind: schema.impactReports.kind, template: schema.impactReports.template, periodFrom: schema.impactReports.periodFrom, periodTo: schema.impactReports.periodTo, status: schema.impactReports.status, error: schema.impactReports.error, createdAt: schema.impactReports.createdAt, finishedAt: schema.impactReports.finishedAt })
+          .from(schema.impactReports).where(eq(schema.impactReports.organizationId, organizationId)).orderBy(desc(schema.impactReports.createdAt)).limit(50),
+        /** Full row for the worker (snapshot included), never the PDF bytes. */
+        findById: (reportId: string) => rawDb.select({ id: schema.impactReports.id, kind: schema.impactReports.kind, template: schema.impactReports.template, periodFrom: schema.impactReports.periodFrom, periodTo: schema.impactReports.periodTo, params: schema.impactReports.params, snapshot: schema.impactReports.snapshot, status: schema.impactReports.status, error: schema.impactReports.error, createdAt: schema.impactReports.createdAt, finishedAt: schema.impactReports.finishedAt })
+          .from(schema.impactReports).where(and(eq(schema.impactReports.id, reportId), eq(schema.impactReports.organizationId, organizationId))).then((r) => r[0] ?? null),
+        html: (reportId: string) => rawDb.select({ html: schema.impactReports.html }).from(schema.impactReports)
+          .where(and(eq(schema.impactReports.id, reportId), eq(schema.impactReports.organizationId, organizationId), eq(schema.impactReports.status, "done"))).then((r) => r[0]?.html ?? null),
+        pdf: (reportId: string) => rawDb.select({ pdf: schema.impactReports.pdf, kind: schema.impactReports.kind, periodTo: schema.impactReports.periodTo }).from(schema.impactReports)
+          .where(and(eq(schema.impactReports.id, reportId), eq(schema.impactReports.organizationId, organizationId), eq(schema.impactReports.status, "done"))).then((r) => r[0] ?? null),
+        activeCount: () => rawDb.select({ id: schema.impactReports.id }).from(schema.impactReports)
+          .where(and(eq(schema.impactReports.organizationId, organizationId), inArray(schema.impactReports.status, ["queued", "running"]), gt(schema.impactReports.createdAt, new Date(Date.now() - 15 * 60_000)))).then((r) => r.length),
+        countSince: (since: Date) => rawDb.select({ id: schema.impactReports.id }).from(schema.impactReports)
+          .where(and(eq(schema.impactReports.organizationId, organizationId), gt(schema.impactReports.createdAt, since))).then((r) => r.length),
+        update: (reportId: string, set: Partial<Pick<typeof schema.impactReports.$inferInsert, "status" | "error" | "html" | "pdf" | "finishedAt">>) =>
+          rawDb.update(schema.impactReports).set(set).where(and(eq(schema.impactReports.id, reportId), eq(schema.impactReports.organizationId, organizationId))).returning({ id: schema.impactReports.id }).then((r) => r[0] ?? null),
       },
     },
   };

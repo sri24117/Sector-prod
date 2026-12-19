@@ -17,6 +17,8 @@ ENV NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 WORKDIR /app
 COPY --from=build /out .
+# FFmpeg and Noto fonts (Latin, Devanagari, Telugu and more) for the Pro video step's captions (src/media/ffmpeg.ts).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-noto-core && rm -rf /var/lib/apt/lists/*
 # Chromium plus the system libraries it needs, at the version this playwright expects.
 RUN node node_modules/playwright/cli.js install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* \
