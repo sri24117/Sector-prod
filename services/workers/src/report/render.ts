@@ -4,11 +4,12 @@ import type { Action, ReportData } from "./types.js";
 import { bucketOf, homeLighthouse, overallScore, plainAxe } from "./analysis.js";
 import { SCORE_MODEL } from "./types.js";
 
-const SERIOUS: Record<string, string> = { critical: "Blocks some people", serious: "Hard for some people", moderate: "Annoying", minor: "Minor" };
-
-// The full report as one self-contained HTML document: SEctOr design system (paper, ink,
-// pine; Newsreader for the score and headings, Public Sans for text), embedded fonts and
-// screenshots, no scripts. The same HTML is shown online and printed to PDF.
+// The full report as one self-contained HTML document (no scripts, embedded fonts and
+// screenshots). The same HTML is shown online and printed to PDF.
+//
+// Written for a non-technical reader: the first page says what the score means and what to
+// do first; each area then lists what to fix (who, how long, where) and what already works;
+// a printable to-do list follows; technical tables for the web person come last.
 
 export const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
@@ -23,101 +24,255 @@ function fonts(): string {
   return fontCss;
 }
 
-const AREA = { performance: "Speed", seo: "Search basics", accessibility: "Accessibility", bestPractices: "Good practice" } as const;
-const verdict = (n: number) => (n >= 90 ? "Good" : n >= 50 ? "Needs work" : "Poor");
-const path = (u: string) => { try { const x = new URL(u); return x.pathname + x.search || "/"; } catch { return u; } };
-const yes = (ok: boolean) => (ok ? `<span class="ok">✓ Yes</span>` : `<span class="no">✗ No</span>`);
+type Section = Action["section"];
+const SERIOUS: Record<string, string> = { critical: "Blocks some people", serious: "Hard for some people", moderate: "Annoying", minor: "Minor" };
+const AREA = { performance: "Speed on phones", seo: "Search basics", accessibility: "Easy for everyone to use", bestPractices: "Safe and up to date" } as const;
+const SECTIONS: { name: Section; id: string; intro: string }[] = [
+  { name: "Search", id: "search", intro: "How easily Google and AI assistants can find your pages, understand them and show them to people." },
+  { name: "Website health", id: "health", intro: "How fast your website opens on a phone, whether it is secure, and whether its links work." },
+  { name: "Accessibility", id: "access", intro: "Whether people with low vision, or who use a keyboard or screen reader, can use your homepage." },
+  { name: "Social and sharing", id: "social", intro: "The social profiles your website points to, and how your link looks when someone shares it." },
+];
+const OWNER: Record<Action["owner"], string> = { "You": "You", "Your web person": "Your web person", "SEctOr (WordPress)": "SEctOr can do this on WordPress" };
 
-function summary(d: ReportData, actions: Action[]): string[] {
+const tone = (n: number) => (n >= 90 ? "good" : "warn");
+const headline = (n: number) =>
+  n >= 90 ? "Your website is in good shape." :
+  n >= 70 ? "Your website is in fair shape, with a few things to fix." :
+  n >= 50 ? "Your website works, but several things are holding it back." :
+  "Your website needs attention in several places.";
+const path = (u: string) => { try { const x = new URL(u); return x.pathname + x.search || "/"; } catch { return u; } };
+const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
+const MARK_OK = `<svg class="mk ok" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 10.4l3 3L14.6 7"/></svg>`;
+const MARK_NO = `<svg class="mk no" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 7l6 6M13 7l-6 6"/></svg>`;
+const yes = (ok: boolean) => (ok ? `<span class="yn">${MARK_OK}Yes</span>` : `<span class="yn">${MARK_NO}No</span>`);
+const meter = (n: number) => `<span class="meter ${tone(n)}" aria-hidden="true"><span style="width:${Math.max(2, Math.min(100, n))}%"></span></span>`;
+
+function whereLine(a: Action): string {
+  if (!a.where.length) return "";
+  const shown = a.where.slice(0, 5).map((w) => esc(path(w.split(" (found on")[0]!)));
+  return `<p class="where"><span>Where</span> ${shown.join(", ")}${a.where.length > 5 ? ` and ${a.where.length - 5} more` : ""}</p>`;
+}
+
+function fixCard(a: Action): string {
+  const b = bucketOf(a);
+  return `<article class="fix"><div class="fix-head"><h4>${esc(a.title)}</h4><span class="prio prio-${b === "Do first" ? "high" : b === "This month" ? "mid" : "low"}">${b}</span></div>
+<p class="why">${esc(a.why)}</p>
+<p class="meta"><span>${esc(a.effort)}</span><span>Who: ${esc(OWNER[a.owner])}</span></p>${whereLine(a)}</article>`;
+}
+
+/** Things that were checked and are already fine, per section. Only measured facts. */
+function working(d: ReportData, s: Section): string[] {
   const out: string[] = [];
+  const live = d.pages.filter((p) => p.status < 400);
+  const home = d.pages[0];
   const lh = homeLighthouse(d);
-  if (lh) {
-    const s = lh.scores;
-    out.push(s.performance >= 90 ? "Your homepage loads quickly on phones." : s.performance >= 50 ? "Your homepage loads at an acceptable speed on phones, with room to improve." : "Your homepage is slow on phones, which loses visitors before they read anything.");
-    out.push(s.accessibility >= 90 ? "Most people, including those using screen readers, can use your homepage." : "Some people with low vision or who use screen readers will struggle with parts of your homepage.");
+  if (s === "Search" && live.length) {
+    const n = live.length;
+    if (live.every((p) => p.title.trim())) out.push(`All ${plural(n, "page")} have a title.`);
+    const titles = live.map((p) => p.title.trim()).filter(Boolean);
+    if (titles.length === n && new Set(titles).size === n && n > 1) out.push("Every page title is different.");
+    if (live.every((p) => p.metaDescription.trim())) out.push("Every page has a one-line description for search results.");
+    if (live.every((p) => p.h1 === 1)) out.push("Every page has one main heading.");
+    if (home?.jsonLdTypes.length) out.push(`Your homepage describes your organization to search engines (${esc(home.jsonLdTypes.join(", "))}).`);
+    if (live.every((p) => p.lang)) out.push("Your pages say which language they are in.");
   }
-  const searchIssues = actions.filter((a) => a.section === "Search").length;
-  out.push(searchIssues === 0 ? "Search engines have what they need to understand your pages." : `We found ${searchIssues} thing${searchIssues === 1 ? "" : "s"} that make it harder for search engines and AI assistants to understand and show your pages.`);
-  out.push(d.social.length ? `Your website links to ${d.social.map((s) => s.platform).join(", ")}.` : "Your website does not link to any social profiles.");
-  const first = actions.filter((a) => a.impact === "high").length;
-  out.push(first ? `Start with the ${first} item${first === 1 ? "" : "s"} under "Do first" in the action plan: they make the biggest difference.` : "There is nothing urgent. The action plan lists smaller improvements.");
+  if (s === "Website health") {
+    if (d.siteUrl.startsWith("https://")) out.push("Your website uses a secure (https) address.");
+    if (d.pages.length && d.pages.every((p) => p.hasViewport)) out.push("Your pages fit phone screens.");
+    if (!d.brokenLinks.length) out.push("No broken links on the pages we checked.");
+    if (lh && lh.scores.performance >= 90) out.push("Your homepage loads quickly on phones.");
+  }
+  if (s === "Accessibility") {
+    const imgs = d.pages.reduce((n, p) => n + p.images, 0);
+    if (imgs > 0 && d.pages.every((p) => p.imagesMissingAlt === 0)) out.push(`All ${imgs} images have a description.`);
+    if (lh && lh.scores.accessibility >= 90) out.push("Most people, including those using screen readers, can use your homepage.");
+  }
+  if (s === "Social and sharing") {
+    const ok = d.social.filter((x) => x.state === "ok");
+    if (ok.length) out.push(`Your links to ${ok.map((x) => esc(x.platform)).join(", ")} work.`);
+    if (home?.og.title && home.og.image) out.push("Your homepage has a share preview with a title and picture.");
+  }
   return out;
+}
+
+function sectionBody(d: ReportData, s: Section, actions: Action[]): string {
+  const lh = homeLighthouse(d);
+  const home = d.pages[0];
+  if (s === "Website health") {
+    const lcp = lh?.metrics.lcpMs;
+    const rows = lh ? [
+      ["Your homepage appears on a phone after", lcp !== undefined ? `${(lcp / 1000).toFixed(1)} seconds` : "Not measured", "Aim for under 2.5 seconds", lcp !== undefined && lcp <= 2500],
+      ["The page jumps around while loading", lh.metrics.cls !== undefined ? String(lh.metrics.cls) : "Not measured", "Aim for under 0.1", lh.metrics.cls !== undefined && lh.metrics.cls <= 0.1],
+      ["The page is too busy to respond for", lh.metrics.tbtMs !== undefined ? `${Math.round(lh.metrics.tbtMs)} ms` : "Not measured", "Aim for under 200 ms", lh.metrics.tbtMs !== undefined && lh.metrics.tbtMs <= 200],
+    ] as const : [];
+    return `${rows.length ? `<div class="measures">${rows.map(([label, value, aim, ok]) => `<div class="measure">${ok ? MARK_OK : MARK_NO}<div><p class="m-label">${label}</p><p class="m-aim">${aim}</p></div><p class="m-value">${esc(value)}</p></div>`).join("")}</div>` : ""}
+${d.screenshots.desktop || d.screenshots.mobile ? `<div class="shots">${d.screenshots.desktop ? `<figure><img alt="Your homepage on a computer" src="data:image/jpeg;base64,${d.screenshots.desktop}"><figcaption>On a computer</figcaption></figure>` : ""}${d.screenshots.mobile ? `<figure><img alt="Your homepage on a phone" src="data:image/jpeg;base64,${d.screenshots.mobile}"><figcaption>On a phone</figcaption></figure>` : ""}</div>` : ""}
+<h3>Broken links</h3>${d.brokenLinks.length ? `<ul class="list">${d.brokenLinks.map((b) => `<li>${MARK_NO}<span><strong>${esc(path(b.url))}</strong> <span class="muted">gives error ${b.status}. It is linked from ${esc(path(b.foundOn))}.</span></span></li>`).join("")}</ul>` : `<p class="line">${MARK_OK}None found on the pages we checked.</p>`}
+${d.unreachable.length ? `<p class="note">These pages did not load in time while we checked, so we could not tell whether they work. Open them yourself to be sure: ${d.unreachable.slice(0, 10).map((u) => esc(path(u.url))).join(", ")}.</p>` : ""}`;
+  }
+  if (s === "Accessibility") {
+    const imgs = d.pages.reduce((n, p) => n + p.images, 0);
+    const missing = d.pages.reduce((n, p) => n + p.imagesMissingAlt, 0);
+    return `${d.axe === null ? `<p class="line">${MARK_NO}The automated accessibility scan could not run on your homepage this time, so we cannot say whether it has problems. Creating a new report usually fixes this.</p>`
+      : d.axe.length ? (() => { const fixes = new Set(actions.map((a) => a.title)); const rest = d.axe.filter((v) => !fixes.has(plainAxe(v.id, v.help))).slice(0, 12); return rest.length ? `<p class="m-label">Smaller issues we also found on your homepage</p><table><thead><tr><th>What we found</th><th>How much it matters</th><th class="num">Places</th></tr></thead><tbody>${rest.map((v) => `<tr><td>${esc(plainAxe(v.id, v.help))}</td><td>${esc(SERIOUS[v.impact ?? "minor"] ?? "Minor")}</td><td class="num">${v.nodes}</td></tr>`).join("")}</tbody></table>` : ""; })()
+      : `<p class="line">${MARK_OK}No accessibility problems found automatically on the homepage.</p>`}
+${imgs ? `<p class="note">Images without a description across the pages we checked: ${missing} of ${imgs}.</p>` : ""}
+<p class="note">Automated checks find many common problems, not all of them. This section is not a full accessibility (WCAG) audit, which needs a person testing the site.</p>`;
+  }
+  if (s === "Social and sharing") {
+    return `${d.social.length ? `<table><thead><tr><th>Platform</th><th>Profile your website links to</th><th>Link works</th></tr></thead><tbody>${d.social.map((x) => `<tr><td>${esc(x.platform)}</td><td class="url">${esc(x.url)}</td><td>${x.state === "ok" ? yes(true) : x.state === "broken" ? yes(false) : `<span class="muted">Could not check automatically</span>`}</td></tr>`).join("")}</tbody></table>` : `<p class="line">${MARK_NO}Your website does not link to any social profiles.</p>`}
+<h3>When someone shares your homepage</h3><table><tbody>
+<tr><th>Title shown</th><td>${home?.og.title ? esc(home.og.title) : yes(false)}</td></tr>
+<tr><th>Description shown</th><td>${home?.og.description ? esc(home.og.description) : yes(false)}</td></tr>
+<tr><th>Picture shown</th><td>${yes(!!home?.og.image)}</td></tr>
+<tr><th>Large picture on X</th><td>${yes(home?.twitterCard === "summary_large_image")}</td></tr></tbody></table>
+<p class="note">Follower counts and engagement need each platform's permission and are not part of this report.</p>`;
+  }
+  // Search
+  const live = d.pages.filter((p) => p.status < 400);
+  const noDesc = live.filter((p) => !p.metaDescription.trim()).length;
+  const noTitle = live.filter((p) => !p.title.trim()).length;
+  const badH1 = live.filter((p) => p.h1 !== 1).length;
+  const facts = live.length ? [
+    [live.length - noTitle, "have a title"], [live.length - noDesc, "have a search description"], [live.length - badH1, "have one main heading"],
+  ] as const : [];
+  return `${facts.length ? `<div class="tally">${facts.map(([n, label]) => `<div><p class="t-num">${n}<span> of ${live.length}</span></p><p class="t-label">pages ${label}</p>${meter(Math.round((n / live.length) * 100))}</div>`).join("")}</div>` : ""}
+<p class="note">Structured data on your homepage: ${home?.jsonLdTypes.length ? esc(home.jsonLdTypes.join(", ")) : "none found"}. The full page-by-page list is at the end of this report.</p>`;
 }
 
 export function renderReportHtml(d: ReportData, actions: Action[]): string {
   const score = overallScore(d);
   const lh = homeLighthouse(d);
   const date = new Date(d.generatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
-  const wins = actions.slice(0, 3);
+  const first = actions.slice(0, 3);
   const buckets = (["Do first", "This month", "Later"] as const).map((b) => [b, actions.filter((a) => bucketOf(a) === b)] as const);
-  const home = d.pages[0];
+  const count = (s: Section) => actions.filter((a) => a.section === s).length;
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SEctOr report: ${esc(d.organizationName)}</title>
 <style>${fonts()}
-:root{--paper:#f6f7f3;--ink:#161b17;--muted:#5b6058;--line:#e2e4dc;--pine:#1f4d3b;--ochre:#9c6b1f;--surface:#fbfcf9}
-*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 "Public Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main{max-width:860px;margin:0 auto;padding:48px 24px 64px}
-h1,h2,.num{font-family:Newsreader,Georgia,serif;font-weight:500}h1{font-size:32px;line-height:1.2;margin:8px 0}
-h2{font-size:28px;line-height:1.25;margin:0 0 8px}h3{font-size:16px;margin:24px 0 8px}
-p{margin:0 0 8px}.muted{color:var(--muted)}.small{font-size:13px;color:var(--muted)}
-section{margin-top:48px;padding-top:32px;border-top:1px solid var(--line);break-inside:auto}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin:12px 0;break-inside:avoid}
-.big{font-size:72px;line-height:1;font-family:Newsreader,Georgia,serif}.rule{width:200px;height:2px;background:var(--ink);margin:12px 0 4px}
-.areas{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:24px}.area .num{font-size:32px}
-table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}th,td{text-align:left;padding:8px 8px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}
-.ok{color:var(--ink)}.ok::first-letter{color:var(--pine)}.no{color:var(--ink)}.no::first-letter{color:var(--ochre)}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.chip{border:1px solid var(--line);border-radius:999px;padding:2px 12px;font-size:13px;background:var(--paper)}
-.shots{display:grid;grid-template-columns:3fr 1fr;gap:16px;align-items:start}.shots img{width:100%;border:1px solid var(--line);border-radius:12px}
-ul.plain{padding-left:20px}a{color:var(--pine)}.where{font-size:13px;color:var(--muted);word-break:break-all}
-@page{size:A4;margin:16mm 14mm}@media print{main{padding:0}section{break-before:auto}.cover{min-height:auto}}
+:root{--ink:#17201b;--muted:#59625c;--line:#e3e7e3;--paper:#ffffff;--tint:#f5f8f6;--pine:#0b6b48;--pine-deep:#0f3326;--pine-soft:#e7f3ec;--amber:#9a5c0a;--amber-soft:#fbf1df}
+*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact;background:var(--paper)}
+body{margin:0;color:var(--ink);font:16px/1.65 "Public Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+::selection{background:var(--pine-soft)}
+main{max-width:780px;margin:0 auto;padding:56px 28px 72px}
+h1,h2,.score-num,.t-num{font-family:Newsreader,Georgia,serif;font-weight:500;letter-spacing:-0.01em}
+h1{font-size:36px;line-height:1.15;margin:6px 0 4px;text-wrap:balance}
+h2{font-size:30px;line-height:1.2;margin:0 0 6px;text-wrap:balance;break-after:avoid}
+h3{font-size:17px;font-weight:600;margin:32px 0 10px;break-after:avoid}
+h4{font-size:17px;font-weight:600;line-height:1.4;margin:0}
+p{margin:0}.muted{color:var(--muted)}a{color:var(--pine);text-underline-offset:3px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;color:var(--pine-deep)}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--pine);display:inline-block}
+.byline{color:var(--muted);font-size:15px;word-break:break-word}
+section{margin-top:64px}
+.lead{color:var(--muted);font-size:17px;max-width:62ch;margin-bottom:8px}
+/* Cover */
+.cover{padding-bottom:8px}
+.score{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center;margin:40px 0 8px;padding:28px;border-radius:16px;background:var(--tint)}
+.score-num{font-size:96px;line-height:.9}
+.score-num small{font-family:"Public Sans",system-ui,sans-serif;font-size:16px;color:var(--muted);font-weight:400;letter-spacing:0;margin-left:6px}
+.score-say{font-size:22px;line-height:1.35;font-weight:600;text-wrap:balance}
+.score-sub{color:var(--muted);margin-top:6px}
+.score.good .score-num{color:var(--pine)}
+.area p{font-size:15px}.area b{font-weight:600;font-variant-numeric:tabular-nums}.area .meter{grid-column:1/-1}
+.meter{display:block;height:6px;border-radius:99px;background:#eceeea;overflow:hidden}
+.meter span{display:block;height:100%;border-radius:99px;background:var(--amber)}
+.meter.good span{background:var(--pine)}
+.start{margin-top:40px}
+.steps{list-style:none;padding:0;margin:16px 0 0;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:40px 1fr;gap:0 16px;align-items:center;padding:14px 0;border-top:1px solid var(--line);break-inside:avoid}
+.steps li::before{content:counter(s);grid-row:span 2;width:36px;height:36px;border-radius:50%;background:var(--pine-deep);color:#fff;display:grid;place-items:center;font-weight:600}
+.steps .meta{margin-top:2px;font-weight:400;color:var(--muted)}
+/* Overview of the four sections */
+.overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;break-inside:avoid}
+.ov{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none;break-inside:avoid}
+.ov strong{font-size:16px;flex:1;min-width:0}.ov .count{font-size:14px;color:var(--muted);white-space:nowrap}
+.summary{margin-top:40px}
+/* Fix cards */
+.fixes{display:grid;gap:12px}
+.fix{padding:20px 22px;border:1px solid var(--line);border-radius:14px;background:var(--paper);break-inside:avoid}
+.fix-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.fix .why{color:var(--muted);margin-top:6px;max-width:64ch}
+.meta{display:flex;flex-wrap:wrap;gap:4px 0;margin-top:12px;font-size:14px;font-weight:600}.meta span+span::before{content:"·";margin:0 10px;color:var(--muted)}
+.where{margin-top:6px;font-size:14px;color:var(--muted);word-break:break-word}.where span{font-weight:600;color:var(--ink);margin-right:4px}
+.prio{flex:none;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.prio-high{background:var(--amber-soft);color:#6e4106}.prio-mid{background:#eef1ee;color:var(--ink)}.prio-low{background:#f4f5f3;color:var(--muted)}
+.ok-list{list-style:none;padding:0;margin:8px 0 0}
+.ok-list li,.list li,.line{display:flex;gap:12px;align-items:flex-start;padding:8px 0}
+.list{list-style:none;padding:0;margin:0}
+.mk{flex:none;width:24px;height:24px;padding:3px;border-radius:50%;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mk.ok{stroke:var(--pine);background:var(--pine-soft)}.mk.no{stroke:var(--amber);background:var(--amber-soft)}
+.yn{display:inline-flex;align-items:center;gap:8px}.yn .mk{width:20px;height:20px;padding:2px}
+.empty{padding:18px 20px;border-radius:14px;background:var(--tint)}
+/* Measures, tallies, tables */
+.measures{display:grid;gap:4px;margin-bottom:8px}
+.measure{display:grid;grid-template-columns:24px 1fr auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.m-label{font-size:15px}.m-aim{font-size:13px;color:var(--muted)}.m-value{font-size:18px;font-weight:600;text-align:right;white-space:nowrap}
+.tally{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin:4px 0 16px}
+.t-num{font-size:40px;line-height:1}.t-num span{font-family:"Public Sans",system-ui,sans-serif;font-size:15px;color:var(--muted);font-weight:400}
+.t-label{font-size:14px;color:var(--muted);margin:6px 0 8px}
+.shots{display:grid;grid-template-columns:3fr 1fr;gap:16px;align-items:start;margin:20px 0 8px}
+.shots figure{margin:0}.shots img{width:100%;display:block;border:1px solid var(--line);border-radius:12px}
+figcaption{font-size:13px;color:var(--muted);margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-weight:600;font-size:13px;color:var(--muted)}tbody th{font-weight:600;width:42%}
+.num{text-align:right}.url{overflow-wrap:anywhere;color:var(--muted)}
+.note{font-size:14px;color:var(--muted);margin-top:12px;max-width:68ch}.note b{color:var(--ink);font-weight:600}
+/* To-do list */
+.todo h3{margin-top:24px}
+.todo-row{display:grid;grid-template-columns:22px 1fr auto;gap:14px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line);break-inside:avoid}
+.box{width:20px;height:20px;border:1.5px solid #9aa39d;border-radius:5px;margin-top:2px}
+.todo-row p{font-weight:600}.todo-row .muted{font-weight:400;font-size:14px}
+.todo-time{font-size:14px;color:var(--muted);text-align:right;max-width:200px}
+.scope{padding:24px;border-radius:16px;background:var(--tint)}
+.scope p+p{margin-top:10px}.scope ul{margin:10px 0 0;padding-left:20px}
+.appendix{margin-top:80px;padding-top:40px;border-top:1px solid var(--line)}
+footer{margin-top:56px;font-size:13px;color:var(--muted)}
+@media (max-width:640px){main{padding:32px 18px 56px}h1{font-size:30px}.score{grid-template-columns:1fr;gap:12px;padding:22px}.score-num{font-size:76px}
+.overview,.tally{grid-template-columns:1fr}.shots{grid-template-columns:1fr}.fix-head{flex-direction:column;gap:8px}.todo-row{grid-template-columns:22px 1fr}.todo-time{grid-column:2;text-align:left}
+.appendix table{font-size:13px}}
+@page{size:A4;margin:16mm 15mm}
+@media print{main{max-width:none;padding:0 15mm}section{margin-top:44px}.appendix{break-before:page;margin-top:0;border-top:0;padding-top:0}.sec-head{break-inside:avoid;break-after:avoid}.sec-head+h3{break-before:avoid}.summary{margin-top:28px}.score{margin-top:28px}.ov{border-color:#d9ded9}}
 </style></head><body><main>
 
 <header class="cover">
-<p class="small">SEctOr full report · ${esc(date)}</p>
+<p class="brand"><i aria-hidden="true"></i>SEctOr website report</p>
 <h1>${esc(d.organizationName)}</h1>
-<p class="muted">${esc(d.siteUrl)} · ${d.pages.length} page${d.pages.length === 1 ? "" : "s"} checked</p>
-${score !== null ? `<div style="margin-top:32px"><div class="big">${score}</div><div class="rule"></div><p class="muted">out of 100 · technical summary</p></div>` : `<p class="muted">The speed and accessibility test could not run this time; the rest of the report is complete.</p>`}
-${lh ? `<div class="areas">${(Object.keys(AREA) as (keyof typeof AREA)[]).map((k) => `<div class="card area"><p class="small">${AREA[k]}</p><div class="num">${lh.scores[k]}</div><p class="small">${verdict(lh.scores[k])}</p></div>`).join("")}</div>` : ""}
-${wins.length ? `<div class="card" style="margin-top:24px"><h3 style="margin-top:0">Your three biggest wins</h3><ol>${wins.map((a) => `<li><strong>${esc(a.title)}</strong>: ${esc(a.why)}</li>`).join("")}</ol></div>` : ""}
+<p class="byline">${esc(d.siteUrl)} · ${plural(d.pages.length, "page")} checked · ${esc(date)}</p>
+${score !== null ? `<div class="score${score >= 70 ? " good" : ""}"><p class="score-num">${score}<small>out of 100</small></p><div><p class="score-say">${headline(score)}</p><p class="score-sub">${actions.length ? `We found ${plural(actions.length, "thing")} to fix. Start with the ${Math.min(3, actions.length) === 1 ? "one" : Math.min(3, actions.length)} below.` : "We found nothing that needs fixing right now."}</p></div></div>
+<p class="note" style="margin-top:0">${lh ? `The score is the average of four homepage tests: ${(Object.keys(AREA) as (keyof typeof AREA)[]).map((k) => `${AREA[k].toLowerCase()} <b>${lh.scores[k]}</b>`).join(", ")}. ` : ""}It is a technical check, not a measure of rankings or donations.</p>` : `<div class="score"><div><p class="score-say">Your report is ready, without an overall score this time.</p><p class="score-sub">The speed and accessibility test could not run this time; the rest of the report is complete.</p></div></div>`}
+${first.length ? `<div class="start"><h2>Start with these ${first.length === 1 ? "one" : first.length}</h2><ol class="steps">${first.map((a) => `<li><h4>${esc(a.title)}</h4><p class="meta"><span>${esc(a.effort)}</span><span>Who: ${esc(OWNER[a.owner])}</span></p></li>`).join("")}</ol></div>` : ""}
+<div class="summary"><h2>Summary</h2><p class="lead">We looked at four parts of your website. Each one is explained below.</p>
+<div class="overview">${SECTIONS.map((s) => { const n = count(s.name); return `<a class="ov" href="#${s.id}">${n ? MARK_NO : MARK_OK}<strong>${s.name}</strong><span class="count">${n ? `${plural(n, "thing")} to fix` : "Nothing to fix"}</span></a>`; }).join("")}</div></div>
 </header>
 
-<section><h2>Scope and limitations</h2><p>This report checks website readiness. The technical summary averages the homepage Lighthouse categories; it does not measure rankings, AI citations, donor confidence or donations. Review findings with your team before making changes.</p><p>Search performance: not connected. Donor readiness: not assessed.</p></section>
+${SECTIONS.map((s) => {
+  const list = actions.filter((a) => a.section === s.name);
+  const ok = working(d, s.name);
+  return `<section class="area-page" id="${s.id}"><div class="sec-head"><h2>${s.name}</h2><p class="lead">${s.intro}</p></div>
+${list.length ? `<h3>What to fix</h3><div class="fixes">${list.map(fixCard).join("")}</div>` : `<p class="empty line">${MARK_OK}Nothing to fix in this area.</p>`}
+${ok.length ? `<h3>What is already working</h3><ul class="ok-list">${ok.map((t) => `<li>${MARK_OK}<span>${t}</span></li>`).join("")}</ul>` : ""}
+<h3>The details</h3>${sectionBody(d, s.name, actions)}</section>`;
+}).join("\n")}
 
-<section><h2>Summary</h2>${summary(d, actions).map((s) => `<p>${esc(s)}</p>`).join("")}</section>
+<section class="todo"><div class="sec-head"><h2>Your action plan</h2><p class="lead">Every fix in one list, in the order we suggest. Print it and tick each one off. "Your web person" is whoever looks after your website.</p></div>
+${buckets.map(([b, list]) => list.length ? `<h3>${b}</h3>${list.map((a) => `<div class="todo-row"><span class="box" aria-hidden="true"></span><div><p>${esc(a.title)}</p><p class="muted">Who: ${esc(OWNER[a.owner])}</p></div><p class="todo-time">${esc(a.effort)}</p></div>`).join("")}` : "").join("")}
+${actions.length ? "" : `<p class="empty line">${MARK_OK}Nothing to fix right now.</p>`}</section>
 
-<section><h2>Search</h2><p class="muted">How easily search engines and AI assistants can find, understand and show each page.</p>
-<table><thead><tr><th>Page</th><th>Title</th><th>Description</th><th>One main heading</th><th>Words</th></tr></thead><tbody>
-${d.pages.map((p) => `<tr><td>${esc(path(p.url))}${p.status >= 400 ? ` <span class="no">✗ error ${p.status}</span>` : ""}</td><td>${p.title ? esc(p.title.slice(0, 70)) : yes(false)}</td><td>${yes(!!p.metaDescription)}</td><td>${yes(p.h1 === 1)}</td><td>${p.words}</td></tr>`).join("")}
-</tbody></table>
-<p class="small">Structured data on the homepage: ${home?.jsonLdTypes.length ? esc(home.jsonLdTypes.join(", ")) : "none found"}.</p></section>
+<section class="covers"><h2>What this report covers</h2><div class="scope">
+<p>This report checks how ready your website is. It does not measure your search rankings, whether AI assistants mention you, donor confidence or donations. Search performance is not connected, and donor readiness is not assessed. Talk the findings through with your team before making changes.</p>
+${d.notes.length ? `<p><strong>What we could not check</strong></p><ul>${d.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+</div></section>
 
-<section><h2>Website health</h2><p class="muted">Speed, phones, security and broken links.</p>
-${lh ? `<table><tbody><tr><th>Main content appears after</th><td>${lh.metrics.lcpMs ? (lh.metrics.lcpMs / 1000).toFixed(1) + " s" : "n/a"} <span class="small">(good: under 2.5 s)</span></td></tr>
-<tr><th>Page jumps while loading</th><td>${lh.metrics.cls ?? "n/a"} <span class="small">(good: under 0.1)</span></td></tr>
-<tr><th>Time the page is busy</th><td>${lh.metrics.tbtMs !== undefined ? Math.round(lh.metrics.tbtMs) + " ms" : "n/a"} <span class="small">(good: under 200 ms)</span></td></tr>
-<tr><th>Secure address (https)</th><td>${yes(d.siteUrl.startsWith("https://"))}</td></tr>
-<tr><th>Fits phone screens</th><td>${yes(d.pages.every((p) => p.hasViewport))}</td></tr></tbody></table>` : ""}
-${d.screenshots.desktop || d.screenshots.mobile ? `<div class="shots">${d.screenshots.desktop ? `<img alt="Your homepage on a computer" src="data:image/jpeg;base64,${d.screenshots.desktop}">` : ""}${d.screenshots.mobile ? `<img alt="Your homepage on a phone" src="data:image/jpeg;base64,${d.screenshots.mobile}">` : ""}</div>` : ""}
-<h3>Broken links</h3>${d.brokenLinks.length ? `<ul class="plain">${d.brokenLinks.map((b) => `<li>${esc(path(b.url))} <span class="small">error ${b.status}, linked from ${esc(path(b.foundOn))}</span></li>`).join("")}</ul>` : `<p>${yes(true)} None found on the pages we checked.</p>`}
-${d.unreachable.length ? `<p class="small">These pages did not load in time while we checked, so we could not tell whether they work. Open them yourself to be sure: ${d.unreachable.slice(0, 10).map((u) => esc(path(u.url))).join(", ")}.</p>` : ""}</section>
+<section class="appendix"><h2>Page by page</h2><p class="lead">For your web person: every page we checked, and what each one has.</p>
+<table><thead><tr><th>Page</th><th>Title</th><th>Description</th><th>One main heading</th><th class="num">Words</th></tr></thead><tbody>
+${d.pages.map((p) => `<tr><td class="url">${esc(path(p.url))}${p.status >= 400 ? ` <span class="yn">${MARK_NO}error ${p.status}</span>` : ""}</td><td>${p.title ? esc(p.title.slice(0, 70)) : yes(false)}</td><td>${yes(!!p.metaDescription)}</td><td>${yes(p.h1 === 1)}</td><td class="num">${p.words}</td></tr>`).join("")}
+</tbody></table></section>
 
-<section><h2>Accessibility</h2><p class="muted">Whether people with low vision, or who use a keyboard or screen reader, can use your homepage.</p>
-${d.axe === null ? `<p>The automated accessibility scan could not run on your homepage this time, so we cannot say whether it has problems. Creating a new report usually fixes this.</p>` : d.axe.length ? `<table><thead><tr><th>What we found</th><th>How serious</th><th>Places</th></tr></thead><tbody>${d.axe.slice(0, 12).map((v) => `<tr><td>${esc(plainAxe(v.id, v.help))}</td><td>${esc(SERIOUS[v.impact ?? "minor"] ?? "Minor")}</td><td>${v.nodes}</td></tr>`).join("")}</tbody></table>` : `<p>${yes(true)} No accessibility problems found automatically on the homepage.</p>`}
-<p class="small">Automated checks find many common problems, not all of them. This section is not a full accessibility (WCAG) audit, which needs a person testing the site.</p>
-<p class="small">Images without a description across checked pages: ${d.pages.reduce((n, p) => n + p.imagesMissingAlt, 0)} of ${d.pages.reduce((n, p) => n + p.images, 0)}.</p></section>
-
-<section><h2>Social and sharing</h2><p class="muted">The social profiles your website points to, and how your site looks when someone shares it.</p>
-${d.social.length ? `<table><thead><tr><th>Platform</th><th>Profile</th><th>Link works</th></tr></thead><tbody>${d.social.map((s) => `<tr><td>${esc(s.platform)}</td><td class="where">${esc(s.url)}</td><td>${s.state === "ok" ? yes(true) : s.state === "broken" ? yes(false) : `<span class="small">could not check automatically</span>`}</td></tr>`).join("")}</tbody></table>` : `<p>No social profile links found on your website.</p>`}
-<h3>Share preview</h3><table><tbody><tr><th>Preview title</th><td>${home?.og.title ? esc(home.og.title) : yes(false)}</td></tr><tr><th>Preview description</th><td>${home?.og.description ? esc(home.og.description) : yes(false)}</td></tr><tr><th>Preview image</th><td>${yes(!!home?.og.image)}</td></tr><tr><th>Large card on X</th><td>${yes(home?.twitterCard === "summary_large_image")}</td></tr></tbody></table>
-<p class="small">Follower counts and engagement need each platform's permission and are not part of this report.</p></section>
-
-<section><h2>Your action plan</h2><p class="muted">Every fix, in the order we suggest. "Who" is a suggestion: your web person is whoever manages your website.</p>
-${buckets.map(([b, list]) => list.length ? `<h3>${b}</h3>${list.map((a) => `<div class="card"><p><strong>${esc(a.title)}</strong></p><p class="muted">${esc(a.why)}</p><p class="chips"><span class="chip">${esc(a.section)}</span><span class="chip">${esc(a.effort)}</span><span class="chip">Who: ${esc(a.owner)}</span></p>${a.where.length ? `<p class="where">Where: ${a.where.slice(0, 5).map((w) => esc(path(w.split(" (found on")[0]!))).join(", ")}${a.where.length > 5 ? ` and ${a.where.length - 5} more` : ""}</p>` : ""}</div>`).join("")}` : "").join("")}
-${actions.length ? "" : `<p>${yes(true)} Nothing to fix right now.</p>`}</section>
-
-${d.notes.length ? `<section><h2>What we could not check</h2><ul class="plain">${d.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></section>` : ""}
-<p class="small" style="margin-top:48px">Prepared by SEctOr on ${esc(date)} for ${esc(d.organizationName)}. Speed and accessibility measured with Lighthouse and axe-core on a simulated mid-range phone. Score model ${SCORE_MODEL}.</p>
+<footer>Prepared by SEctOr on ${esc(date)} for ${esc(d.organizationName)}. Speed and accessibility measured with Lighthouse and axe-core on a simulated mid-range phone. Score model ${SCORE_MODEL}.</footer>
 </main></body></html>`;
 }
