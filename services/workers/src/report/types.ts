@@ -18,6 +18,8 @@ export interface PageFacts {
   socialLinks: string[];
   og: { title?: string; description?: string; image?: string };
   twitterCard?: string;
+  // Generator tag and asset hosts, for platform detection (platform.ts). Absent on reports made before it existed.
+  platformSignals?: string[];
 }
 
 export interface LighthouseResult {
@@ -50,6 +52,8 @@ export const SCORE_MODEL = "2026-10.1";
 
 export type Impact = "high" | "medium" | "low";
 export interface Action {
+  /** Stable key for the fix, used to look up platform-specific steps (fix-steps.ts). Accessibility checks use "axe-<rule id>". */
+  id: string;
   title: string;
   why: string;
   impact: Impact;

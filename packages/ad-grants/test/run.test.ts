@@ -37,6 +37,11 @@ describe("runComplianceCheck", () => {
   it("CROSS-TENANT: org B sees none of org A's alerts", async () => {
     expect(await scopedDb(B).complianceAlerts.listOpen()).toHaveLength(0);
   });
+  it("CROSS-TENANT: tells the gateway which organization the account belongs to", async () => {
+    const seen: string[][] = [];
+    await runComplianceCheck(A, { async fetchSnapshot(...args) { seen.push(args); return bad; } });
+    expect(seen).toEqual([["123-456-7890", A]]);
+  });
   it("re-running after the account is fixed resolves the open alerts", async () => {
     current = ok; await runComplianceCheck(A, gateway);
     expect(await scopedDb(A).complianceAlerts.listOpen()).toHaveLength(0);

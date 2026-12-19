@@ -19,6 +19,7 @@ describe("plans", () => {
       team_invite: ["free:no", "starter:no", "growth:yes", "pro:yes", "max:yes"],
       distribution: ["free:no", "starter:no", "growth:no", "pro:yes", "max:yes"],
       ad_grants: ["free:no", "starter:no", "growth:no", "pro:no", "max:yes"],
+      design_video: ["free:no", "starter:no", "growth:no", "pro:yes", "max:yes"],
     } as const;
     for (const [feature, cells] of Object.entries(table)) {
       for (const cell of cells) {

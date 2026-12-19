@@ -19,7 +19,8 @@ export interface ComplianceFinding {
 }
 
 export interface GoogleAdsGateway {
-  fetchSnapshot(googleCustomerId: string): Promise<ComplianceSnapshot>;
+  // organizationId lets a gateway refuse a customer account that is not bound to that organization.
+  fetchSnapshot(googleCustomerId: string, organizationId: string): Promise<ComplianceSnapshot>;
 }
 
 export class GatewayUnavailableError extends Error {

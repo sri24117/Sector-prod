@@ -1,3 +1,4 @@
+import { detectPlatform } from "./platform.js";
 import * as cheerio from "cheerio";
 import { request, type Dispatcher } from "undici";
 import { checkPublicUrl, guardedAgent, readCapped } from "@sector/shared/net-guard";
@@ -27,6 +28,8 @@ export interface CheckResult {
 }
 
 export interface AuditResult {
+  htmlWords?: number;
+  platform?: string;
   url: string;
   score: number;
   runAt: string;
@@ -333,6 +336,7 @@ function checkFreshness($: cheerio.CheerioAPI, lastModifiedHeader?: string, resp
 }
 
 export interface RunAuditOptions {
+  research?: boolean;
   // Pre-check before every page request, including each redirect hop. Defaults
   // to checkPublicUrl; the guarded agent re-checks the real IP at connect time.
   allowUrl?: (url: string) => Promise<boolean>;
@@ -384,5 +388,11 @@ export async function runAudit(startUrl: string, opts: RunAuditOptions = {}): Pr
 
   const score = checks.reduce((sum, c) => sum + (c.passed ? c.weight : 0), 0);
 
-  return { url, score, runAt: new Date().toISOString(), checks, speed };
+  let research;
+  if (opts.research) {
+    const platform = detectPlatform(html, res.headers);
+    $("script, style, noscript").remove();
+    research = { platform, htmlWords: $("body").text().split(/\s+/).filter(Boolean).length };
+  }
+  return { ...research, url, score, runAt: new Date().toISOString(), checks, speed };
 }

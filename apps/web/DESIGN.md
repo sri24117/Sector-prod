@@ -141,6 +141,10 @@ helps. Sentence case everywhere; no all-caps labels and no small "eyebrow" label
   Starter · ₹1,999 + GST once").
 - **Metric cards** on Overview: as many as the plan has meaningful numbers for (two on Free and
   Starter), via `metrics-grid-2/3/4`.
+- **Content calendar**: a month grid beside a day sheet styled as a leaf from a tear-off calendar
+  (pine, one large date). Saved posts are solid; suggestions are dashed, as if pencilled in. The
+  sheet opens on the next thing to do, and planning, editing and removing happen in it. On phones
+  the grid shows marks only and a list below gives the words.
 - **Score**: a ring that fills with a count-up; brand at 70+, amber below.
 - **Focus**: a visible brand-coloured ring on every interactive element.
 

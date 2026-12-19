@@ -24,7 +24,7 @@ export async function runComplianceCheck(organizationId: string, gateway: Google
   const account = await db.adGrantAccount.get();
   if (!account) throw new NoAdGrantAccountError();
 
-  const findings = evaluateCompliance(await gateway.fetchSnapshot(account.googleCustomerId));
+  const findings = evaluateCompliance(await gateway.fetchSnapshot(account.googleCustomerId, organizationId));
   // Each run replaces the open set with the fresh evaluation (fixed issues drop off; history of past alerts is retained as resolved).
   await db.complianceAlerts.resolveAllOpenForAccount(account.id);
   await db.complianceAlerts.createMany(findings.map((f) => ({ ...f, accountId: account.id })));

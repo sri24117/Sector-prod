@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, text, boolean, timestamp, uniqueIndex, index, integer, jsonb, customType, check, foreignKey, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, text, boolean, timestamp, uniqueIndex, index, integer, jsonb, numeric, customType, check, foreignKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 // Implemented Drizzle models; ADR-0002 records the original Prisma-to-Drizzle change.
@@ -13,6 +13,12 @@ export const organizations = pgTable("organizations", {
   // free | starter | growth | pro | max. Set only by operations after invoicing (apps/api/src/scripts/set-plan.ts,
   // ADR-0006 manual invoicing). Gates the full report.
   plan: text("plan").notNull().default("free"),
+  // End of the paid term (set at activation from the payment date, see apps/api/src/lib/plan-invoicing.ts).
+  // Null = no end date (Free, Starter, or a plan ops set by hand). After it passes the organization counts as Free.
+  planExpiresAt: timestamp("plan_expires_at", { withTimezone: true }),
+  // The sales demo workspace (scripts/seed-pitch-demo.ts). The API refuses every change made from
+  // a read-only demo session (auth/middleware.ts), so a shared demo can't crawl, connect or buy.
+  readOnlyDemo: boolean("read_only_demo").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -38,6 +44,8 @@ export const organizationProfiles = pgTable("organization_profiles", {
   websiteUrl: text("website_url"),
   // Self-declared at signup: ngo | csr | foundation | social_enterprise. Ops read it before set-plan.
   orgType: text("org_type"),
+  // MCA CSR-1 registration number (needed to receive CSR funds). Self-declared; printed on CSR donor reports.
+  csr1RegistrationNo: text("csr1_registration_no"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -93,6 +101,17 @@ export const sessions = pgTable(
   },
   (table) => [index("sessions_user_idx").on(table.userId), index("sessions_expires_idx").on(table.expiresAt)],
 );
+
+// Platform operators (SEctOr staff) who may open the cross-organization admin panel
+// (docs/plans/feature-spec-platform-admin-ngo-ranking.md). Deliberately NOT a membership role:
+// these users keep their one normal membership and every org-facing route stays scoped to it.
+// Rows are written only by the internal ops script apps/api/src/scripts/platform-admin.ts,
+// never by an HTTP route.
+export const platformAdmins = pgTable("platform_admins", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  grantedBy: text("granted_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // Team invitations (Slice 4). Only SHA-256 hash of the invite token is stored.
 export const invitations = pgTable(
@@ -446,3 +465,114 @@ export const calendarItems = pgTable("calendar_items", {
   objective: text("objective").notNull(), assignee: text("assignee").notNull(),
   createdAt: created(),
 }, (t) => [index("calendar_org_date_idx").on(t.organizationId, t.date)]);
+
+// ---------------- Self-serve payments (Razorpay, ADR-0006 update of 2026-12-19) ----------------
+// One row per Razorpay order. A payment always belongs to one organization and one plan request;
+// the plan request keeps the existing invoiced -> paid -> activated rules (lib/plan-invoicing.ts).
+// Amounts are integer paise. Seller details are copied in when the invoice number is issued, so a
+// later change of address or GSTIN never rewrites an invoice already issued.
+export const payments = pgTable("payments", {
+  id: id(), organizationId: orgRef(),
+  planRequestId: text("plan_request_id").notNull().references(() => planRequests.id),
+  provider: text("provider").notNull().default("razorpay"),
+  providerOrderId: text("provider_order_id").notNull(),
+  providerPaymentId: text("provider_payment_id"),
+  livemode: boolean("livemode").notNull(),
+  status: text("status").notNull().default("created"), // created | paid | needs_review | abandoned
+  reviewReason: text("review_reason"),
+  currency: text("currency").notNull().default("INR"),
+  taxablePaise: integer("taxable_paise").notNull(),
+  cgstPaise: integer("cgst_paise").notNull(),
+  sgstPaise: integer("sgst_paise").notNull(),
+  igstPaise: integer("igst_paise").notNull(),
+  totalPaise: integer("total_paise").notNull(),
+  buyerName: text("buyer_name").notNull(),
+  buyerEmail: text("buyer_email").notNull(),
+  buyerGstin: text("buyer_gstin"),
+  buyerStateCode: text("buyer_state_code").notNull(),
+  invoiceNumber: text("invoice_number"),
+  invoicedAt: timestamp("invoiced_at", { withTimezone: true }),
+  seller: jsonb("seller"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("payments_provider_order_idx").on(t.provider, t.providerOrderId),
+  uniqueIndex("payments_provider_payment_idx").on(t.provider, t.providerPaymentId),
+  uniqueIndex("payments_invoice_number_idx").on(t.invoiceNumber),
+  index("payments_org_created_idx").on(t.organizationId, t.createdAt),
+  check("payments_status_ck", sql`${t.status} in ('created','paid','needs_review','abandoned')`),
+  check("payments_amounts_ck", sql`${t.taxablePaise} >= 0 and ${t.cgstPaise} >= 0 and ${t.sgstPaise} >= 0 and ${t.igstPaise} >= 0 and ${t.totalPaise} = ${t.taxablePaise} + ${t.cgstPaise} + ${t.sgstPaise} + ${t.igstPaise}`),
+  check("payments_paid_ck", sql`${t.status} <> 'paid' or (${t.providerPaymentId} is not null and ${t.paidAt} is not null and ${t.invoiceNumber} is not null)`),
+]);
+
+// One gapless invoice series per financial year ("SEC/26-27"). Incremented inside the same
+// transaction that marks a payment paid, so a rolled-back payment never uses up a number.
+export const invoiceCounters = pgTable("invoice_counters", {
+  series: text("series").primaryKey(),
+  lastNumber: integer("last_number").notNull(),
+});
+// ---------------- Add-ons, impact and donor reporting (docs/plans/build-plan-branded-report-addons-media-2026-12-19.md) ----------------
+// Paid add-ons on top of a plan. Written only by ops (apps/api/src/scripts/set-addon.ts), like organizations.plan.
+export const organizationAddons = pgTable("organization_addons", {
+  id: id(), organizationId: orgRef(), addon: text("addon").notNull(),
+  activeFrom: timestamp("active_from", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }), // null = no end date
+  note: text("note"), createdAt: created(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("organization_addons_org_addon_uq").on(t.organizationId, t.addon)]);
+
+// Aggregate programme data only: no beneficiary names, photos or quotes (CLAUDE.md section 5).
+export const impactPrograms = pgTable("impact_programs", {
+  id: id(), organizationId: orgRef(), name: text("name").notNull(), description: text("description"),
+  csrArea: text("csr_area"), // Companies Act Schedule VII clause code (packages/shared/src/impact.ts), or null
+  createdBy: text("created_by").notNull(), createdAt: created(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+}, (t) => [index("impact_programs_org_idx").on(t.organizationId)]);
+
+export const impactIndicators = pgTable("impact_indicators", {
+  id: id(), organizationId: orgRef(),
+  programId: text("program_id").notNull().references(() => impactPrograms.id, { onDelete: "cascade" }),
+  name: text("name").notNull(), kind: text("kind").notNull(), unit: text("unit").notNull(), // activity|output|outcome; count|inr|percent
+  target: numeric("target", { precision: 16, scale: 2 }), measurementMethod: text("measurement_method"),
+  createdAt: created(), archivedAt: timestamp("archived_at", { withTimezone: true }),
+}, (t) => [
+  index("impact_indicators_org_program_idx").on(t.organizationId, t.programId),
+  check("impact_indicators_kind_check", sql`${t.kind} in ('activity', 'output', 'outcome')`),
+  check("impact_indicators_unit_check", sql`${t.unit} in ('count', 'inr', 'percent')`),
+]);
+
+// One value per indicator and calendar month (Asia/Kolkata), "YYYY-MM". Changing a value clears its review.
+export const impactResults = pgTable("impact_results", {
+  id: id(), organizationId: orgRef(),
+  indicatorId: text("indicator_id").notNull().references(() => impactIndicators.id, { onDelete: "cascade" }),
+  month: text("month").notNull(), value: numeric("value", { precision: 16, scale: 2 }).notNull(),
+  sourceLabel: text("source_label").notNull(), note: text("note"),
+  enteredBy: text("entered_by").notNull(), reviewedBy: text("reviewed_by"), reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: created(), updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("impact_results_indicator_month_uq").on(t.indicatorId, t.month),
+  index("impact_results_org_month_idx").on(t.organizationId, t.month),
+  check("impact_results_month_check", sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+  check("impact_results_value_check", sql`${t.value} >= 0`),
+]);
+
+// Impact and donor report PDFs. Separate from `reports` (website reports), as the donor-reporting spec requires.
+// `snapshot` freezes the figures when the report is requested, so later edits never change it.
+export const impactReports = pgTable("impact_reports", {
+  id: id(), organizationId: orgRef(),
+  kind: text("kind").notNull(), template: text("template").notNull(), // impact|donor; general|csr
+  periodFrom: text("period_from").notNull(), periodTo: text("period_to").notNull(),
+  params: jsonb("params").notNull(), snapshot: jsonb("snapshot").notNull(),
+  status: text("status").notNull().default("queued"), // queued | running | done | failed
+  error: text("error"), html: text("html"), pdf: bytea("pdf"),
+  createdBy: text("created_by").notNull(), createdAt: created(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+}, (t) => [index("impact_reports_org_created_idx").on(t.organizationId, t.createdAt)]);
+
+export const mediaJobs = pgTable("media_jobs", {
+  id: id(), organizationId: orgRef(), assetId: text("asset_id").notNull().references(() => contentAssets.id, { onDelete: "cascade" }),
+  assetRevision: integer("asset_revision").notNull(), format: text("format").notNull(), title: text("title").notNull(),
+  status: text("status").notNull().default("queued"), error: text("error"), createdAt: created(),
+}, t => [index("media_jobs_org_created_idx").on(t.organizationId, t.createdAt)]);

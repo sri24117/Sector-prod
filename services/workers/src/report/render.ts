@@ -3,6 +3,9 @@ import { fileURLToPath } from "node:url";
 import type { Action, ReportData } from "./types.js";
 import { bucketOf, homeLighthouse, overallScore, plainAxe } from "./analysis.js";
 import { SCORE_MODEL } from "./types.js";
+import { DEFAULT_BRAND, type Brand } from "./brand.js";
+import { detectPlatform, type SitePlatform } from "./platform.js";
+import { fixStepsFor, platformLabel } from "./fix-steps.js";
 
 // The full report as one self-contained HTML document (no scripts, embedded fonts and
 // screenshots). The same HTML is shown online and printed to PDF.
@@ -55,11 +58,12 @@ function whereLine(a: Action): string {
   return `<p class="where"><span>Where</span> ${shown.join(", ")}${a.where.length > 5 ? ` and ${a.where.length - 5} more` : ""}</p>`;
 }
 
-function fixCard(a: Action): string {
+function fixCard(a: Action, n: number, platform: SitePlatform): string {
   const b = bucketOf(a);
   return `<article class="fix"><div class="fix-head"><h4>${esc(a.title)}</h4><span class="prio prio-${b === "Do first" ? "high" : b === "This month" ? "mid" : "low"}">${b}</span></div>
 <p class="why">${esc(a.why)}</p>
-<p class="meta"><span>${esc(a.effort)}</span><span>Who: ${esc(OWNER[a.owner])}</span></p>${whereLine(a)}</article>`;
+<p class="meta"><span>${esc(a.effort)}</span><span>Who: ${esc(OWNER[a.owner])}</span></p>${whereLine(a)}
+<p class="how-link"><a href="#how-${n}">Step by step${platform === "unknown" ? "" : ` on ${esc(platformLabel(platform))}`}</a></p></article>`;
 }
 
 /** Things that were checked and are already fine, per section. Only measured facts. */
@@ -142,7 +146,29 @@ ${imgs ? `<p class="note">Images without a description across the pages we check
 <p class="note">Structured data on your homepage: ${home?.jsonLdTypes.length ? esc(home.jsonLdTypes.join(", ")) : "none found"}. The full page-by-page list is at the end of this report.</p>`;
 }
 
-export function renderReportHtml(d: ReportData, actions: Action[]): string {
+/** The brand mark at the top of each report: the logo if one is configured, otherwise the name. */
+export function brandMark(brand: Brand, label: string): string {
+  return brand.logoDataUri
+    ? `<p class="brand"><img class="brand-logo" src="${esc(brand.logoDataUri)}" alt="${esc(brand.name)}"><span>${esc(label)}</span></p>`
+    : `<p class="brand"><i aria-hidden="true"></i>${esc(brand.name)} ${esc(label)}</p>`;
+}
+
+function howSection(d: ReportData, actions: Action[], platform: SitePlatform): string {
+  if (!actions.length) return "";
+  const ctx = { organizationName: d.organizationName, siteUrl: d.siteUrl, socialUrls: d.social.filter((x) => x.state !== "broken").map((x) => x.url) };
+  const where = platform === "unknown" ? "" : ` on ${esc(platformLabel(platform))}`;
+  const intro = platform === "wordpress"
+    ? "Your website looks like WordPress, so SEctOr can make some fixes for you with one click. Here are the manual steps for every fix as well."
+    : platform === "custom" ? "Your website looks custom-built, so these steps are for your web person, with the exact code to paste."
+    : platform === "unknown" ? "Step-by-step instructions for each fix."
+    : `Your website looks like it is built with ${esc(platformLabel(platform))}. Menus can move between plans and updates, so if a menu named here is missing, search the builder's help for the same words.`;
+  return `<section class="how"><div class="sec-head"><h2>How to make each fix${where}</h2><p class="lead">${intro}</p></div>
+${actions.map((a, i) => { const f = fixStepsFor(a, platform, ctx); return `<article class="how-item" id="how-${i}"><h3>${esc(a.title)}</h3><ol class="how-steps">${f.steps.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>${f.snippet ? `<p class="m-label">${esc(f.snippet.label)}</p><pre class="code"><code>${esc(f.snippet.code)}</code></pre>` : ""}</article>`; }).join("\n")}</section>`;
+}
+
+export function renderReportHtml(d: ReportData, actions: Action[], opts: { brand?: Brand; platform?: SitePlatform } = {}): string {
+  const brand = opts.brand ?? DEFAULT_BRAND;
+  const platform = opts.platform ?? detectPlatform(d.pages[0]?.platformSignals, d.siteUrl);
   const score = overallScore(d);
   const lh = homeLighthouse(d);
   const date = new Date(d.generatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
@@ -151,7 +177,7 @@ export function renderReportHtml(d: ReportData, actions: Action[]): string {
   const count = (s: Section) => actions.filter((a) => a.section === s).length;
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SEctOr report: ${esc(d.organizationName)}</title>
+<title>${esc(brand.name)} report: ${esc(d.organizationName)}</title>
 <style>${fonts()}
 :root{--ink:#17201b;--muted:#59625c;--line:#e3e7e3;--paper:#ffffff;--tint:#f5f8f6;--pine:#0b6b48;--pine-deep:#0f3326;--pine-soft:#e7f3ec;--amber:#9a5c0a;--amber-soft:#fbf1df}
 *{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact;background:var(--paper)}
@@ -166,6 +192,11 @@ h4{font-size:17px;font-weight:600;line-height:1.4;margin:0}
 p{margin:0}.muted{color:var(--muted)}a{color:var(--pine);text-underline-offset:3px}
 .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;color:var(--pine-deep)}
 .brand i{width:10px;height:10px;border-radius:50%;background:var(--pine);display:inline-block}
+.brand-logo{height:36px;width:auto;max-width:180px;object-fit:contain;margin-right:6px}
+.how-link{margin-top:8px;font-size:14px;font-weight:600}
+.how-item{padding:18px 0;border-bottom:1px solid var(--line);break-inside:avoid}.how-item h3{margin:0 0 8px}
+.how-steps{margin:0;padding-left:22px}.how-steps li{padding:3px 0;max-width:66ch}
+pre.code{margin:8px 0 0;padding:14px 16px;border-radius:10px;background:var(--tint);border:1px solid var(--line);font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .byline{color:var(--muted);font-size:15px;word-break:break-word}
 section{margin-top:64px}
 .lead{color:var(--muted);font-size:17px;max-width:62ch;margin-bottom:8px}
@@ -240,7 +271,7 @@ footer{margin-top:56px;font-size:13px;color:var(--muted)}
 </style></head><body><main>
 
 <header class="cover">
-<p class="brand"><i aria-hidden="true"></i>SEctOr website report</p>
+${brandMark(brand, "website report")}
 <h1>${esc(d.organizationName)}</h1>
 <p class="byline">${esc(d.siteUrl)} · ${plural(d.pages.length, "page")} checked · ${esc(date)}</p>
 ${score !== null ? `<div class="score${score >= 70 ? " good" : ""}"><p class="score-num">${score}<small>out of 100</small></p><div><p class="score-say">${headline(score)}</p><p class="score-sub">${actions.length ? `We found ${plural(actions.length, "thing")} to fix. Start with the ${Math.min(3, actions.length) === 1 ? "one" : Math.min(3, actions.length)} below.` : "We found nothing that needs fixing right now."}</p></div></div>
@@ -254,7 +285,7 @@ ${SECTIONS.map((s) => {
   const list = actions.filter((a) => a.section === s.name);
   const ok = working(d, s.name);
   return `<section class="area-page" id="${s.id}"><div class="sec-head"><h2>${s.name}</h2><p class="lead">${s.intro}</p></div>
-${list.length ? `<h3>What to fix</h3><div class="fixes">${list.map(fixCard).join("")}</div>` : `<p class="empty line">${MARK_OK}Nothing to fix in this area.</p>`}
+${list.length ? `<h3>What to fix</h3><div class="fixes">${list.map((a) => fixCard(a, actions.indexOf(a), platform)).join("")}</div>` : `<p class="empty line">${MARK_OK}Nothing to fix in this area.</p>`}
 ${ok.length ? `<h3>What is already working</h3><ul class="ok-list">${ok.map((t) => `<li>${MARK_OK}<span>${t}</span></li>`).join("")}</ul>` : ""}
 <h3>The details</h3>${sectionBody(d, s.name, actions)}</section>`;
 }).join("\n")}
@@ -262,6 +293,10 @@ ${ok.length ? `<h3>What is already working</h3><ul class="ok-list">${ok.map((t) 
 <section class="todo"><div class="sec-head"><h2>Your action plan</h2><p class="lead">Every fix in one list, in the order we suggest. Print it and tick each one off. "Your web person" is whoever looks after your website.</p></div>
 ${buckets.map(([b, list]) => list.length ? `<h3>${b}</h3>${list.map((a) => `<div class="todo-row"><span class="box" aria-hidden="true"></span><div><p>${esc(a.title)}</p><p class="muted">Who: ${esc(OWNER[a.owner])}</p></div><p class="todo-time">${esc(a.effort)}</p></div>`).join("")}` : "").join("")}
 ${actions.length ? "" : `<p class="empty line">${MARK_OK}Nothing to fix right now.</p>`}</section>
+
+${howSection(d, actions, platform)}
+
+${brand.doneForYou && actions.length ? `<section class="dfy"><div class="scope"><h2>Want us to make these fixes for you?</h2><p>${esc(brand.doneForYou)}</p></div></section>` : ""}
 
 <section class="covers"><h2>What this report covers</h2><div class="scope">
 <p>This report checks how ready your website is. It does not measure your search rankings, whether AI assistants mention you, donor confidence or donations. Search performance is not connected, and donor readiness is not assessed. Talk the findings through with your team before making changes.</p>
@@ -273,6 +308,6 @@ ${d.notes.length ? `<p><strong>What we could not check</strong></p><ul>${d.notes
 ${d.pages.map((p) => `<tr><td class="url">${esc(path(p.url))}${p.status >= 400 ? ` <span class="yn">${MARK_NO}error ${p.status}</span>` : ""}</td><td>${p.title ? esc(p.title.slice(0, 70)) : yes(false)}</td><td>${yes(!!p.metaDescription)}</td><td>${yes(p.h1 === 1)}</td><td class="num">${p.words}</td></tr>`).join("")}
 </tbody></table></section>
 
-<footer>Prepared by SEctOr on ${esc(date)} for ${esc(d.organizationName)}. Speed and accessibility measured with Lighthouse and axe-core on a simulated mid-range phone. Score model ${SCORE_MODEL}.</footer>
+<footer>Prepared by ${esc(brand.name)} on ${esc(date)} for ${esc(d.organizationName)}.${brand.contact ? ` ${esc(brand.contact)}.` : ""} Speed and accessibility measured with Lighthouse and axe-core on a simulated mid-range phone. Score model ${SCORE_MODEL}.</footer>
 </main></body></html>`;
 }

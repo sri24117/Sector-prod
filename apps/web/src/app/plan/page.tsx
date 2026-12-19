@@ -26,6 +26,7 @@ import {
   StatusCell,
   PlanRequestModal,
 } from "../../lib/plans-ui";
+import { CheckoutModal, PaymentHistory, type BillingOptions } from "../../lib/checkout";
 
 interface PlanDetails {
   organizationId: string;
@@ -53,6 +54,8 @@ function PlanView({ me }: { me: Me }) {
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
   const [modalPlan, setModalPlan] = useState<Plan | null>(null);
+  const [billing, setBilling] = useState<BillingOptions | null>(null);
+  const [invoiceInstead, setInvoiceInstead] = useState(false);
 
   const guard = useGuard(setMsg);
 
@@ -67,6 +70,7 @@ function PlanView({ me }: { me: Me }) {
   }, [me]);
 
   useEffect(() => {
+    api<BillingOptions>("/billing/options").then(setBilling).catch(() => setBilling(null));
     void guard(loadPlan);
     // Initial plan load is intentionally performed once on mount
   }, []);
@@ -173,6 +177,8 @@ function PlanView({ me }: { me: Me }) {
             </div>
             {isAuditOnly && <p className="plan-credit-note small">Your one-time purchase covers the audit report and supported WordPress organization structured-data fix. Apply the paid ₹1,999 base price once to your first monthly Growth payment within 30 days of Starter payment. Operations verifies eligibility; the first eligible Growth invoice is ₹4,000 + GST, then ₹5,999/month + GST. Annual invoices are excluded.</p>}
           </Section>
+
+          <PaymentHistory />
 
           {/* Monthly Content Allowance Meter */}
           <Section title="Monthly content allowance" id="allowance">
@@ -342,17 +348,28 @@ function PlanView({ me }: { me: Me }) {
             </div>
 
             <p className="small muted" style={{ marginTop: "var(--s-3)" }}>
-              * Free plan has no time limit. Paid plans are billed by manual tax invoice with 18% GST. No credit cards or automatic debits are used.
+              * Free plan has no time limit. {billing?.onlinePayments ? "Starter and monthly Growth can be paid online through Razorpay (card, UPI or net banking), with a GST invoice straight away. Every plan can also be paid against a manual tax invoice. Nothing renews automatically." : "Paid plans are billed by manual tax invoice with 18% GST. No credit cards or automatic debits are used."}
             </p>
           </Section>
         </div>
       )}
 
-      {/* Plan Request / Change Modal (P02a) */}
-      {modalPlan && (
+      {/* Self-serve payment for Starter and monthly Growth when Razorpay is switched on; otherwise,
+          and on request, the invoice request (P02a). The owner pays; staff see the invoice path. */}
+      {modalPlan && (modalPlan === "starter" || modalPlan === "growth") && !invoiceInstead && me.role === "owner" && billing?.onlinePayments && (
+        <CheckoutModal
+          plan={modalPlan}
+          me={me}
+          options={billing}
+          onClose={() => setModalPlan(null)}
+          onInvoiceInstead={() => setInvoiceInstead(true)}
+          onPaid={() => void guard(loadPlan)}
+        />
+      )}
+      {modalPlan && !((modalPlan === "starter" || modalPlan === "growth") && !invoiceInstead && me.role === "owner" && billing?.onlinePayments) && (
         <PlanRequestModal
           plan={modalPlan}
-          onClose={() => setModalPlan(null)}
+          onClose={() => { setModalPlan(null); setInvoiceInstead(false); }}
           initialOrgName={me.organizationName}
           initialUserName={me.name}
           initialEmail={me.email}

@@ -10,7 +10,7 @@ import { hasFeature, planRequiredMessage, normalizePlan, PLAN_NAMES, type Featur
 // Visual vocabulary lives in app/globals.css (docs/design/design-system.pdf).
 
 
-export interface Me { userId: string; email: string; name: string; role: "owner" | "staff" | "viewer"; organizationId: string; organizationName: string; plan: string; websiteUrl: string | null }
+export interface Me { userId: string; email: string; name: string; role: "owner" | "staff" | "viewer"; organizationId: string; organizationName: string; plan: string; websiteUrl: string | null; platformAdmin?: boolean; readOnlyDemo?: boolean }
 
 const ROLE_LABEL = { owner: "Owner", staff: "Staff", viewer: "Viewer" } as const;
 
@@ -151,6 +151,8 @@ const NAV_PLATFORM: { href: string; label: string; icon: (p: { className?: strin
   { href: "/audits", label: "Website", icon: AuditsIcon },
   { href: "/content", label: "Content Studio", icon: ContentIcon, feature: "content" },
   { href: "/calendar", label: "Editorial Calendar", icon: CalendarIcon, feature: "content" },
+  { href: "/impact", label: "Impact & donor reports", icon: AuditsIcon, feature: "full_report" },
+  { href: "/media", label: "Design & video", icon: ContentIcon, feature: "design_video" },
   { href: "/campaigns", label: "Campaign Studio", icon: CampaignIcon, feature: "content" },
   { href: "/competitors", label: "Brand & Peers", icon: PeersIcon, feature: "research_report" },
   { href: "/ad-grants", label: "Google Ad Grants", icon: AdGrantsIcon, feature: "ad_grants" },
@@ -303,6 +305,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
 
           <div className="sidebar-nav-group">
             <span className="sidebar-group-title">Organization</span>
+            {me.platformAdmin && <Link className="sidebar-nav-item" href="/admin/ngos">Platform administration</Link>}
             {NAV_ORG.map((n) => {
               const Icon = n.icon;
               const isActive = path === n.href || path.startsWith(`${n.href}/`);
@@ -385,6 +388,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
         <main id="workspace-main" className="app-content-body" aria-busy={!!pendingHref}>
           {sessionError && <Message text="Could not refresh your session. Check your connection and try again." />}
           {process.env.NODE_ENV !== "production" && DEMO_ACCOUNTS.some((account) => account.userId === me.userId) && <aside className="workspace-demo-banner" aria-label="Demo workspace"><span><strong>Fictional {PLAN_NAMES[normalizePlan(me.plan)]} demo.</strong> Scores, stories and alerts are samples. External services need their own connections.</span><Link href="/demo">Try another plan <span aria-hidden="true">↗</span></Link></aside>}
+          {me.readOnlyDemo && <aside className="workspace-demo-banner" aria-label="Sample account"><span><strong>You&apos;re looking at a sample NGO.</strong> Everything here is fictional, and changes are switched off.</span><Link href="/signup">Try it with your own website <span aria-hidden="true">↗</span></Link></aside>}
           {children(me)}
         </main>
       </div>
@@ -808,7 +812,7 @@ export function ProposedChange({ organizationName, siteUrl }: { organizationName
   );
 }
 
-/** The four statements a person needs before handing over WordPress admin access. */
+/** The four statements a person needs before handing over WordPress access. */
 export function AccessRecord() {
   return (
     <div style={{ marginTop: "var(--s-5)" }}>
@@ -825,7 +829,8 @@ export function AccessRecord() {
         <li>Keep your application password in readable form, or show it again.</li>
       </ul>
       <p className="small" style={{ marginTop: "var(--s-4)" }}>
-        Access is one administrator-level application password. Remove it here at any time, or delete it in
+        Access is one application password for a user with only the SEctOr Connector role: it can change the
+        SEctOr organization block and nothing else on your site. Disconnect it here at any time, and delete it in
         WordPress under Users, Profile, Application Passwords.
       </p>
     </div>

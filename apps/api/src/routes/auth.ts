@@ -1,13 +1,14 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { rawDb, scopedDb, schema } from "@sector/db";
+import { platformAdmin, rawDb, scopedDb, schema } from "@sector/db";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { generateSessionToken, hashSessionToken, sessionExpiry, setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME } from "../auth/session.js";
 import { clearFailedLogins, loginBlocked, recordFailedLogin } from "../auth/login-limit.js";
 import { authenticate, logSecurityEvent } from "../auth/middleware.js";
 import { consumeResetToken, createResetToken } from "../auth/password-reset.js";
-import { sendPasswordResetEmail } from "../lib/email.js";
+import { sendPasswordResetEmail, sendWelcomeEmail } from "../lib/email.js";
+import { PITCH_DEMO } from "@sector/shared/demo";
 import { recordFunnelEvent } from "../lib/funnel.js";
 import { LEGAL_VERSION } from "../lib/legal.js";
 
@@ -122,6 +123,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
           result: "success",
         });
         if (input.fromAudit) await recordFunnelEvent({ event: "signup_from_audit", url: input.websiteUrl, organizationId: result.org.id });
+        // Best effort and not awaited: a slow or missing email provider never delays signup.
+        void sendWelcomeEmail({ userId: result.user.id, to: result.user.email, name: result.user.name, organizationName: result.org.name })
+          .catch((err) => request.log.error(err, "welcome email failed"));
 
         return reply.status(201).send({
           organizationId: result.org.id,
@@ -236,6 +240,24 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(200).send({ message: "Your password has been changed. Log in with your new password." });
   });
 
+  // One click into the shared, read-only sales demo (lib/seed-pitch-demo.ts). Off unless
+  // PITCH_DEMO_ENABLED=true. Opens only the fixed demo identity, and only while its organization is
+  // still flagged read-only, so this can never sign anyone in to a real organization.
+  app.post("/auth/demo", { config: { rateLimit: { max: 20, timeWindow: "10 minutes" } } }, async (_request, reply) => {
+    if (process.env.PITCH_DEMO_ENABLED !== "true") return reply.status(404).send({ error: "demo_unavailable", message: "The sample account isn't switched on." });
+    const [org] = await rawDb.select().from(schema.organizations).where(eq(schema.organizations.id, PITCH_DEMO.organizationId)).limit(1);
+    const members = await rawDb.select().from(schema.memberships).where(eq(schema.memberships.userId, PITCH_DEMO.userId));
+    if (!org?.readOnlyDemo || members.length !== 1 || members[0]!.organizationId !== org.id) {
+      await logSecurityEvent({ action: "pitch_demo_refused", result: "error", detail: "demo not seeded or not read-only" });
+      return reply.status(404).send({ error: "demo_unavailable", message: "The sample account hasn't been set up yet." });
+    }
+    const token = generateSessionToken();
+    await rawDb.insert(schema.sessions).values({ userId: PITCH_DEMO.userId, tokenHash: hashSessionToken(token), expiresAt: new Date(Date.now() + 4 * 3_600_000) });
+    setSessionCookie(reply, token);
+    await logSecurityEvent({ organizationId: org.id, userId: PITCH_DEMO.userId, action: "pitch_demo_opened", result: "success" });
+    return reply.status(200).send({ organizationName: org.name });
+  });
+
   app.post("/auth/logout", async (request, reply) => {
     const token = request.cookies[SESSION_COOKIE_NAME];
     if (token) {
@@ -264,6 +286,8 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       organizationName: org.name,
       plan: org.plan,
       websiteUrl: profile?.websiteUrl ?? null,
+      readOnlyDemo: org.readOnlyDemo,
+      platformAdmin: await platformAdmin.isAdmin(user.id),
     });
   });
 }
