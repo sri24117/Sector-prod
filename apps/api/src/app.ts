@@ -31,6 +31,7 @@ import { registerCompetitorRoutes, type BrandInspector } from "./routes/competit
 import { registerBillingRoutes } from "./routes/billing.js";
 import type { RazorpayGateway } from "@sector/connectors";
 import type { BillingConfig } from "./lib/billing.js";
+import { registerPlatformAdminRoutes } from "./routes/platform-admin.js";
 
 // Single place the server is assembled, so tests exercise the exact production wiring.
 export async function buildApp(opts: { logger?: boolean; adsGateway?: GoogleAdsGateway; llmProvider?: LlmProvider; reportQueue?: ReportQueue; researchQueue?: ResearchQueue; postiz?: PostizGateway; deliveries?: DeliveryStore; brandInspector?: BrandInspector; razorpay?: RazorpayGateway; billingConfig?: BillingConfig } = {}): Promise<FastifyInstance> {
@@ -73,5 +74,6 @@ export async function buildApp(opts: { logger?: boolean; adsGateway?: GoogleAdsG
   await registerCampaignRoutes(app, opts);
   await registerCompetitorRoutes(app, opts.brandInspector);
   await registerResearchAuditRoutes(app, opts.researchQueue);
+  await registerPlatformAdminRoutes(app);
   return app;
 }

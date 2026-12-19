@@ -21,7 +21,8 @@
     "confirm-fcra": "tsx node_modules/@sector/db/src/confirm-fcra.ts",
     "set-plan": "tsx src/scripts/set-plan.ts",
     "plan-request": "tsx src/scripts/plan-requests.ts",
-    "research-release": "tsx src/scripts/research-release.ts"
+    "research-release": "tsx src/scripts/research-release.ts",
+    "platform-admin": "tsx src/scripts/platform-admin.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.2",

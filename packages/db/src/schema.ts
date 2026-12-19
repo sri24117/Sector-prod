@@ -100,6 +100,17 @@ export const sessions = pgTable(
   (table) => [index("sessions_user_idx").on(table.userId), index("sessions_expires_idx").on(table.expiresAt)],
 );
 
+// Platform operators (SEctOr staff) who may open the cross-organization admin panel
+// (docs/plans/feature-spec-platform-admin-ngo-ranking.md). Deliberately NOT a membership role:
+// these users keep their one normal membership and every org-facing route stays scoped to it.
+// Rows are written only by the internal ops script apps/api/src/scripts/platform-admin.ts,
+// never by an HTTP route.
+export const platformAdmins = pgTable("platform_admins", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  grantedBy: text("granted_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Team invitations (Slice 4). Only SHA-256 hash of the invite token is stored.
 export const invitations = pgTable(
   "invitations",
