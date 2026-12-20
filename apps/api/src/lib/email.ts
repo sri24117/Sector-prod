@@ -293,6 +293,28 @@ export async function sendPaymentProblemEmail(
 }
 
 /** Right after signup: one link straight to the first audit. */
+/**
+ * Tells an account holder that someone tried to sign up with their email. The person signing up sees
+ * only a neutral message. Same key within an hour, so repeated attempts send one email.
+ */
+export async function sendDuplicateSignupEmail(input: { userId: string; to: string; name: string }, deps: { transport?: EmailTransport | null; appUrl?: string; now?: Date } = {}): Promise<boolean> {
+  const transport = deps.transport === undefined ? emailTransportFromEnv() : deps.transport;
+  if (!transport) return false;
+  const login = appLink("/login", deps.appUrl), reset = appLink("/forgot-password", deps.appUrl);
+  await transport.send({
+    to: input.to,
+    subject: "You already have a SEctOr account",
+    text: [`Hi ${input.name},`, "", "Someone tried to create a SEctOr account with this email address. You already have one, so nothing was created or changed.",
+      `If it was you, log in: ${login}`, `Forgotten your password? Choose a new one: ${reset}`, "", "If it wasn't you, you can ignore this email.", "", "SEctOr"].join("\n"),
+    html: [WRAP_START, `<p>Hi ${escapeHtml(input.name)},</p>`,
+      "<p>Someone tried to create a SEctOr account with this email address. You already have one, so nothing was created or changed.</p>",
+      button(login, "Log in"), `<p>Forgotten your password? <a href="${reset}">Choose a new one</a>.</p>`,
+      "<p>If it wasn&apos;t you, you can ignore this email.</p>", "<p>SEctOr</p></div>"].join(""),
+    idempotencyKey: `duplicate-signup:${input.userId}:${(deps.now ?? new Date()).toISOString().slice(0, 13)}`,
+  });
+  return true;
+}
+
 export async function sendWelcomeEmail(input: { userId: string; to: string; name: string; organizationName: string }, deps: { transport?: EmailTransport | null; appUrl?: string } = {}): Promise<boolean> {
   const transport = deps.transport === undefined ? emailTransportFromEnv() : deps.transport;
   if (!transport) return false;

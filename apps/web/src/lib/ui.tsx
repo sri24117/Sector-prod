@@ -127,7 +127,7 @@ export function Wordmark() {
   return <Link className="wordmark wordmark-brand" href="/" aria-label="SEctOr home"><BrandMark size={22} /><span>SEctOr</span></Link>;
 }
 
-const NAV_PLATFORM: { href: string; label: string; icon: (p: { className?: string }) => JSX.Element; feature?: Feature }[] = [
+const NAV_PLATFORM: { href: string; label: string; icon: (p: { className?: string }) => ReactElement; feature?: Feature }[] = [
   { href: "/dashboard", label: "Team home", icon: DashboardIcon },
   { href: "/audits", label: "Website", icon: AuditsIcon },
   { href: "/content", label: "Posts & emails", icon: ContentIcon, feature: "social_posts" },
@@ -433,7 +433,7 @@ export function scoreTone(value: number): "good" | "fair" | "low" {
 export function Score({ value, animate = true, label = "Score", size = "lg" }: { value: number | null; animate?: boolean; label?: string; size?: "lg" | "sm" }) {
   const target = value ?? 0;
   const [shown, setShown] = useState(animate ? 0 : target);
-  const frame = useRef<number>();
+  const frame = useRef<number | undefined>(undefined);
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!animate || reduce || value === null) { setShown(target); return; }
@@ -761,7 +761,7 @@ export function AuditMap<T extends FindingLike>({ items, fix, autoFix, proposed,
  */
 export function ProposedChange({ organizationName, siteUrl }: { organizationName: string; siteUrl: string }) {
   const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
   const absolute = /^https?:\/\//.test(siteUrl) ? siteUrl : `https://${siteUrl}`;

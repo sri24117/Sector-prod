@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { planInForce, rawDb, schema } from "@sector/db";
+import { describeError, planInForce, rawDb, schema } from "@sector/db";
 import { isRazorpayTestKey, razorpayGateway, type RazorpayGateway, type RazorpayPayment } from "@sector/connectors";
 import { PLAN_NAMES, normalizePlan, planRank, type BillingCycle, type Plan } from "@sector/shared/plans";
 import { financialYear, gstBreakdown, gstStateName, invoiceNumber, isSelfServePurchase, isValidGstin } from "@sector/shared/billing";
@@ -213,7 +213,7 @@ export async function settlePayment(input: { orderId: string; payment: RazorpayP
     // changed in the meantime, an amount mismatch) leaves the payment for a person to resolve:
     // activate by hand with the ops script, or refund in the Razorpay dashboard.
     const paymentRowId = error instanceof SettleReview ? error.paymentRowId : null;
-    const reason = error instanceof Error ? error.message : "Activation failed.";
+    const reason = describeError(error);
     const [row] = paymentRowId
       ? await rawDb.select().from(schema.payments).where(eq(schema.payments.id, paymentRowId))
       : await rawDb.select().from(schema.payments).where(and(eq(schema.payments.provider, "razorpay"), eq(schema.payments.providerOrderId, input.orderId)));

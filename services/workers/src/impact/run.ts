@@ -1,4 +1,4 @@
-import { scopedDb } from "@sector/db";
+import { describeError, scopedDb } from "@sector/db";
 import type { ImpactSnapshot } from "@sector/shared/impact";
 import { startGuardedProxy } from "../report/proxy.js";
 import { launchBrowser, renderPdf } from "../report/collect.js";
@@ -34,7 +34,7 @@ export async function runImpactReportJob(job: { reportId: string; organizationId
       await proxy.close().catch(() => undefined);
     }
   } catch (err) {
-    console.error(`impact report ${job.reportId} failed:`, err instanceof Error ? err.message : err);
+    console.error(`impact report ${job.reportId} failed:`, describeError(err));
     await db.impact.reports.update(job.reportId, { status: "failed", error: "We could not finish this report. Try again in a few minutes.", finishedAt: new Date() });
   }
 }

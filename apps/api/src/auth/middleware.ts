@@ -67,6 +67,7 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
     .limit(1);
 
   if (!session || session.expiresAt.getTime() < Date.now()) {
+    if (session) await rawDb.delete(schema.sessions).where(eq(schema.sessions.id, session.id)); // expired: no reason to keep it
     await logSecurityEvent({ action: "session_invalid_or_expired", result: "denied" });
     return reply.status(401).send({ error: "unauthenticated", message: "Session expired or invalid." });
   }

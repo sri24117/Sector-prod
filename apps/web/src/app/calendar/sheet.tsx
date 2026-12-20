@@ -17,7 +17,7 @@ const channelName = (key: string) => CHANNELS[key as keyof typeof CHANNELS] ?? k
 /** One day, styled as a leaf from a tear-off calendar. Planning, editing and removing all happen here. */
 export function DaySheet({ date, today, isNext, day, canWrite, canDesign, assets, form, editing, busy, message, ok, sheetRef, onForm, onSave, onCancel, onPlan, onEdit, onRemove }: {
   date: string; today: string; isNext: boolean; day: Day; canWrite: boolean; canDesign: boolean; assets: Asset[];
-  form: Form | null; editing: boolean; busy: boolean; message: string | null; ok: string | null; sheetRef: RefObject<HTMLElement>;
+  form: Form | null; editing: boolean; busy: boolean; message: string | null; ok: string | null; sheetRef: RefObject<HTMLElement | null>;
   onForm: (form: Form) => void; onSave: () => void; onCancel: () => void;
   onPlan: (slot?: CalendarSlot) => void; onEdit: (item: Item) => void; onRemove: (item: Item) => void;
 }) {

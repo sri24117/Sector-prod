@@ -1,4 +1,4 @@
-import { planInForce, rawDb, schema, scopedDb } from "@sector/db";
+import { describeError, planInForce, rawDb, schema, scopedDb } from "@sector/db";
 import { runAudit } from "@sector/crawler";
 import { DEFAULT_PLAN_CONFIGS, billingPeriodStart, normalizePlan, parsePlanLimits, type PlanLimits } from "@sector/shared/plans";
 
@@ -38,7 +38,7 @@ export async function runMonthlyRefresh(now = new Date(), audit: typeof runAudit
       refreshed++;
     } catch (err) {
       failed++; // one organization's failure never blocks the others
-      console.error(`monthly refresh failed for ${org.id}:`, err instanceof Error ? err.message : String(err));
+      console.error(`monthly refresh failed for ${org.id}:`, describeError(err));
     }
   }
   return { refreshed, failed };
