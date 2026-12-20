@@ -144,3 +144,20 @@ it("redacts declared short names from every provider-bound field, including bran
   expect(prompts.at(-1)).not.toMatch(/\bLi\b|\bNa\b/);
   expect(systems.at(-1)).not.toMatch(/\bLi\b|\bNa\b/);
 });
+
+describe("long and cut-off drafts", () => {
+  const answer = (body: object) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+  it("leaves room for a full draft, and never returns one that was cut off or declined", async () => {
+    const llm = anthropicProvider("KEY", "m-1");
+    try {
+      answer({ content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" });
+      await llm.complete({ system: "S", prompt: "P" });
+      const body = JSON.parse((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body as string) as { max_tokens: number };
+      expect(body.max_tokens).toBeGreaterThanOrEqual(8000);
+      for (const stop_reason of ["max_tokens", "refusal"]) {
+        answer({ content: [{ type: "text", text: "Last winter you helped us sh" }], stop_reason });
+        await expect(llm.complete({ system: "S", prompt: "P" })).rejects.toThrow(stop_reason);
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

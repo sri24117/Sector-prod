@@ -28,6 +28,9 @@ export class NotConfiguredError extends Error {
   constructor() { super("No LLM provider is configured (set LLM_PROVIDER, ANTHROPIC_API_KEY, LLM_MODEL)."); this.name = "NotConfiguredError"; }
 }
 
+/** Current Claude models think before they write, and that counts towards the limit too. */
+const DEFAULT_MAX_TOKENS = 8000;
+
 export function anthropicProvider(apiKey: string, model: string): LlmProvider {
   return {
     async complete({ system, prompt, maxTokens, schema, pdf }) {
@@ -35,13 +38,13 @@ export function anthropicProvider(apiKey: string, model: string): LlmProvider {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model, max_tokens: maxTokens ?? 1500, system, messages: [{ role: "user", content }], ...(schema ? { output_config: { format: { type: "json_schema", schema } } } : {}) }),
-        signal: AbortSignal.timeout(schema || pdf ? 120_000 : 60_000),
+        body: JSON.stringify({ model, max_tokens: maxTokens ?? DEFAULT_MAX_TOKENS, system, messages: [{ role: "user", content }], ...(schema ? { output_config: { format: { type: "json_schema", schema } } } : {}) }),
+        signal: AbortSignal.timeout(120_000),
       });
       if (!res.ok) throw new Error(`LLM provider returned ${res.status}`); // body deliberately not echoed
       const data = (await res.json()) as { content?: { type: string; text?: string }[]; model?: string; stop_reason?: string };
-      // A cut-off or declined reply is not valid JSON, so say so instead of failing on the parse.
-      if (schema && (data.stop_reason === "max_tokens" || data.stop_reason === "refusal")) throw new Error(`LLM provider stopped early: ${data.stop_reason}`);
+      // A reply that was cut off or declined can look like a finished draft, so it is never returned.
+      if (data.stop_reason === "max_tokens" || data.stop_reason === "refusal") throw new Error(`LLM provider stopped early: ${data.stop_reason}`);
       const text = (data.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
       if (!text) throw new Error("LLM provider returned no text");
       return { text, model: data.model ?? model };
