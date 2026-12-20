@@ -485,7 +485,7 @@ export interface FindingLike { checkId: string; passed: boolean; detail: string;
 
 const copy = (f: FindingLike) => checkCopy(f.checkId);
 
-const JOURNEY = ["Check your site", "See what to fix", "Create account and connect", "Fix and re-check"];
+const JOURNEY = ["Check your site", "See what to fix", "Open your workspace", "Fix and re-check"];
 
 /** Four-step progress strip (spec 2026-10-04 section 1). Collapses to "Step n of 4" on phones. */
 export function JourneySteps({ current }: { current: 1 | 2 | 3 | 4 }) {
@@ -612,7 +612,7 @@ export function AuditMap<T extends FindingLike>({ items, fix, autoFix, proposed,
   autoFix?: boolean;
   proposed?: { organizationName: string; siteUrl: string };
   level?: 2 | 3;
-  /** "columns" needs ~880px of container (the signed-in page); the 560px public column stacks. */
+  /** "columns" sits side by side from 860px of container (the signed-in page) and stacks below that. */
   layout?: "stacked" | "columns";
 }) {
   const ordered = sortByImpact(items);
@@ -634,12 +634,12 @@ export function AuditMap<T extends FindingLike>({ items, fix, autoFix, proposed,
 
   function choose(checkId: string) {
     setSelectedId(checkId);
-    if (typeof window === "undefined" || !sheetRef.current) return;
-    // With the sheet below the register (stacked, or a narrow screen) bring it into view.
-    const wide = window.matchMedia("(min-width: 880px)").matches;
-    if (wide && layout === "columns") return;
+    const sheet = sheetRef.current, register = sheet?.previousElementSibling;
+    if (!sheet || !register) return;
+    // With the sheet below the register (stacked, or a narrow container) bring it into view.
+    if (sheet.getBoundingClientRect().left >= register.getBoundingClientRect().right) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    sheetRef.current.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    sheet.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
@@ -659,95 +659,97 @@ export function AuditMap<T extends FindingLike>({ items, fix, autoFix, proposed,
   }
 
   return (
-    <div className={layout === "columns" ? "audit-map audit-map--columns" : "audit-map"}>
-      <div className="audit-map-register">
-        <p className="audit-map-label" id={labelId}>All seven checks</p>
-        <div
-          className="check-register"
-          role="tablist"
-          aria-orientation="vertical"
-          aria-labelledby={labelId}
-          onKeyDown={onKeyDown}
-        >
-          {ordered.map((f) => {
-            const selected = f.checkId === active.checkId;
-            const w = pointsFor(f);
-            return (
-              <button
-                key={f.checkId}
-                id={tabId(f.checkId)}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={panelId}
-                tabIndex={selected ? 0 : -1}
-                className="check-tab"
-                onClick={() => choose(f.checkId)}
-              >
-                <Mark passed={f.passed} />
-                <span className="check-tab-body">
-                  <span className="check-title">{copy(f).title}</span>
-                  <span className="check-meta">
-                    <span>{f.passed ? `${w} of ${w}` : `0 of ${w}`} points</span>
-                    <span className="check-track" style={{ width: w * 3 }} aria-hidden="true">
-                      <span className="check-fill" style={{ width: f.passed ? "100%" : "0%" }} />
+    <div className="audit-map-frame">
+      <div className={layout === "columns" ? "audit-map audit-map--columns" : "audit-map"}>
+        <div className="audit-map-register">
+          <p className="audit-map-label" id={labelId}>All seven checks</p>
+          <div
+            className="check-register"
+            role="tablist"
+            aria-orientation="vertical"
+            aria-labelledby={labelId}
+            onKeyDown={onKeyDown}
+          >
+            {ordered.map((f) => {
+              const selected = f.checkId === active.checkId;
+              const w = pointsFor(f);
+              return (
+                <button
+                  key={f.checkId}
+                  id={tabId(f.checkId)}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={panelId}
+                  tabIndex={selected ? 0 : -1}
+                  className="check-tab"
+                  onClick={() => choose(f.checkId)}
+                >
+                  <Mark passed={f.passed} />
+                  <span className="check-tab-body">
+                    <span className="check-title">{copy(f).title}</span>
+                    <span className="check-meta">
+                      <span>{f.passed ? `${w} of ${w}` : `0 of ${w}`} points</span>
+                      <span className="check-track" style={{ width: w * 3 }} aria-hidden="true">
+                        <span className="check-fill" style={{ width: f.passed ? "100%" : "0%" }} />
+                      </span>
                     </span>
                   </span>
-                </span>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
 
-      <div
-        ref={sheetRef}
-        id={panelId}
-        role="tabpanel"
-        aria-labelledby={tabId(active.checkId)}
-        className="check-sheet"
-      >
-        <div className="card-head" style={{ alignItems: "flex-start" }}>
-          <Heading className="check-sheet-title">{c.title}</Heading>
-          <p className="check-sheet-status">
-            <Mark passed={active.passed} />
-            <span>{active.passed ? "Passed" : "Needs attention"}</span>
+        <div
+          ref={sheetRef}
+          id={panelId}
+          role="tabpanel"
+          aria-labelledby={tabId(active.checkId)}
+          className="check-sheet"
+        >
+          <div className="card-head" style={{ alignItems: "flex-start" }}>
+            <Heading className="check-sheet-title">{c.title}</Heading>
+            <p className="check-sheet-status">
+              <Mark passed={active.passed} />
+              <span>{active.passed ? "Passed" : "Needs attention"}</span>
+            </p>
+          </div>
+
+          <p className="small" style={{ marginTop: "var(--s-2)" }}>
+            {active.passed ? weight : 0} of {weight} points
           </p>
+
+          <p className="prose" style={{ marginTop: "var(--s-4)" }}>{active.passed ? c.passed : c.failed}</p>
+
+          {!active.passed && c.why && (
+            <div className="check-sheet-why">
+              <p className="check-field-label">Why it matters</p>
+              <p className="prose" style={{ marginTop: "var(--s-1)" }}>{c.why}</p>
+            </div>
+          )}
+
+          {!active.passed && (
+            <div className="check-fields">
+              <div>
+                <p className="check-field-label">Effort</p>
+                <p className="check-field-value">{weFixIt ? "We can do it for you" : c.effort}</p>
+              </div>
+              <div>
+                <p className="check-field-label">Method</p>
+                <p className="check-field-value">{active.checkId === "schema" ? (autoFix ? "WordPress fix" : "Manual or WordPress") : "Manual steps"}</p>
+              </div>
+            </div>
+          )}
+
+          {proposed && active.checkId === "schema" && !active.passed && (
+            <ProposedChange organizationName={proposed.organizationName} siteUrl={proposed.siteUrl} />
+          )}
+
+          {fix && !active.passed && <div className="insight-action">{fix(active)}</div>}
+
+          <p className="finding-tech" style={{ marginTop: "var(--s-4)" }}>Technical detail: {active.detail}</p>
         </div>
-
-        <p className="small" style={{ marginTop: "var(--s-2)" }}>
-          {active.passed ? weight : 0} of {weight} points
-        </p>
-
-        <p className="prose" style={{ marginTop: "var(--s-4)" }}>{active.passed ? c.passed : c.failed}</p>
-
-        {!active.passed && c.why && (
-          <div className="check-sheet-why">
-            <p className="check-field-label">Why it matters</p>
-            <p className="prose" style={{ marginTop: "var(--s-1)" }}>{c.why}</p>
-          </div>
-        )}
-
-        {!active.passed && (
-          <div className="check-fields">
-            <div>
-              <p className="check-field-label">Effort</p>
-              <p className="check-field-value">{weFixIt ? "We can do it for you" : c.effort}</p>
-            </div>
-            <div>
-              <p className="check-field-label">Method</p>
-              <p className="check-field-value">{active.checkId === "schema" ? (autoFix ? "WordPress fix" : "Manual or WordPress") : "Manual steps"}</p>
-            </div>
-          </div>
-        )}
-
-        {proposed && active.checkId === "schema" && !active.passed && (
-          <ProposedChange organizationName={proposed.organizationName} siteUrl={proposed.siteUrl} />
-        )}
-
-        {fix && !active.passed && <div className="insight-action">{fix(active)}</div>}
-
-        <p className="finding-tech" style={{ marginTop: "var(--s-4)" }}>Technical detail: {active.detail}</p>
       </div>
     </div>
   );

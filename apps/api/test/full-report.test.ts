@@ -127,6 +127,29 @@ describe("full report", () => {
     expect(again.json().error).toBe("report_in_progress");
   });
 
+  it("an interrupted report ends as failed, only for its own organization, and does not use up the plan", async () => {
+    const C = await signup("Interrupted NGO", "c@interrupted.org", siteUrl);
+    await rawDb.update(schema.organizations).set({ plan: "starter" }).where(eq(schema.organizations.id, C.orgId));
+    await scopedDb(C.orgId).siteVerification.ensure("127.0.0.1"); await scopedDb(C.orgId).siteVerification.markVerified("meta");
+    const ago = (min: number) => new Date(Date.now() - min * 60_000);
+    const add = (orgId: string, userId: string, min: number) => rawDb.insert(schema.reports).values({ organizationId: orgId, siteUrl, createdBy: userId, status: "running", createdAt: ago(min) }).returning().then((r) => r[0]!);
+    const other = await add(B.orgId, B.userId, 45);
+    for (const min of [45, 50, 55]) await add(C.orgId, C.userId, min); // the whole Starter allowance, all interrupted
+    const recent = await add(C.orgId, C.userId, 5);
+
+    const listed = (await call(C.cookie, "GET", "/reports")).json() as { id: string; status: string; error: string | null }[];
+    expect(listed.filter((r) => r.status === "failed")).toHaveLength(3);
+    expect(listed.find((r) => r.status === "failed")!.error).toContain("interrupted");
+    expect(listed.find((r) => r.id === recent.id)!.status).toBe("running");
+    const [untouched] = await rawDb.select().from(schema.reports).where(eq(schema.reports.id, other.id));
+    expect(untouched!.status).toBe("running");
+
+    await rawDb.delete(schema.reports).where(eq(schema.reports.id, recent.id));
+    await rawDb.update(schema.reports).set({ status: "running", error: null, finishedAt: null }).where(eq(schema.reports.organizationId, C.orgId));
+    expect((await call(C.cookie, "POST", "/reports")).statusCode).toBe(202);
+    await rawDb.delete(schema.reports).where(eq(schema.reports.id, other.id));
+  });
+
   it("finished reports are served only to their own organization, with a strict CSP", async () => {
     const [r] = await rawDb.select().from(schema.reports).where(eq(schema.reports.organizationId, A.orgId));
     await scopedDb(A.orgId).reports.update(r!.id, { status: "done", html: "<html><body><h1>Report</h1></body></html>", pdf: Buffer.from("%PDF-1.4 test"), finishedAt: new Date() });

@@ -27,6 +27,8 @@ export interface LighthouseResult {
   scores: { performance: number; seo: number; accessibility: number; bestPractices: number }; // 0-100
   metrics: { lcpMs?: number; cls?: number; tbtMs?: number };
   failed: { id: string; title: string }[];
+  /** The page stayed blank to the first run (content fades in), so this was measured with animations off. */
+  animationsOff?: boolean;
 }
 
 export interface AxeViolation { id: string; impact: "minor" | "moderate" | "serious" | "critical" | null; help: string; nodes: number }

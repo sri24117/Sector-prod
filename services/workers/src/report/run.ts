@@ -63,7 +63,7 @@ export async function runReportJob(job: { reportId: string; organizationId: stri
       actions: { doFirst: actions.filter((a) => bucketOf(a) === "Do first").length, thisMonth: actions.filter((a) => bucketOf(a) === "This month").length, later: actions.filter((a) => bucketOf(a) === "Later").length },
       topActions: actions.slice(0, 3).map((a) => a.title),
     };
-    await db.reports.update(job.reportId, { status: "done", summary, html, pdf, finishedAt: new Date() });
+    await db.reports.update(job.reportId, { status: "done", error: null, summary, html, pdf, finishedAt: new Date() });
     log("done");
   } catch (err) {
     const msg = controller.signal.aborted

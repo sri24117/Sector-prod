@@ -1,5 +1,5 @@
 import { createServer, request as httpRequest, type IncomingMessage } from "node:http";
-import { connect, isIP, type Socket } from "node:net";
+import { connect, isIP, type LookupFunction, type Socket } from "node:net";
 import { lookup } from "node:dns/promises";
 import type { AddressInfo } from "node:net";
 import { isPrivateAddress } from "@sector/shared/net-guard";
@@ -8,26 +8,37 @@ import { isPrivateAddress } from "@sector/shared/net-guard";
 // Chromium resolves DNS itself, so the undici guard cannot protect it; instead
 // Chromium (and Lighthouse's Chromium) are started with --proxy-server pointing
 // here, and this proxy resolves every host, refuses private/internal answers,
-// and connects to the exact address it checked.
+// and connects only to the addresses it checked.
 
 type Resolver = (host: string) => Promise<{ address: string; family: number }[]>;
 export interface GuardedProxy { port: number; url: string; close(): Promise<void> }
 
 const WEB_PORTS = [80, 443, 8080, 8443];
 
+type Address = { address: string; family: number };
+/**
+ * Dial options that can only reach `addrs`, the addresses already checked: Node asks this lookup instead of DNS.
+ * A site may list an address that does not answer (often IPv6), so the others are tried before giving up.
+ */
+const dial = (addrs: Address[]) => ({
+  lookup: ((_host, options, cb) => (options.all ? cb(null, addrs) : cb(null, addrs[0]!.address, addrs[0]!.family))) as LookupFunction,
+  autoSelectFamily: true,
+  autoSelectFamilyAttemptTimeout: 3_000, // Node's 250 ms default gives up on slow but working hosts
+});
+
 export async function startGuardedProxy(opts: { allowPrivate?: boolean; resolve?: Resolver; allowPorts?: number[] } = {}): Promise<GuardedProxy> {
   const allowPrivate = opts.allowPrivate ?? process.env.ALLOW_PRIVATE_TARGETS === "1";
   const resolve: Resolver = opts.resolve ?? ((h) => lookup(h, { all: true, verbatim: true }));
   const ports = new Set([...WEB_PORTS, ...(opts.allowPorts ?? [])]);
 
-  /** The address to dial, or null when the target must be refused. */
-  async function pick(host: string, port: number): Promise<{ address: string; family: number } | null> {
+  /** The addresses that may be dialled (IPv4 first), or null when the target must be refused. */
+  async function pick(host: string, port: number): Promise<Address[] | null> {
     if (!ports.has(port)) return null;
     const bare = host.replace(/^\[|\]$/g, "");
     const addrs = isIP(bare) ? [{ address: bare, family: isIP(bare) }] : await resolve(bare).catch(() => []);
     if (!addrs.length) return null;
     if (!allowPrivate && addrs.some((a) => isPrivateAddress(a.address))) return null;
-    return addrs[0]!;
+    return [...addrs].sort((a, b) => a.family - b.family);
   }
 
   const server = createServer(async (req, res) => {
@@ -36,9 +47,9 @@ export async function startGuardedProxy(opts: { allowPrivate?: boolean; resolve?
     try { url = new URL(req.url ?? ""); } catch { res.writeHead(400).end(); return; }
     if (url.protocol !== "http:") { res.writeHead(400).end(); return; }
     const port = Number(url.port || 80);
-    const addr = await pick(url.hostname, port);
-    if (!addr) { res.writeHead(403, { "content-type": "text/plain" }).end("Blocked by SEctOr: private or non-web address"); return; }
-    const upstream = httpRequest({ host: addr.address, family: addr.family, port, method: req.method, path: url.pathname + url.search, headers: { ...req.headers, host: url.host } }, (up) => {
+    const addrs = await pick(url.hostname, port);
+    if (!addrs) { res.writeHead(403, { "content-type": "text/plain" }).end("Blocked by SEctOr: private or non-web address"); return; }
+    const upstream = httpRequest({ host: url.hostname.replace(/^\[|\]$/g, ""), ...dial(addrs), port, method: req.method, path: url.pathname + url.search, headers: { ...req.headers, host: url.host } }, (up) => {
       res.writeHead(up.statusCode ?? 502, up.headers);
       up.pipe(res);
     });
@@ -56,10 +67,10 @@ export async function startGuardedProxy(opts: { allowPrivate?: boolean; resolve?
     track(client);
     client.on("error", () => client.destroy());
     const m = (req.url ?? "").match(/^(\[[^\]]+\]|[^:]+):(\d+)$/);
-    const addr = m ? await pick(m[1]!, Number(m[2])) : null;
-    if (!m || !addr) { client.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"); return; }
+    const addrs = m ? await pick(m[1]!, Number(m[2])) : null;
+    if (!m || !addrs) { client.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"); return; }
     if (client.destroyed) return;
-    const upstream = connect({ host: addr.address, port: Number(m[2]), family: addr.family }, () => {
+    const upstream = connect({ host: m[1]!.replace(/^\[|\]$/g, ""), port: Number(m[2]), ...dial(addrs) }, () => {
       client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head.length) upstream.write(head);
       upstream.pipe(client); client.pipe(upstream);

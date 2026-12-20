@@ -36,7 +36,7 @@ export class WordPressError extends Error {
 
 // Redirects are never followed: that would forward the Basic-auth header to another host.
 // Instead tell the user which address to connect with (typically apex -> www, http -> https).
-async function wpFetch(url: string, init: { method?: string; headers?: Record<string, string>; body?: string }) {
+async function requestWordPress(url: string, init: { method?: string; headers?: Record<string, string>; body?: string }) {
   // Guarded agent: the site address is user-supplied, so every connection is SSRF-checked on the IP dialled.
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "manual", dispatcher: guardedAgent() });
   const location = res.headers.get("location");
@@ -46,6 +46,19 @@ async function wpFetch(url: string, init: { method?: string; headers?: Record<st
     throw new WordPressError(`This site redirects to ${siteRoot} — connect using that address instead.`, res.status);
   }
   return res;
+}
+
+// WordPress with plain permalinks exposes REST routes through index.php.
+async function wpFetch(url: string, init: Parameters<typeof requestWordPress>[1]) {
+  const response = await requestWordPress(url, init);
+  if (response.status !== 404) return response;
+  const fallback = new URL(url);
+  const marker = fallback.pathname.lastIndexOf("/wp-json/");
+  if (marker < 0) return response;
+  fallback.searchParams.set("rest_route", fallback.pathname.slice(marker + "/wp-json".length));
+  fallback.pathname = fallback.pathname.slice(0, marker) + "/index.php";
+  await response.body?.cancel();
+  return requestWordPress(fallback.href, init);
 }
 
 // 0.3.0 is the first plugin version with the limited "SEctOr Connector" role. Older versions

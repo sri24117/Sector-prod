@@ -35,6 +35,13 @@ function counterFilter(counter: "posts" | "email_campaigns") {
   return counter === "email_campaigns" ? eq(schema.contentAssets.kind, "email_campaign") : ne(schema.contentAssets.kind, "email_campaign");
 }
 
+// A report takes at most 8 minutes, so one still unfinished after 30 was interrupted (the worker restarted
+// mid-job). Ending it lets the customer try again, and failed reports do not count towards the plan.
+const failInterruptedReports = (db: Pick<typeof rawDb, "update">, organizationId: string) =>
+  db.update(schema.reports)
+    .set({ status: "failed", error: "This report was interrupted before it finished. It does not count towards your plan. Create it again.", finishedAt: new Date() })
+    .where(and(eq(schema.reports.organizationId, organizationId), inArray(schema.reports.status, ["queued", "running"]), lte(schema.reports.createdAt, new Date(Date.now() - 30 * 60_000))));
+
 export function scopedDb(organizationId: string) {
   if (!organizationId) {
     throw new Error("scopedDb() requires a non-empty organizationId");
@@ -338,6 +345,7 @@ export function scopedDb(organizationId: string) {
     reports: {
       admit: (data: { siteUrl: string; createdBy: string }, dailyLimit: number, totalLimit: number | null = null) => rawDb.transaction(async (tx) => {
         await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
+        await failInterruptedReports(tx, organizationId); // otherwise they would use up the plan's allowance
         const rows = await tx.select({ status: schema.reports.status, createdAt: schema.reports.createdAt }).from(schema.reports)
           .where(and(eq(schema.reports.organizationId, organizationId), gt(schema.reports.createdAt, new Date(Date.now() - 86_400_000))));
         if (rows.some((r) => ["queued", "running"].includes(r.status) && r.createdAt.getTime() > Date.now() - 15 * 60_000)) return { error: "report_in_progress" } as const;
@@ -354,8 +362,11 @@ export function scopedDb(organizationId: string) {
       create: (data: { siteUrl: string; createdBy: string }) =>
         rawDb.insert(schema.reports).values({ ...data, organizationId }).returning({ id: schema.reports.id, status: schema.reports.status, siteUrl: schema.reports.siteUrl, createdAt: schema.reports.createdAt }).then((r) => r[0]!),
       // Listing never loads the heavy html/pdf columns.
-      list: () => rawDb.select({ id: schema.reports.id, siteUrl: schema.reports.siteUrl, status: schema.reports.status, error: schema.reports.error, summary: schema.reports.summary, createdAt: schema.reports.createdAt, finishedAt: schema.reports.finishedAt })
-        .from(schema.reports).where(eq(schema.reports.organizationId, organizationId)).orderBy(desc(schema.reports.createdAt)).limit(50),
+      list: async () => {
+        await failInterruptedReports(rawDb, organizationId);
+        return rawDb.select({ id: schema.reports.id, siteUrl: schema.reports.siteUrl, status: schema.reports.status, error: schema.reports.error, summary: schema.reports.summary, createdAt: schema.reports.createdAt, finishedAt: schema.reports.finishedAt })
+          .from(schema.reports).where(eq(schema.reports.organizationId, organizationId)).orderBy(desc(schema.reports.createdAt)).limit(50);
+      },
       findById: (reportId: string) => rawDb.select({ id: schema.reports.id, siteUrl: schema.reports.siteUrl, status: schema.reports.status, error: schema.reports.error, summary: schema.reports.summary, createdAt: schema.reports.createdAt, finishedAt: schema.reports.finishedAt })
         .from(schema.reports).where(and(eq(schema.reports.id, reportId), eq(schema.reports.organizationId, organizationId))).then((r) => r[0] ?? null),
       html: (reportId: string) => rawDb.select({ html: schema.reports.html }).from(schema.reports)
