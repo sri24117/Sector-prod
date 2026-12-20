@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { pool, rawDb, schema } from "@sector/db";
 import { resendEmail, EmailError, type EmailMessage, type EmailTransport } from "@sector/connectors";
 import { buildApp } from "../src/app.js";
+import { DEFAULT_PLAN_CONFIGS } from "@sector/shared/plans";
 import { emailTransportFromEnv, passwordResetLink, sendPasswordResetEmail, sendPlanRequestEmails } from "../src/lib/email.js";
 
 // Resend is SEctOr's own transactional mail (password reset). No API key is set in
@@ -105,17 +106,17 @@ describe("Resend adapter", () => {
 });
 
 describe("plan request email", () => {
-  it("describes Starter as a one-time purchase and refuses a recurring Starter price", async () => {
+  it("quotes Starter monthly at the new price, with no launch credit, and uses the live plan table when given", async () => {
     const messages: EmailMessage[] = [];
     const transport: EmailTransport = { send: async (message) => { messages.push(message); return { id: "starter-email" }; }, health: async () => ({ ok: true }) };
-    const input = { requestId: "starter-once", organizationName: "Hope Foundation", contactName: "Asha", email: "asha@hope.org", plan: "starter" as const, billingCycle: "one_time" as const };
+    const input = { requestId: "starter-monthly", organizationName: "Hope Foundation", contactName: "Asha", email: "asha@hope.org", plan: "starter" as const, billingCycle: "monthly" as const };
     await sendPlanRequestEmails(input, { transport, notifyTo: "" });
-    expect(messages[0]!.text).toContain("Rs 1,999 + GST once");
-    expect(messages[0]!.html).toContain("Rs 1,999 + GST once");
-    expect(messages[0]!.text).toContain("within 30 days of Starter payment");
-    expect(messages[0]!.text).toContain("Operations verifies eligibility");
-    await expect(sendPlanRequestEmails({ ...input, billingCycle: "monthly" }, { transport })).rejects.toThrow("Invalid plan billing cycle");
-    expect(messages).toHaveLength(1);
+    expect(messages[0]!.text).toContain("Rs 1,499 + GST per month");
+    expect(messages[0]!.html).toContain("Rs 1,499 + GST per month");
+    expect(messages[0]!.text).not.toContain("credit");
+    const configs = { ...DEFAULT_PLAN_CONFIGS, starter: { ...DEFAULT_PLAN_CONFIGS.starter, monthlyPrice: 1_299 } };
+    await sendPlanRequestEmails({ ...input, requestId: "starter-live", configs }, { transport, notifyTo: "" });
+    expect(messages[1]!.text).toContain("Rs 1,299 + GST per month");
   });
   it("sends an idempotent NGO acknowledgement and ops notification", async () => {
     const messages: EmailMessage[] = [];
@@ -141,7 +142,7 @@ describe("plan request email", () => {
       subject: "SEctOr Growth request received",
       idempotencyKey: "plan-request:request-123:ack",
     });
-    expect(messages[0]!.text).toContain("Rs 53,999 + GST per year");
+    expect(messages[0]!.text).toContain("Rs 39,999 + GST per year");
     expect(messages[1]).toMatchObject({
       to: "ops@sector.org",
       idempotencyKey: "plan-request:request-123:ops",

@@ -7,12 +7,12 @@ import { Wordmark } from "../lib/ui";
 // hero widens to hold it (home.css). The rest explains what each plan adds, with product screens
 // drawn in home-mocks.tsx. Every claim here is checked against PRODUCT.md and the code it names.
 // FCRA/PAN/12A/80G are self-declared; only FCRA gets a confirmation, by SEctOr's team
-// (fcraConfirmedAt, set by packages/db confirm-fcra) before Ad Grants opens. Say "confirms",
-// never "verifies", and keep unbuilt features marked "Coming".
+// (fcraConfirmedAt, set by packages/db confirm-fcra). Say "confirms", never "verifies", and
+// never describe a feature before it works (pricing handoff, section 6).
 
 import AuditForm from "./AuditForm";
-import HomePlans from "./HomePlans";
-import { AdGrantsMock, CalendarMock, ConsentMock, DiffMock, DraftsMock, GoogleAdsLogo, HeroMock, PeersMock, ProfileMock, ReportMock, WordPressLogo } from "./home-mocks";
+import HomePlans, { StarterPrice } from "./HomePlans";
+import { CalendarMock, ConsentMock, DiffMock, DraftsMock, HeroMock, PeersMock, ProfileMock, ReportMock, WordPressLogo } from "./home-mocks";
 import "./home.css";
 
 export const metadata: Metadata = {
@@ -28,33 +28,25 @@ export const metadata: Metadata = {
 const NAV = [
   ["#report", "Report"],
   ["#fixes", "Fixes"],
-  ["#ad-grants", "Ad Grants"],
   ["#pricing", "Prices"],
   ["#questions", "Questions"],
 ];
 
 const TOOLS = [
   { title: "Consent records for NGO stories", text: "A photo, name or quote stays locked until consent is on record.", mock: <ConsentMock /> },
-  { title: "15 drafted posts a month", text: "Written in your NGO's voice. A person on your team approves each one.", mock: <DraftsMock /> },
-  { title: "A shared posting calendar", text: "Every post gets a date and an owner. SEctOr never posts for you.", mock: <CalendarMock /> },
-  { title: "Your website beside peer NGOs", text: "Scores the public sites you choose, check by check, next to yours.", mock: <PeersMock /> },
+  { title: "AI-drafted social posts", text: "On Growth. Written in your NGO's voice. A person on your team approves each one.", mock: <DraftsMock /> },
+  { title: "A social media calendar", text: "Every post gets a date and an owner. SEctOr never posts for you.", mock: <CalendarMock /> },
+  { title: "Your score beside peer NGOs", text: "On Pro. Scores the public sites you choose, next to yours.", mock: <PeersMock /> },
 ];
 
 const FAQS = [
   ["Do SEctOr's prices include GST?", "No. 18% GST is added, and each payment gets a GST tax invoice."],
   ["How does an NGO pay for SEctOr?", "By invoice, through NEFT, RTGS or UPI, with no card and no auto-renewal."],
-  ["What does SEctOr's founding-member waitlist mean?", "Pro and Max members keep the price they join at for 12 months."],
+  ["Do email campaigns go out from SEctOr?", "No. SEctOr creates each approved campaign as a draft in your Mailchimp or Brevo account. Your team sends it."],
   ["Why does our website score lower than expected?", "SEctOr reads raw HTML. Sites that load text with JavaScript can score low."],
-  ["Does SEctOr check our FCRA registration?", "You declare FCRA, PAN, 12A and 80G. SEctOr's team confirms FCRA only, before Ad Grants opens."],
-  ["Does SEctOr post to our social accounts?", "No. Your team posts; automatic posting is planned for Pro."],
+  ["Does SEctOr check our FCRA registration?", "You declare FCRA, PAN, 12A and 80G. SEctOr's team can confirm FCRA only."],
+  ["Does SEctOr post to our social accounts?", "No. Your team approves and posts each one."],
   ["Which websites can SEctOr fix directly?", "WordPress sites with the SEctOr plugin, for structured data only."],
-];
-
-const STATS = [
-  ["$10,000", "a month in search ads, at most"],
-  ["₹0", "what the ads cost your NGO"],
-  ["5%", "the click-through rate to keep"],
-  ["2 months", "under 5%, and Google can deactivate it"],
 ];
 
 const check = (
@@ -92,7 +84,7 @@ export default function HomePage() {
               </p>
               <AuditForm />
               <p className="home-proof">
-                Free, with no signup. We keep only the website address and the time of the audit, to count usage. <a href="/privacy">Privacy</a>. Starter Audit &amp; Fix is ₹1,999 once, plus GST. <a href="#pricing">See prices</a>
+                Free, with no signup. We keep only the website address and the time of the audit, to count usage. <a href="/privacy">Privacy</a>. Paid plans start at ₹<StarterPrice /> a month, plus GST. <a href="#pricing">See prices</a>
               </p>
             </div>
             <div className="home-hero-art"><HeroMock /></div>
@@ -131,26 +123,9 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="home-section" id="ad-grants" aria-labelledby="grants-h">
-          <div className="home-wrap home-split">
-            <div>
-              <p className="home-label"><GoogleAdsLogo size={20} />Google Ad Grants</p>
-              <h2 id="grants-h">Ad Grants, after the FCRA check</h2>
-              <p className="home-lead">
-                Google gives eligible nonprofits free search ads, and the account has to keep its click-through rate at 5%
-                or above. Live Ad Grants monitoring is coming soon on Max. It needs SEctOr&apos;s FCRA confirmation, provider access and the completed Google Ads connection.
-              </p>
-              <dl className="home-stats">
-                {STATS.map(([n, label]) => <div key={n}><dt>{label}</dt><dd>{n}</dd></div>)}
-              </dl>
-            </div>
-            <AdGrantsMock />
-          </div>
-        </section>
-
         <section className="home-section" id="tools" aria-labelledby="tools-h">
           <div className="home-wrap">
-            <h2 id="tools-h">Growth tools for your NGO&apos;s posts</h2>
+            <h2 id="tools-h">Tools for your NGO&apos;s posts</h2>
             <div className="home-tools">
               {TOOLS.map((t) => (
                 <article key={t.title} className="home-tool">

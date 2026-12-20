@@ -42,7 +42,7 @@ export async function registerResearchAuditRoutes(app: FastifyInstance, queue?: 
 
   // Keep the API contract explicit when scan processing is not deployed. No
   // record is admitted until a consumer-backed queue is available.
-  app.post("/research-audits", { preHandler: [...write, requireFeature("research_report")], config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, async (req, reply) => {
+  app.post("/research-audits", { preHandler: [...write, requireFeature("full_report")], config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, async (req, reply) => {
     if (!queue) return reply.status(503).send({ error: "research_unavailable", message: "New four-pillar research scans are not available yet. Use Audits & Fixes or Brand & Peers while scan processing is being prepared." });
     const auth = req.auth!; const db = scopedDb(auth.organizationId);
     const siteUrl = await ownVerifiedSite(db);

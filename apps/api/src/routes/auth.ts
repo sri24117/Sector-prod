@@ -1,3 +1,4 @@
+import { entitlementsFor } from "../lib/plan-config.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
@@ -285,6 +286,8 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       organizationId: org.id,
       organizationName: org.name,
       plan: org.plan,
+      // What the plan includes, from plan_configs, so the web app's locked states match the API.
+      features: (await entitlementsFor(org)).features,
       websiteUrl: profile?.websiteUrl ?? null,
       readOnlyDemo: org.readOnlyDemo,
       platformAdmin: await platformAdmin.isAdmin(user.id),

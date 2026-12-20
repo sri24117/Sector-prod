@@ -12,12 +12,13 @@ Start with [README.md](README.md) for commands and [CLAUDE.md](CLAUDE.md) for en
 | Website audits | Public audit funnel, organization history, findings and manual remediation instructions. Full reports require website ownership and the report worker. |
 | WordPress | Human-reviewed organization structured-data fix and restore through the Companion plugin. Requires an authorized site and configured connector; arbitrary plugin/site repairs are outside this offer. |
 | Content Studio | Manual and optional AI drafts, source facts, brand voice, revisions, human approval and current consent checks at export. Manual drafting needs no AI key. |
-| Campaign Studio | Manual calendar planning and optional approved-text handoff to Postiz as drafts. This does not publish or automatically schedule social posts. |
+| Email campaigns | AI-drafted or manual campaigns, approved by the NGO, created as unsent drafts in its own Mailchimp or Brevo account. SEctOr never sends email. |
+| Social media calendar | Manual calendar planning; the NGO's team approves and posts each one. SEctOr does not post automatically. |
 | Monthly packs | Seven-slot scripts-only and concierge pilot workflows: brief/copy/file reviews, version history and manually recorded handoffs. Organization rollout flags are required. Rendering and file delivery remain external/manual. See [the runbook](docs/plans/monthly-content-packs-runbook.md). |
-| Brand & Peers | Public-website comparison. This is not private social-account analytics or a fundraising outcome measurement. |
-| Billing | Five current plans, manual invoice/payment operations and the Starter-to-Growth launch credit. No automatic charge is inferred from a public plan request. |
+| Peer NGO comparison | Public-website comparison with the same 0 to 100 score, on Pro. This is not private social-account analytics or a fundraising outcome measurement. |
+| Visibility report | Monthly shareable report (Growth) and quarterly funder-ready report (Pro), printed to PDF from saved checks and drafts. |
+| Billing | Free Visibility Check plus Starter, Growth and Pro (pricing handoff, 20 Dec 2026), paid by invoice only; prices and limits in the `plan_configs` table. No automatic charge is inferred from a public plan request. |
 | Research | Released reports are readable. New four-pillar research processing remains unavailable. |
-| Ad Grants | FCRA/plan gates, account/compliance workflow and synthetic demo alerts. Live Google Ads monitoring requires the approved live integration; credentials alone do not enable it. |
 
 The capabilities/readiness screen distinguishes included, configured, ready, unavailable and coming-soon states. A configured key or a passing mocked test does not establish a real provider outcome. Free and audit-only Starter cannot access content, campaigns or monthly packs. Pro/Max waitlists and current quotas remain governed by the shared plan contract.
 
@@ -26,11 +27,10 @@ The capabilities/readiness screen distinguishes included, configured, ready, una
 ```text
 apps/api/              Fastify API, authentication and tenant-scoped workflows
 apps/web/              Next.js product and public pages
-services/workers/      BullMQ audit, compliance and full-report jobs
+services/workers/      BullMQ audit, monthly score refresh and full-report jobs
 services/crawler/      Audit implementation and standalone audit CLI
-packages/ad-grants/    Deterministic compliance evaluation and job orchestration
 packages/ai/           Configurable model wrapper and generation
-packages/connectors/  WordPress, email, Postiz and deferred provider interfaces
+packages/connectors/  WordPress, email, Mailchimp/Brevo email tools, Razorpay and deferred provider interfaces
 packages/db/          Drizzle schema, migrations and organization repositories
 packages/shared/      Shared contracts, plans and pure helpers
 packages/skills/      Domain-skill document loading

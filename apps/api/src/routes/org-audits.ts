@@ -37,7 +37,7 @@ export async function registerOrgAuditRoutes(app: FastifyInstance): Promise<void
       const slot = await withAuditSlot(() => runAudit(url, { allowUrl: isSafePublicUrl, signal: AbortSignal.timeout(AUDIT_TIMEOUT_MS) }));
       if (!slot) return reply.status(503).send(BUSY);
       const result = slot.value;
-      const saved = await db.audits.create({ url: result.url, score: result.score, runAt: new Date(result.runAt), checks: result.checks });
+      const saved = await db.audits.create({ url: result.url, score: result.score, runAt: new Date(result.runAt), checks: result.checks, funderTrust: result.funderTrust });
       return reply.status(201).send({ ...saved.audit, findings: saved.findings });
     } catch (err) {
       request.log.warn({ err, url }, "org audit crawl failed");

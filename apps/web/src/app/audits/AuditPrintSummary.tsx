@@ -51,6 +51,6 @@ export function AuditPrintSummary({ organizationName, audit, findings, profile }
         <h3>{checkCopy(f.checkId).title}</h3><p>{STEPS[f.checkId] ?? "Review the finding with your web person, make the necessary changes, then re-run the audit."}</p><p className="print-caption">Effort: {checkCopy(f.checkId).effort || "Review with your web person"} · Potential: {pointsFor(f)} points</p><p className="print-evidence">Evidence: {f.detail}</p>
       </li>)}</ol>}
     </section>
-    <footer className="print-limitations"><h2>Scope and limitations</h2><p>This is a snapshot of seven automated website checks. It does not measure search rankings, donations, legal compliance or Google Ad Grants eligibility. JavaScript-rendered content may be missed. Recommendations require review before changes are made. The full website report is available separately.</p></footer>
+    <footer className="print-limitations"><h2>Scope and limitations</h2><p>This is a snapshot of seven automated website checks. It does not measure search rankings, donations or legal compliance. JavaScript-rendered content may be missed. Recommendations require review before changes are made. The full website report is available separately.</p></footer>
   </article>;
 }

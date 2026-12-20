@@ -13,7 +13,6 @@
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
-    "@sector/ad-grants": "workspace:^",
     "@sector/crawler": "workspace:*",
     "@sector/db": "workspace:^",
     "@sector/shared": "workspace:*",

@@ -5,8 +5,7 @@
 //
 // Every number agrees with the product's own rules: the visibility score is the sum of the
 // passed checks' weights (services/crawler/src/audit.ts, src/lib/checks.ts), the full-report
-// actions and their buckets come from services/workers/src/report/analysis.ts, and the Ad
-// Grants rules from packages/ad-grants/src/evaluate.ts.
+// actions and their buckets come from services/workers/src/report/analysis.ts.
 
 import type { ReactNode } from "react";
 import { BrandMark, Mark, Score } from "../lib/ui";
@@ -15,16 +14,6 @@ export function WordPressLogo({ size = 20 }: { size?: number }) {
   return (
     <svg className="hm-logo" width={size} height={size} viewBox="0 0 256 255" aria-hidden="true">
       <path fill="currentColor" d="M18.12,127.5 C18.12,170.8 43.28,208.21 79.77,225.94 L27.59,82.99 C21.52,96.59 18.12,111.64 18.12,127.5 L18.12,127.5 Z M201.35,121.98 C201.35,108.46 196.49,99.1 192.32,91.81 C186.78,82.8 181.58,75.17 181.58,66.16 C181.58,56.11 189.21,46.75 199.95,46.75 C200.44,46.75 200.9,46.81 201.37,46.84 C181.91,29.01 155.98,18.12 127.5,18.12 C89.29,18.12 55.67,37.73 36.11,67.43 C38.68,67.5 41.1,67.56 43.15,67.56 C54.59,67.56 72.3,66.17 72.3,66.17 C78.2,65.82 78.9,74.48 73.01,75.18 C73.01,75.18 67.08,75.88 60.49,76.22 L100.32,194.7 L124.26,122.91 L107.21,76.22 C101.32,75.87 95.74,75.17 95.74,75.17 C89.85,74.83 90.54,65.82 96.43,66.16 C96.43,66.16 114.5,67.55 125.25,67.55 C136.69,67.55 154.4,66.16 154.4,66.16 C160.3,65.82 160.99,74.48 155.1,75.17 C155.1,75.17 149.16,75.87 142.58,76.22 L182.11,193.8 L193.02,157.34 C197.75,142.21 201.35,131.34 201.35,121.98 L201.35,121.98 Z M129.42,137.07 L96.61,232.43 C106.4,235.31 116.77,236.89 127.5,236.89 C140.24,236.89 152.46,234.69 163.83,230.69 C163.53,230.22 163.27,229.72 163.05,229.18 L129.42,137.07 L129.42,137.07 Z M223.48,75.02 C223.95,78.51 224.22,82.25 224.22,86.27 C224.22,97.37 222.15,109.85 215.9,125.45 L182.49,222.05 C215.01,203.09 236.88,167.85 236.88,127.5 C236.88,108.49 232.03,90.6 223.48,75.02 L223.48,75.02 Z M127.5,0 C57.2,0 0,57.2 0,127.5 C0,197.81 57.2,255.01 127.5,255.01 C197.81,255.01 255.02,197.81 255.02,127.5 C255.01,57.2 197.81,0 127.5,0 L127.5,0 Z M127.5,249.16 C60.42,249.16 5.85,194.58 5.85,127.5 C5.85,60.42 60.42,5.85 127.5,5.85 C194.58,5.85 249.16,60.42 249.16,127.5 C249.16,194.58 194.58,249.16 127.5,249.16 L127.5,249.16 Z" />
-    </svg>
-  );
-}
-
-export function GoogleAdsLogo({ size = 20 }: { size?: number }) {
-  return (
-    <svg className="hm-logo" width={size} height={size * (230 / 256)} viewBox="0 0 256 230" aria-hidden="true">
-      <path fill="#FBBC04" d="M5.89 166.41 90.88 20.9c10.8 6.36 65.24 36.48 74.03 42.21L79.92 208.63c-9.3 12.28-85.8-23.59-74.03-42.23Z" />
-      <path fill="#4285F4" d="M250.08 166.4 165.09 20.91C153.21 1.13 127.62-6.05 106.6 5.62 85.58 17.3 79.18 42.46 91.06 63.12l85 145.51c11.88 19.77 37.47 26.95 58.49 15.27 20.1-11.68 27.42-37.73 15.53-57.48Z" />
-      <ellipse fill="#34A853" cx="42.66" cy="187.92" rx="42.66" ry="41.6" />
     </svg>
   );
 }
@@ -53,7 +42,7 @@ const HERO_ROWS: { name: string; note: string; passed: boolean; status: string; 
   { name: "Freshness", note: "Updated 3 weeks ago", passed: true, status: "Passed" },
 ];
 
-const SIDE = ["Overview", "Audits & Fixes", "Editorial Calendar", "Content Studio", "Google Ad Grants"];
+const SIDE = ["Overview", "Audits & Fixes", "Social media calendar", "Content Studio", "Visibility report"];
 
 export function HeroMock() {
   return (
@@ -205,25 +194,6 @@ function Checklist({ title, count, items, logo }: { title: string; count: string
   );
 }
 
-export function AdGrantsMock() {
-  return (
-    <div className="home-frame home-frame--center" role="img" aria-label="A sample Ad Grants check for a made-up trust's account: four of five Google rules met, single-word keywords still to remove">
-      <Checklist
-        logo={<GoogleAdsLogo size={18} />}
-        title="Ad Grants checks: Neelvidya Trust"
-        count="4 of 5"
-        items={[
-          ["Account click-through rate 5% or more", true],
-          ["No keywords at Quality Score 1 or 2", true],
-          ["Conversion tracking that counts", true],
-          ["Two ad groups in each campaign", true],
-          ["No single-word keywords", false],
-        ]}
-      />
-    </div>
-  );
-}
-
 export function ConsentMock() {
   return (
     <Checklist
@@ -291,7 +261,7 @@ export function ProfileMock() {
         <ul>
           {fields.map(([f, d]) => <li key={f}><span>{f}</span>{chip(d ? "Declared" : "Not declared", d ? undefined : "fix")}</li>)}
         </ul>
-        <div className="hm-profile-foot"><small>Your NGO declares these. SEctOr&apos;s team confirms FCRA for Ad Grants.</small><span className="hm-btn">Save</span></div>
+        <div className="hm-profile-foot"><small>Your NGO declares these. SEctOr&apos;s team can confirm FCRA.</small><span className="hm-btn">Save</span></div>
       </div>
     </div>
   );

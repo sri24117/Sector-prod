@@ -1,9 +1,9 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api, API_URL } from "../../lib/api";
-import { hasFeature, planRequiredMessage } from "@sector/shared/plans";
+import { planRequiredMessage } from "@sector/shared/plans";
 import { PlanRequestModal } from "../../lib/plans-ui";
-import { GOOD_SCORE, Mark, Message, RowScore, Score, Section, useGuard, when, type FindingLike, type Me } from "../../lib/ui";
+import { GOOD_SCORE, Mark, Message, RowScore, Score, Section, useGuard, when, type FindingLike, type Me, meHas } from "../../lib/ui";
 
 // Paid full report (spec 2026-10-04-full-report-design.md): locked on the free plan,
 // then prove you own the website, then create, view and download reports.
@@ -19,7 +19,7 @@ const METHOD_LABEL: Record<string, string> = { wordpress: "your WordPress connec
 
 export function FullReport({ me, website }: { me: Me; website: string | null }) {
   const canWrite = me.role !== "viewer";
-  const paid = hasFeature(me.plan, "full_report");
+  const paid = meHas(me, "full_report");
   const [ver, setVer] = useState<Verification | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [busy, setBusy] = useState<"check" | "create" | null>(null);
@@ -83,7 +83,7 @@ export function FullReport({ me, website }: { me: Me; website: string | null }) 
           <p className="chips" style={{ marginTop: "var(--s-4)" }}><span className="chip">Starter plan and above</span><span className="chip">Your own website only</span></p>
           <p className="muted prose" style={{ marginTop: "var(--s-4)" }}>{planRequiredMessage("full_report")}</p>
           <div className="actions">
-            {canWrite && <button type="button" className="btn" onClick={() => setRequesting(true)}>Request Starter · ₹1,999 + GST once</button>}
+            {canWrite && <button type="button" className="btn" onClick={() => setRequesting(true)}>Ask for a Starter invoice</button>}
             <a className="btn btn-quiet" href="/sample-full-report.pdf" target="_blank" rel="noopener">See a sample report (PDF)</a>
           </div>
           {canWrite && <p className="small muted" style={{ marginTop: "var(--s-3)" }}>We send a tax invoice. After payment, you confirm you own the website and we run the full report.</p>}

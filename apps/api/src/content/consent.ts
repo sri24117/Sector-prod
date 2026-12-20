@@ -1,6 +1,6 @@
 // The consent gate is DETERMINISTIC code, never an LLM judgment (CLAUDE.md §2).
-export type AssetKind = "case_study" | "social_post" | "quote";
-const REQUIRED_SCOPE: Record<AssetKind, string> = { case_study: "story", social_post: "story", quote: "quote" };
+export type AssetKind = "case_study" | "social_post" | "quote" | "email_campaign";
+const REQUIRED_SCOPE: Record<AssetKind, string> = { case_study: "story", social_post: "story", quote: "quote", email_campaign: "story" };
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
 export interface ActiveConsent { subjectName: string; scope: string; }

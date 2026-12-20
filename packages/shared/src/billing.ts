@@ -3,11 +3,12 @@
 // Money is integer paise everywhere in this file. Plan prices in plans.ts are whole rupees.
 import type { BillingCycle, Plan } from "@sector/shared/plans";
 
-/** The only purchases a buyer can pay for online. Pro and Max stay a waitlist; Growth annual stays invoice-only. */
-export const SELF_SERVE_PURCHASES: readonly { plan: Plan; billingCycle: BillingCycle }[] = [
-  { plan: "starter", billingCycle: "one_time" },
-  { plan: "growth", billingCycle: "monthly" },
-];
+/**
+ * The purchases a buyer can pay for online. Empty since the 20 Dec 2026 pricing: every plan is paid
+ * by invoice (NEFT, RTGS or UPI), with no card payments and no auto-renewal. The Razorpay checkout
+ * code stays in place but cannot be reached while this list is empty.
+ */
+export const SELF_SERVE_PURCHASES: readonly { plan: Plan; billingCycle: BillingCycle }[] = [];
 export function isSelfServePurchase(plan: string, billingCycle: string): boolean {
   return SELF_SERVE_PURCHASES.some((p) => p.plan === plan && p.billingCycle === billingCycle);
 }

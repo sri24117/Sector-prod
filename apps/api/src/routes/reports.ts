@@ -5,7 +5,8 @@ import { authenticate, requireRole, logSecurityEvent } from "../auth/middleware.
 import { normalizeUrl } from "./audit.js";
 import { requireFeature } from "../auth/plan.js";
 import { siteHost, instructions, wordpressMatches, metaTagMatches, dnsMatches } from "../lib/site-verification.js";
-import { normalizePlan, PLAN_NAMES, CONTENT_ALLOWANCE, FULL_REPORT_TOTAL, monthStartIst, nextMonthStartIst } from "@sector/shared/plans";
+import { entitlementsFor } from "../lib/plan-config.js";
+import { normalizePlan, PLAN_NAMES, FULL_REPORT_TOTAL } from "@sector/shared/plans";
 
 // Full report (docs/superpowers/specs/2026-10-04-full-report-design.md):
 // website ownership, the organization's website, and paid reports. Every query
@@ -48,23 +49,25 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
     const org = await db.organization.get();
     if (!org) return reply.status(404).send({ error: "not_found", message: "Organization not found." });
 
-    const plan = normalizePlan(org.plan);
-    const allowance = CONTENT_ALLOWANCE[plan];
-    const usedThisMonth = await db.contentAssets.countSince(monthStartIst());
-    const resetDate = nextMonthStartIst();
+    const ent = await entitlementsFor(org);
+    const [posts, emails] = await Promise.all([db.contentAssets.countSince(ent.periodStart, "posts"), db.contentAssets.countSince(ent.periodStart, "email_campaigns")]);
 
     return {
       organizationId: org.id,
       organizationName: org.name,
-      plan,
-      planName: PLAN_NAMES[plan],
-      contentAllowance: allowance,
-      contentUsedThisMonth: usedThisMonth,
-      resetDate: resetDate.toISOString(),
+      plan: ent.plan,
+      planName: ent.config.name,
+      limits: ent.config.limits,
+      contentAllowance: ent.config.limits.socialPosts,
+      contentUsedThisMonth: posts,
+      emailCampaignAllowance: ent.config.limits.emailCampaigns,
+      emailCampaignsUsedThisMonth: emails,
+      periodStart: ent.periodStart.toISOString(),
+      resetDate: ent.periodEnd.toISOString(),
       // A lapsed paid term reads as Free above; these say which plan lapsed and when.
       planExpiresAt: org.planExpiresAt?.toISOString() ?? null,
       expiredPlan: org.planExpired ? PLAN_NAMES[normalizePlan(org.storedPlan)] : null,
-      fullReportAllowance: FULL_REPORT_TOTAL[plan],
+      fullReportAllowance: FULL_REPORT_TOTAL[ent.plan],
       createdAt: org.createdAt.toISOString(),
       updatedAt: org.updatedAt.toISOString(),
     };

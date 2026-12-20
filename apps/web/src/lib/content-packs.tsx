@@ -145,8 +145,8 @@ export function ContentPacks({ me }: { me: Me }) {
         <PageHead title="Monthly packs">
           Seven purposeful pieces. One clear path from brief to handoff.
         </PageHead>
-        <Link className="btn btn-quiet" href="/campaigns">
-          Campaign Studio
+        <Link className="btn btn-quiet" href="/content">
+          Content Studio
         </Link>
       </div>
       <Message text={error} />
@@ -174,7 +174,7 @@ export function ContentPacks({ me }: { me: Me }) {
           <span className="status-badge">Organization pilot</span>
           <h2>A focused monthly production workflow</h2>
           <p>
-            Monthly packs use Growth, Pro or Max content access and a separately
+            Monthly packs use Growth or Pro content access and a separately
             enabled pilot. Ask your coordinator about access.
           </p>
           <Link className="btn" href="/content">

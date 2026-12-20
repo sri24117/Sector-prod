@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "./ui";
 import { Assistant } from "./assistant";
 
-const ROUTES = new Set(["dashboard", "impact", "media", "admin", "audits", "research", "content", "calendar", "account", "plan", "campaigns", "competitors", "ad-grants"]);
+const ROUTES = new Set(["dashboard", "impact", "media", "admin", "audits", "research", "content", "calendar", "account", "plan", "campaigns", "competitors", "report"]);
 
 export function Workspace({ children }: { children: ReactNode }) {
   const path = usePathname();

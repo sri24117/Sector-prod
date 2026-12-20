@@ -46,10 +46,9 @@ export async function seedPlanDemos(): Promise<void> {
       await tx.insert(schema.users).values({ id: account.userId, email: account.email, name: "Demo owner", passwordHash }).onConflictDoNothing();
       await tx.insert(schema.memberships).values({ id: `${orgId}-membership`, userId: account.userId, organizationId: orgId, role: "owner" }).onConflictDoNothing();
       await tx.insert(schema.organizationProfiles).values({ id: `${orgId}-profile`, organizationId: orgId, websiteUrl: "https://example.org/", orgType: "ngo",
-        // An explicitly fictional sample for testing the Max FCRA gate, never a
-        // real verification. The seed is unavailable in production.
-        fcraSelfDeclared: account.plan === "max", fcraRegistrationNo: account.plan === "max" ? "DEMO-NOT-A-REAL-REGISTRATION" : null,
-        fcraConfirmedAt: account.plan === "max" ? new Date("2026-01-01T00:00:00Z") : null,
+        // An explicitly fictional sample, never a real verification. The seed is unavailable in production.
+        fcraSelfDeclared: account.plan === "pro", fcraRegistrationNo: account.plan === "pro" ? "DEMO-NOT-A-REAL-REGISTRATION" : null,
+        fcraConfirmedAt: null,
       }).onConflictDoNothing();
       const checks = [
         { checkId: "schema", weight: 20, passed: false }, { checkId: "faq_pairs", weight: 20, passed: false },
@@ -79,10 +78,6 @@ export async function seedPlanDemos(): Promise<void> {
           }).onConflictDoNothing().returning({ id: schema.campaignGroups.id });
           if (inserted.length) await tx.insert(schema.packDeliverables).values(PACK_SLOTS.map((slot, index) => ({ id: `${packId}-${slot.key}`, organizationId: orgId, campaignGroupId: packId, slotKey: slot.key, type: slot.type, sourceAssetId: index === 0 ? `${orgId}-approved` : null })));
         }
-      }
-      if (account.plan === "max") {
-        await tx.insert(schema.adGrantAccounts).values({ id: `${orgId}-ads`, organizationId: orgId, googleCustomerId: "1234567890", status: "invited" }).onConflictDoNothing();
-        await tx.insert(schema.complianceAlerts).values({ id: `${orgId}-alert`, organizationId: orgId, accountId: `${orgId}-ads`, ruleId: "ctr_5pct", metric: "account_ctr_last_30d", metricValue: "3.8%", threshold: "5.0%", message: "Demo alert only: sample click-through rate is 3.8%. This is fictional data, not a live Google Ads result." }).onConflictDoNothing();
       }
     }
   });

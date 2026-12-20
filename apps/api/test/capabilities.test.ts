@@ -24,7 +24,7 @@ describe("runtime capability contract", () => {
     const response = await caps();
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ plan: "starter", services: { email: true, credentialStorage: true }, content: { generation: true } });
-    expect(response.json().connections).toEqual({ wordpress: false, postiz: false });
+    expect(response.json().connections).toEqual({ wordpress: false, emailTool: false });
     expect(response.body).not.toContain("never-disclose"); expect(response.body).not.toContain("credentialsEncrypted"); expect(response.body).not.toContain("demo@example.test");
     vi.stubEnv("CREDENTIAL_ENCRYPTION_KEY", "invalid"); vi.stubEnv("EMAIL_FROM", " ");
     expect((await caps()).json().services).toEqual({ email: false, credentialStorage: false });
@@ -36,12 +36,21 @@ describe("runtime capability contract", () => {
     const own = await caps(); expect(own.json().site.verified).toBe(true); expect(own.body).not.toContain("own-token");
     await rawDb.insert(schema.platformConnections).values({ organizationId: org, provider: "wordpress", siteUrl: "https://another.example/", credentialsEncrypted: "never-disclose-encrypted" });
     let value = (await caps()).json();
-    expect(value.connections).toEqual({ wordpress: true, postiz: false }); expect(value.site.wordpressMatches).toBe(false);
+    expect(value.connections).toEqual({ wordpress: true, emailTool: false }); expect(value.site.wordpressMatches).toBe(false);
     expect(value.workflows.find((row: { id: string }) => row.id === "wordpress").status).toBe("setup");
     await rawDb.update(schema.platformConnections).set({ siteUrl: "https://example.org/" }).where(eq(schema.platformConnections.organizationId, org));
     value = (await caps()).json(); expect(value.site.wordpressMatches).toBe(true);
     expect(value.workflows.find((row: { id: string }) => row.id === "wordpress").status).toBe("configured");
     await rawDb.update(schema.organizationProfiles).set({ websiteUrl: "https://new.example.org/" }).where(eq(schema.organizationProfiles.organizationId, org));
     value = (await caps()).json(); expect(value.site.verified).toBe(false); expect(value.site.wordpressMatches).toBe(false);
+  });
+});
+
+describe("public plan table", () => {
+  it("serves names, prices, badge and limits from plan_configs, with no session", async () => {
+    const response = await app.inject({ url: "/plans" });
+    expect(response.statusCode).toBe(200);
+    const growth = response.json().plans.find((p: { plan: string }) => p.plan === "growth");
+    expect(growth).toMatchObject({ name: "Growth", monthlyPrice: 3999, annualPrice: 39999, badge: "Recommended", limits: { socialPosts: 15, emailCampaigns: 2, teamMembers: 3 } });
   });
 });

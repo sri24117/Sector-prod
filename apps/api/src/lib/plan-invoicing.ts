@@ -1,14 +1,18 @@
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { planInForce, rawDb, schema } from "@sector/db";
-import { PLANS, STARTER_CREDIT_AMOUNT, STARTER_CREDIT_DAYS, isPlanBillingCycle, planPrice, planRank, planTermEnd, PLAN_GRACE_DAYS, normalizePlan, type Plan, type BillingCycle } from "@sector/shared/plans";
+import { PLANS, isPlanBillingCycle, planPrice, planRank, planTermEnd, PLAN_GRACE_DAYS, normalizePlan, type Plan, type BillingCycle } from "@sector/shared/plans";
 import { canTransitionPlanRequest, isPlanRequestStatus, type PlanRequestStatus } from "./plan-request-lifecycle.js";
+
+import { loadPlanConfigs } from "./plan-config.js";
+const STARTER_CREDIT_DAYS = 30;
 
 export type Transaction = Parameters<Parameters<typeof rawDb.transaction>[0]>[0];
 type Request = typeof schema.planRequests.$inferSelect;
 export interface InvoiceQuote { base: number; credit: number; subtotal: number; creditSourceRequestId: string | null; creditExpiresAt: string | null }
 
 function purchase(request: Request) {
-  if (!(PLANS as readonly string[]).includes(request.plan) || !["one_time", "monthly", "annual"].includes(request.billingCycle) || !isPlanBillingCycle(request.plan as Plan, request.billingCycle as BillingCycle)) throw new Error("Invalid stored plan or billing cycle.");
+  // Requests made under the old pricing (Max, one-time Starter) cannot be invoiced or activated: decline them and ask for a new request.
+  if (!(PLANS as readonly string[]).includes(request.plan) || !isPlanBillingCycle(request.plan as Plan, request.billingCycle)) throw new Error("Invalid stored plan or billing cycle.");
   return { plan: request.plan as Plan, cycle: request.billingCycle as BillingCycle };
 }
 
@@ -16,26 +20,14 @@ function withinWindow(paidAt: Date | null, now: Date): boolean {
   return paidAt !== null && now.getTime() >= paidAt.getTime() && now.getTime() <= paidAt.getTime() + STARTER_CREDIT_DAYS * 86_400_000;
 }
 
-async function quote(tx: Transaction, request: Request, organizationId: string, now: Date): Promise<InvoiceQuote> {
+async function quote(tx: Transaction, request: Request, organizationId: string, _now: Date): Promise<InvoiceQuote> {
   const { plan, cycle } = purchase(request);
-  const base = planPrice(plan, cycle)!;
+  const base = planPrice(plan, cycle, await loadPlanConfigs());
   if (request.invoiceSubtotal !== null) {
     const [source] = request.creditSourceRequestId ? await tx.select().from(schema.planRequests).where(and(eq(schema.planRequests.id, request.creditSourceRequestId), eq(schema.planRequests.organizationId, organizationId))) : [];
     return { base: request.invoiceSubtotal + request.creditAmount, credit: request.creditAmount, subtotal: request.invoiceSubtotal, creditSourceRequestId: request.creditSourceRequestId, creditExpiresAt: source?.paidAt ? new Date(source.paidAt.getTime() + STARTER_CREDIT_DAYS * 86_400_000).toISOString() : null };
   }
-  const result: InvoiceQuote = { base, credit: 0, subtotal: base, creditSourceRequestId: null, creditExpiresAt: null };
-  if (plan !== "growth" || cycle !== "monthly") return result;
-  // All lookups use the explicitly selected organization. An email/name alone
-  // never establishes a billing relationship or reveals another tenant's credit.
-  const prior = await tx.select({ id: schema.planRequests.id }).from(schema.planRequests).where(and(
-    eq(schema.planRequests.organizationId, organizationId), ne(schema.planRequests.id, request.id),
-    sql`((${schema.planRequests.creditAmount} > 0 and ${schema.planRequests.status} <> 'declined') or (${schema.planRequests.plan} = 'growth' and ${schema.planRequests.status} in ('paid', 'activated')))`,
-  )).limit(1);
-  if (prior.length) return result;
-  const sources = await tx.select().from(schema.planRequests).where(and(eq(schema.planRequests.organizationId, organizationId), eq(schema.planRequests.plan, "starter"), eq(schema.planRequests.billingCycle, "one_time"), eq(schema.planRequests.status, "activated"))).orderBy(desc(schema.planRequests.paidAt));
-  const source = sources.find((candidate) => withinWindow(candidate.paidAt, now));
-  if (!source) return result;
-  return { base, credit: STARTER_CREDIT_AMOUNT, subtotal: base - STARTER_CREDIT_AMOUNT, creditSourceRequestId: source.id, creditExpiresAt: new Date(source.paidAt!.getTime() + STARTER_CREDIT_DAYS * 86_400_000).toISOString() };
+  return { base, credit: 0, subtotal: base, creditSourceRequestId: null, creditExpiresAt: null };
 }
 
 export async function quotePlanRequest(requestId: string, organizationId: string, now = new Date()): Promise<InvoiceQuote> {
@@ -68,9 +60,10 @@ export async function transitionPlanRequestInTx(tx: Transaction, input: Transiti
     const [request] = await tx.select().from(schema.planRequests).where(eq(schema.planRequests.id, input.requestId)).for("update");
     if (!request || !isPlanRequestStatus(request.status) || !canTransitionPlanRequest(request.status, input.action)) throw new Error(`Cannot move ${request?.status ?? 'missing'} to ${input.action}.`);
     if (request.organizationId && request.organizationId !== organizationId) throw new Error("Request belongs to a different organization.");
-    const { plan, cycle } = purchase(request);
+
     const changes: Partial<typeof schema.planRequests.$inferInsert> = { status: input.action, updatedAt: now };
     if (["invoiced", "paid", "activated"].includes(input.action)) {
+      const { plan, cycle } = purchase(request);
       if (!organizationId) throw new Error("Organization ID is required for invoicing, payment and activation.");
       const [organization] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
       if (!organization) throw new Error("Organization not found.");
@@ -98,11 +91,11 @@ export async function transitionPlanRequestInTx(tx: Transaction, input: Transiti
         const paid = request.paidAt ?? now, currentEnd = organization.planExpiresAt;
         const continuing = normalizePlan(organization.plan) === plan && currentEnd !== null && currentEnd.getTime() > paid.getTime();
         const termEnd = planTermEnd(cycle, continuing ? new Date(currentEnd!.getTime() - PLAN_GRACE_DAYS * 86_400_000) : paid);
-        await tx.update(schema.organizations).set({ plan, planExpiresAt: termEnd, updatedAt: now }).where(eq(schema.organizations.id, organizationId));
+        await tx.update(schema.organizations).set({ plan, billingAnchorAt: continuing ? organization.billingAnchorAt ?? paid : now, planExpiresAt: termEnd, updatedAt: now }).where(eq(schema.organizations.id, organizationId));
       }
     }
     const [updated] = await tx.update(schema.planRequests).set(changes).where(eq(schema.planRequests.id, request.id)).returning();
-    await tx.insert(schema.securityEventLog).values({ organizationId: organizationId ?? null, action: `plan_request_${input.action}`, result: "success", detail: `request=${request.id};plan=${plan};credit=${updated!.creditAmount}` });
+    await tx.insert(schema.securityEventLog).values({ organizationId: organizationId ?? null, action: `plan_request_${input.action}`, result: "success", detail: `request=${request.id};plan=${request.plan};credit=${updated!.creditAmount}` });
     return updated!;
   }
 }

@@ -71,11 +71,6 @@ await db.contentAssets.create({
   body: "Our 30th library corner opened on Monday in a single-room school near Ramanagara: 220 books in Kannada and English, chosen by the teachers.",
 });
 
-const account = await db.adGrantAccount.upsert("1234567890", "linked");
-await db.complianceAlerts.createMany([
-  { accountId: account.id, ruleId: "ctr_5pct", metric: "account_ctr_last_30d", metricValue: "3.8%", threshold: "5.0%", message: "Account click-through rate was 3.8% over the last 30 days. Google requires at least 5.0%." },
-  { accountId: account.id, ruleId: "min_sitelinks", metric: "unique_sitelinks", metricValue: "1", threshold: "2", message: "Only 1 unique sitelink; at least 2 are required." },
-]);
 
 console.log(`Demo NGO ready: ${org!.name}\n  login: ${EMAIL}\n  password: ${PASSWORD}`);
 await pool.end();

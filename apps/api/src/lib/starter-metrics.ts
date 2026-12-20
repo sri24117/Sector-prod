@@ -84,7 +84,7 @@ export async function loadStarterPilotMetrics(client: Pick<Pool, "query">, now =
   const planRows = await client.query<{ plan: string; n: number }>(
     "select plan, count(*)::int n from organizations where name not ilike '%(demo)%' group by plan",
   );
-  const plans: Record<Plan, number> = { free: 0, starter: 0, growth: 0, pro: 0, max: 0 };
+  const plans: Record<Plan, number> = { free: 0, starter: 0, growth: 0, pro: 0 };
   for (const planRow of planRows.rows) plans[normalizePlan(planRow.plan)] += planRow.n;
 
   return {

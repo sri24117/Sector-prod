@@ -3,19 +3,13 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { pool, rawDb, schema } from "@sector/db";
 import { extractBrandSnapshot } from "@sector/crawler";
-import type { PostizGateway, PostizReceipt } from "@sector/connectors";
-import type { DeliveryStore } from "../src/lib/delivery-store.js";
+import type { EmailCampaignDraft, EmailToolGateway } from "@sector/connectors";
 import { buildApp } from "../src/app.js";
 
-const deliveries = new Map<string, { state: "pending" | "complete"; receipts?: PostizReceipt[] }>();
-const store: DeliveryStore = {
-  async get(key) { return deliveries.get(key) ?? null; },
-  async claim(key) { if (deliveries.has(key)) return false; deliveries.set(key, { state: "pending" }); return true; },
-  async complete(key, receipts) { deliveries.set(key, { state: "complete", receipts }); },
-};
-const draft = vi.fn(async () => [{ postId: "post-1", integration: "channel-1" }]);
-const postiz: PostizGateway = {
-  async channels() { return [{ id: "channel-1", identifier: "linkedin", name: "Demo NGO", disabled: false }]; }, draft,
+const createDraft = vi.fn(async (_credentials: { apiKey: string }, _draft: EmailCampaignDraft) => "campaign-1");
+const emailTool: EmailToolGateway = {
+  async audiences(credentials) { if (credentials.apiKey === "rejected-key") throw Object.assign(new Error("401"), { name: "EmailToolError", status: 401 }); return [{ id: "list-1", name: "Supporters" }, { id: "list-2", name: "Volunteers" }]; },
+  createDraft,
 };
 const inspector = vi.fn(async (url: string) => extractBrandSnapshot('<html><head><title>Community education and reading</title><meta name="description" content="We help rural communities build reading habits through local volunteer programs."></head><body><main><h1>Learning together</h1><h2>Our impact</h2><p>120 students joined this year.</p><a href="/donate">Donate</a></main></body></html>', url));
 let app: FastifyInstance;
@@ -29,18 +23,20 @@ async function signup(tag: string): Promise<Account> {
 const call = (account: Account, method: "GET" | "POST" | "PUT" | "PATCH", url: string, payload?: unknown) => app.inject({ method, url, headers: { cookie: account.cookie }, payload: payload as never });
 const plan = (account: Account, value: string) => rawDb.update(schema.organizations).set({ plan: value }).where(eq(schema.organizations.id, account.org));
 let alpha: Account, beta: Account, assetId: string;
-beforeAll(async () => { app = await buildApp({ postiz, deliveries: store, brandInspector: inspector }); await app.ready(); alpha = await signup("alpha"); beta = await signup("beta"); });
+beforeAll(async () => { app = await buildApp({ emailTools: () => emailTool, brandInspector: inspector, peerScorer: async (url) => (url.includes("example.org") ? 55 : 70) }); await app.ready(); alpha = await signup("alpha"); beta = await signup("beta"); });
 afterAll(async () => { await app.close(); await pool.query("TRUNCATE organizations, users, sessions, security_event_log CASCADE"); await pool.end(); });
 
 describe("workspace access and plan readiness", () => {
-  it("uses the same entitlement matrix for Free, Growth, Pro and Max", async () => {
-    for (const value of ["free", "growth", "pro", "max"]) {
+  it("uses the same entitlement matrix for Free, Starter, Growth and Pro", async () => {
+    for (const value of ["free", "starter", "growth", "pro"]) {
       await plan(alpha, value);
       const capabilities = await call(alpha, "GET", "/organization/capabilities");
       expect(capabilities.statusCode).toBe(200);
-      expect(capabilities.json()).toMatchObject({ plan: value, features: { content: { included: value !== "free" }, distribution: { included: ["pro", "max"].includes(value) }, ad_grants: { included: value === "max" } } });
-      expect((await call(alpha, "GET", "/content")).statusCode).toBe(value === "free" ? 403 : 200);
-      expect((await call(alpha, "GET", "/connections/postiz")).statusCode).toBe(["pro", "max"].includes(value) ? 200 : 403);
+      const paidContent = ["growth", "pro"].includes(value);
+      expect(capabilities.json()).toMatchObject({ plan: value, features: { social_posts: { included: paidContent }, email_tool: { included: paidContent }, peer_comparison: { included: value === "pro" }, full_report: { included: value !== "free" } } });
+      expect((await call(alpha, "GET", "/content")).statusCode).toBe(paidContent ? 200 : 403);
+      expect((await call(alpha, "GET", "/connections/email-tool")).statusCode).toBe(paidContent ? 200 : 403);
+      expect((await call(alpha, "GET", "/auth/me")).json().features.peer_comparison).toBe(value === "pro");
       expect(capabilities.body).not.toContain("credentialsEncrypted");
     }
     expect((await app.inject({ method: "POST", url: "/assistant", payload: { message: "hello" } })).statusCode).toBe(401);
@@ -53,67 +49,71 @@ describe("workspace access and plan readiness", () => {
   });
 });
 
-describe("content to campaign to Postiz", () => {
-  it("persists one calendar entry per selected channel, without duplicating content", async () => {
+describe("email campaigns to the NGO's own email tool", () => {
+  const campaign = (account: Account, beneficiaryRefs: string[] = []) => call(account, "POST", "/content", { kind: "email_campaign", title: "Join our winter drive", body: "Last winter you helped us share 300 blankets.\n\nThis year we need 500.", facts: ["Demo register: 300 blankets in 2025."], beneficiaryRefs, noBeneficiaryIdentified: beneficiaryRefs.length === 0 });
+  it("lets owners connect Mailchimp or Brevo on Growth and stores the key encrypted", async () => {
+    await plan(alpha, "starter");
+    expect((await call(alpha, "POST", "/connections/email-tool", { provider: "brevo", apiKey: "test-brevo-key" })).statusCode).toBe(403);
     await plan(alpha, "growth");
-    const asset = await call(alpha, "POST", "/content", { kind: "social_post", title: "November reading update", body: "120 students joined our reading circles.", facts: ["Demo program register, November: 120 students."], beneficiaryRefs: [], noBeneficiaryIdentified: true });
-    expect(asset.statusCode).toBe(201); assetId = asset.json().id;
-    const input = { contentAssetId: assetId, revision: 1, channels: ["facebook", "linkedin", "facebook"], date: "2026-12-03", objective: "Invite local volunteers", assignee: "Demo owner" };
-    const response = await call(alpha, "POST", "/campaigns", input);
-    expect(response.statusCode).toBe(201); expect(response.json().entries).toHaveLength(2);
-    expect((await call(alpha, "GET", "/calendar")).json()).toHaveLength(2);
-    expect((await call(alpha, "GET", "/content")).json()).toHaveLength(1);
-    expect((await call(alpha, "POST", "/campaigns", { ...input, date: "2026-02-30" })).statusCode).toBe(400);
-    expect((await call(alpha, "POST", "/campaigns", { ...input, revision: 2 })).statusCode).toBe(409);
-    await plan(beta, "growth"); expect((await call(beta, "POST", "/campaigns", input)).statusCode).toBe(404);
+    expect((await call(alpha, "POST", "/connections/email-tool", { provider: "zoho", apiKey: "test-brevo-key" })).statusCode).toBe(400);
+    expect((await call(alpha, "POST", "/connections/email-tool", { provider: "brevo", apiKey: "rejected-key" })).statusCode).toBe(502);
+    const connected = await call(alpha, "POST", "/connections/email-tool", { provider: "brevo", apiKey: "test-brevo-key" });
+    expect(connected.statusCode).toBe(201); expect(connected.json()).toMatchObject({ provider: "brevo", audienceId: null, audiences: [{ id: "list-1" }, { id: "list-2" }] });
+    const [row] = await rawDb.select().from(schema.platformConnections).where(eq(schema.platformConnections.organizationId, alpha.org));
+    expect(row!.credentialsEncrypted).not.toContain("test-brevo-key");
+    expect((await call(alpha, "GET", "/connections/email-tool")).body).not.toContain("test-brevo-key");
+    expect((await call(alpha, "PATCH", "/connections/email-tool", { audienceId: "someone-elses-list" })).statusCode).toBe(400);
+    expect((await call(alpha, "PATCH", "/connections/email-tool", { audienceId: "list-2" })).json().audienceId).toBe("list-2");
   });
-  it("requires Pro, owner setup, approval, current revision and own connected channels", async () => {
-    expect((await call(alpha, "POST", "/connections/postiz", { apiKey: "test-api-key" })).statusCode).toBe(403);
-    await plan(alpha, "pro");
-    expect((await call(alpha, "POST", "/connections/postiz", { apiKey: "test-api-key" })).statusCode).toBe(201);
-    const connection = await call(alpha, "GET", "/connections/postiz"); expect(connection.body).not.toContain("test-api-key");
-    const send = { revision: 1, integrationIds: ["channel-1"], confirm: true };
-    expect((await call(alpha, "POST", `/content/${assetId}/postiz-draft`, send)).statusCode).toBe(409);
+  it("creates an approved, current campaign as a draft once per version, never for another organization", async () => {
+    const asset = await campaign(alpha); expect(asset.statusCode).toBe(201); assetId = asset.json().id;
+    const send = { revision: 1, confirm: true };
+    expect((await call(alpha, "POST", `/content/${assetId}/email-draft`, send)).statusCode).toBe(409); // not approved
     await call(alpha, "POST", `/content/${assetId}/approve`, { revision: 1 });
-    expect((await call(alpha, "POST", `/content/${assetId}/postiz-draft`, { ...send, revision: 2 })).statusCode).toBe(409);
-    expect((await call(alpha, "POST", `/content/${assetId}/postiz-draft`, { ...send, integrationIds: ["another-workspace"] })).statusCode).toBe(400);
-    await plan(beta, "pro"); expect((await call(beta, "POST", `/content/${assetId}/postiz-draft`, send)).statusCode).toBe(404);
-    const first = await call(alpha, "POST", `/content/${assetId}/postiz-draft`, send);
-    expect(first.statusCode).toBe(201); expect(first.json().status).toBe("draft");
-    const again = await call(alpha, "POST", `/content/${assetId}/postiz-draft`, send);
-    expect(again.statusCode).toBe(200); expect(again.json().duplicate).toBe(true); expect(draft).toHaveBeenCalledTimes(1);
+    expect((await call(alpha, "POST", `/content/${assetId}/email-draft`, { revision: 1 })).statusCode).toBe(400); // no confirmation
+    expect((await call(alpha, "POST", `/content/${assetId}/email-draft`, { ...send, revision: 2 })).statusCode).toBe(409);
+    await plan(beta, "growth"); expect((await call(beta, "POST", `/content/${assetId}/email-draft`, send)).statusCode).toBe(404);
+    const first = await call(alpha, "POST", `/content/${assetId}/email-draft`, send);
+    expect(first.statusCode).toBe(201); expect(first.json()).toMatchObject({ provider: "brevo", campaignId: "campaign-1", duplicate: false });
+    expect(createDraft).toHaveBeenCalledTimes(1);
+    expect(createDraft.mock.calls[0]![1]).toMatchObject({ audienceId: "list-2", subject: "Join our winter drive", previewText: "Last winter you helped us share 300 blankets." });
+    expect(createDraft.mock.calls[0]![1].html).toContain("<p>This year we need 500.</p>");
+    const again = await call(alpha, "POST", `/content/${assetId}/email-draft`, send);
+    expect(again.statusCode).toBe(200); expect(again.json().duplicate).toBe(true); expect(createDraft).toHaveBeenCalledTimes(1);
+    expect((await call(alpha, "GET", `/content/${assetId}/email-drafts`)).json()).toHaveLength(1);
   });
-  it("blocks viewers and rechecks consent even after approval", async () => {
-    const asset = await call(alpha, "POST", "/content", { kind: "case_study", title: "A fictional community story", body: "Demo Person helped create a reading circle.", facts: ["A fictional story for testing."], beneficiaryRefs: ["Demo Person"] });
-    const id = asset.json().id; await call(alpha, "POST", `/content/${id}/approve`, { revision: 1 });
-    const send = { revision: 1, integrationIds: ["channel-1"], confirm: true };
-    expect((await call(alpha, "POST", `/content/${id}/postiz-draft`, send)).statusCode).toBe(403);
+  it("only sends email campaigns, rechecks consent, and blocks viewers", async () => {
+    const post = await call(alpha, "POST", "/content", { kind: "social_post", title: "Not an email", body: "A post.", facts: ["Fictional."], beneficiaryRefs: [], noBeneficiaryIdentified: true });
+    await call(alpha, "POST", `/content/${post.json().id}/approve`, { revision: 1 });
+    expect((await call(alpha, "POST", `/content/${post.json().id}/email-draft`, { revision: 1, confirm: true })).statusCode).toBe(404);
+    const story = await campaign(alpha, ["Demo Person"]); const id = story.json().id;
+    await call(alpha, "POST", `/content/${id}/approve`, { revision: 1 });
     await call(beta, "POST", "/consents", { subjectName: "Demo Person", scope: "all", evidenceNote: "Another organization's permission" });
-    expect((await call(alpha, "POST", `/content/${id}/postiz-draft`, send)).statusCode).toBe(403);
-    const permission = await call(alpha, "POST", "/consents", { subjectName: "Demo Person", scope: "story", evidenceNote: "Test-only fictional permission" });
-    await call(alpha, "POST", `/consents/${permission.json().id}/revoke`);
-    expect((await call(alpha, "POST", `/content/${id}/postiz-draft`, send)).statusCode).toBe(403);
+    expect((await call(alpha, "POST", `/content/${id}/email-draft`, { revision: 1, confirm: true })).statusCode).toBe(403);
     await rawDb.update(schema.memberships).set({ role: "viewer" }).where(eq(schema.memberships.userId, alpha.user));
-    expect((await call(alpha, "POST", `/content/${assetId}/postiz-draft`, send)).statusCode).toBe(403);
-    expect((await call(alpha, "POST", "/connections/postiz", { apiKey: "another-test-key" })).statusCode).toBe(403);
+    expect((await call(alpha, "POST", `/content/${assetId}/email-draft`, { revision: 1, confirm: true })).statusCode).toBe(403);
+    expect((await call(alpha, "DELETE", "/connections/email-tool")).statusCode).toBe(403);
     await rawDb.update(schema.memberships).set({ role: "owner" }).where(eq(schema.memberships.userId, alpha.user));
   });
-  it("keeps an uncertain external outcome blocked instead of sending a second time", async () => {
-    const item = await call(alpha, "POST", "/content", { kind: "social_post", title: "Uncertain handoff test", body: "Test text for a provider timeout.", facts: ["Fictional test data."], beneficiaryRefs: [], noBeneficiaryIdentified: true });
-    await call(alpha, "POST", `/content/${item.json().id}/approve`, { revision: 1 });
-    draft.mockRejectedValueOnce(new Error("Timed out after possible receipt"));
-    const send = { revision: 1, integrationIds: ["channel-1"], confirm: true };
-    expect((await call(alpha, "POST", `/content/${item.json().id}/postiz-draft`, send)).statusCode).toBe(502);
-    expect((await call(alpha, "POST", `/content/${item.json().id}/postiz-draft`, send)).statusCode).toBe(409);
-    expect(draft).toHaveBeenCalledTimes(2);
+  it("reports a provider failure without recording a draft, and disconnects cleanly", async () => {
+    await plan(alpha, "pro"); // Growth's 2 campaigns this month are used above
+    const asset = await campaign(alpha); const id = asset.json().id;
+    await call(alpha, "POST", `/content/${id}/approve`, { revision: 1 });
+    createDraft.mockRejectedValueOnce(new Error("timed out"));
+    expect((await call(alpha, "POST", `/content/${id}/email-draft`, { revision: 1, confirm: true })).statusCode).toBe(502);
+    expect((await call(alpha, "GET", `/content/${id}/email-drafts`)).json()).toHaveLength(0);
+    expect((await call(alpha, "DELETE", "/connections/email-tool")).json()).toEqual({ connected: false });
+    expect((await call(alpha, "POST", `/content/${id}/email-draft`, { revision: 1, confirm: true })).statusCode).toBe(409);
   });
 });
 
 describe("public website comparison", () => {
-  it("fetches the caller's website and supplied peers, with evidence and an honest scope", async () => {
+  it("fetches the caller's website and supplied peers, with their scores, evidence and an honest scope", async () => {
+    await plan(alpha, "pro");
     const response = await call(alpha, "POST", "/brand/compare", { peers: ["https://example.com/"] });
     expect(response.statusCode).toBe(200); expect(response.json().sites).toHaveLength(2);
     expect(response.json().sites[0].requestedUrl).toBe("https://example.org/");
+    expect(response.json().sites.map((site: { score: number }) => site.score)).toEqual([55, 70]);
     expect(response.json().sites[0].snapshot.signals.find((signal: { id: string }) => signal.id === "impact").evidence).toBe("120 students");
     expect(response.json().method).toContain("do not measure brand quality");
     expect((await call(alpha, "POST", "/brand/compare", { peers: ["file:///etc/passwd"] })).statusCode).toBe(400);

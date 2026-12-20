@@ -1,4 +1,4 @@
-import { sql, and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
+import { sql, and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { rawDb, schema } from "./client.js";
 import { planInForce } from "./plan-term.js";
@@ -30,6 +30,11 @@ export class CrossTenantAccessError extends Error {
   }
 }
 
+// Email campaigns and posts have separate monthly limits (plan_configs).
+function counterFilter(counter: "posts" | "email_campaigns") {
+  return counter === "email_campaigns" ? eq(schema.contentAssets.kind, "email_campaign") : ne(schema.contentAssets.kind, "email_campaign");
+}
+
 export function scopedDb(organizationId: string) {
   if (!organizationId) {
     throw new Error("scopedDb() requires a non-empty organizationId");
@@ -43,6 +48,25 @@ export function scopedDb(organizationId: string) {
           .from(schema.organizations)
           .where(eq(schema.organizations.id, organizationId))
           .then((rows) => (rows[0] ? planInForce(rows[0]) : null)),
+    },
+
+    // Drafts of approved email campaigns created in the NGO's own email tool.
+    emailCampaignHandoffs: {
+      // Idempotent: under the organization lock, return the existing draft for this version and
+      // provider, or create it once. `create` makes the provider call and returns its campaign id.
+      createOnce: (key: { contentAssetId: string; revision: number; provider: string; createdBy: string }, create: () => Promise<string>) => rawDb.transaction(async (tx) => {
+        await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
+        const [existing] = await tx.select().from(schema.emailCampaignHandoffs).where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), eq(schema.emailCampaignHandoffs.contentAssetId, key.contentAssetId), eq(schema.emailCampaignHandoffs.revision, key.revision), eq(schema.emailCampaignHandoffs.provider, key.provider)));
+        if (existing) return { handoff: existing, duplicate: true };
+        const externalId = await create();
+        const [handoff] = await tx.insert(schema.emailCampaignHandoffs).values({ ...key, externalId, organizationId }).returning();
+        return { handoff: handoff!, duplicate: false };
+      }),
+      countBetween: (from: Date, to: Date) => rawDb.select({ id: schema.emailCampaignHandoffs.id }).from(schema.emailCampaignHandoffs)
+        .where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), gte(schema.emailCampaignHandoffs.createdAt, from), lt(schema.emailCampaignHandoffs.createdAt, to))).then((r) => r.length),
+      listForAsset: (contentAssetId: string) => rawDb.select().from(schema.emailCampaignHandoffs)
+        .where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), eq(schema.emailCampaignHandoffs.contentAssetId, contentAssetId)))
+        .orderBy(desc(schema.emailCampaignHandoffs.createdAt)),
     },
 
     organizationProfile: {
@@ -179,9 +203,9 @@ export function scopedDb(organizationId: string) {
     // ---- Slice 3 ----
     audits: {
       // Persists an audit and its findings atomically, both stamped with this org.
-      create: (input: { url: string; score: number; runAt: Date; checks: { checkId: string; weight: number; passed: boolean; detail: string }[] }) =>
+      create: (input: { url: string; score: number; runAt: Date; checks: { checkId: string; weight: number; passed: boolean; detail: string }[]; funderTrust?: { id: string; passed: boolean; detail: string }[] }) =>
         rawDb.transaction(async (tx) => {
-          const [audit] = await tx.insert(schema.audits).values({ organizationId, url: input.url, score: input.score, runAt: input.runAt }).returning();
+          const [audit] = await tx.insert(schema.audits).values({ organizationId, url: input.url, score: input.score, runAt: input.runAt, funderTrust: input.funderTrust ?? null }).returning();
           const rows = input.checks.length
             ? await tx.insert(schema.findings).values(input.checks.map((c) => ({ ...c, organizationId, auditId: audit!.id }))).returning()
             : [];
@@ -226,21 +250,6 @@ export function scopedDb(organizationId: string) {
       list: () => rawDb.select().from(schema.remediationLogs).where(eq(schema.remediationLogs.organizationId, organizationId)).orderBy(desc(schema.remediationLogs.createdAt)),
     },
 
-    // ---- Slice 4 ----
-    adGrantAccount: {
-      get: () => rawDb.select().from(schema.adGrantAccounts).where(eq(schema.adGrantAccounts.organizationId, organizationId)).then((r) => r[0] ?? null),
-      upsert: (googleCustomerId: string, status = "invited") =>
-        rawDb.insert(schema.adGrantAccounts).values({ organizationId, googleCustomerId, status })
-          .onConflictDoUpdate({ target: schema.adGrantAccounts.organizationId, set: { googleCustomerId, status } }).returning().then((r) => r[0]!),
-    },
-    complianceAlerts: {
-      createMany: (rows: Omit<typeof schema.complianceAlerts.$inferInsert, "organizationId" | "id" | "createdAt">[]) =>
-        rows.length ? rawDb.insert(schema.complianceAlerts).values(rows.map((r) => ({ ...r, organizationId }))).returning() : Promise.resolve([]),
-      listOpen: () => rawDb.select().from(schema.complianceAlerts).where(and(eq(schema.complianceAlerts.organizationId, organizationId), isNull(schema.complianceAlerts.resolvedAt))).orderBy(desc(schema.complianceAlerts.createdAt)),
-      resolveAllOpenForAccount: (accountId: string) =>
-        rawDb.update(schema.complianceAlerts).set({ resolvedAt: new Date() }).where(and(eq(schema.complianceAlerts.organizationId, organizationId), eq(schema.complianceAlerts.accountId, accountId), isNull(schema.complianceAlerts.resolvedAt))),
-    },
-
     // ---- Slice 5 ----
     brandKit: {
       get: () => rawDb.select().from(schema.brandKits).where(eq(schema.brandKits.organizationId, organizationId)).then((r) => r[0] ?? null),
@@ -275,9 +284,11 @@ export function scopedDb(organizationId: string) {
       update: (id: string, status: string, error: string | null = null) => rawDb.update(schema.mediaJobs).set({status, error}).where(and(eq(schema.mediaJobs.organizationId, organizationId), eq(schema.mediaJobs.id, id))),
     },
     contentAssets: {
+      // `allowance` is the monthly limit for the counter this asset belongs to: email campaigns
+      // ("email_campaign") and posts (every other kind) are counted separately.
       createWithinAllowance: (data: Omit<typeof schema.contentAssets.$inferInsert, "organizationId" | "id" | "createdAt">, allowance: number | null, since: Date) => rawDb.transaction(async (tx) => {
         await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
-        const rows = await tx.select({ id: schema.contentAssets.id }).from(schema.contentAssets).where(and(eq(schema.contentAssets.organizationId, organizationId), gte(schema.contentAssets.createdAt, since)));
+        const rows = await tx.select({ id: schema.contentAssets.id }).from(schema.contentAssets).where(and(eq(schema.contentAssets.organizationId, organizationId), gte(schema.contentAssets.createdAt, since), counterFilter(data.kind === "email_campaign" ? "email_campaigns" : "posts")));
         if (allowance !== null && rows.length >= allowance) return null;
         return tx.insert(schema.contentAssets).values({ ...data, organizationId }).returning().then((r) => r[0]!);
       }),
@@ -290,8 +301,8 @@ export function scopedDb(organizationId: string) {
       findById: (assetId: string) =>
         rawDb.select().from(schema.contentAssets).where(and(eq(schema.contentAssets.id, assetId), eq(schema.contentAssets.organizationId, organizationId))).then((r) => r[0] ?? null),
       list: () => rawDb.select().from(schema.contentAssets).where(eq(schema.contentAssets.organizationId, organizationId)).orderBy(desc(schema.contentAssets.createdAt)),
-      countSince: (since: Date) => rawDb.select({ id: schema.contentAssets.id }).from(schema.contentAssets)
-        .where(and(eq(schema.contentAssets.organizationId, organizationId), gte(schema.contentAssets.createdAt, since))).then((r) => r.length),
+      countSince: (since: Date, counter: "posts" | "email_campaigns" = "posts") => rawDb.select({ id: schema.contentAssets.id }).from(schema.contentAssets)
+        .where(and(eq(schema.contentAssets.organizationId, organizationId), gte(schema.contentAssets.createdAt, since), counterFilter(counter))).then((r) => r.length),
       countWithStatus: (status: string) => rawDb.select({ id: schema.contentAssets.id }).from(schema.contentAssets)
         .where(and(eq(schema.contentAssets.organizationId, organizationId), eq(schema.contentAssets.status, status))).then((r) => r.length),
       setStatus: (assetId: string, status: string) =>

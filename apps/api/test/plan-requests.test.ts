@@ -71,12 +71,13 @@ describe("plan requests", () => {
       expect(response.json().error).toBe("invalid_input");
     }
   });
-  it("accepts the one-time Starter offer and rejects recurring Starter, one-time subscriptions and client-supplied credits", async () => {
-    const base = { organizationName: "Hope Foundation", contactName: "Asha", email: "starter@hope.org", plan: "starter", billingCycle: "one_time" };
+  it("accepts Starter monthly or annually and rejects one-time plans, the retired Max and client-supplied credits", async () => {
+    const base = { organizationName: "Hope Foundation", contactName: "Asha", email: "starter@hope.org", plan: "starter", billingCycle: "monthly" };
     const response = await app.inject({ method: "POST", url: "/plan-requests", remoteAddress: "198.51.100.70", payload: base });
     expect(response.statusCode).toBe(202);
-    expect((await rawDb.select().from(schema.planRequests).where(eq(schema.planRequests.email, base.email)))[0]).toMatchObject({ plan: "starter", billingCycle: "one_time", status: "requested", creditAmount: 0, invoiceSubtotal: null, paidAt: null, organizationId: null });
-    const invalid = [{ ...base, billingCycle: "monthly" }, { ...base, billingCycle: "annual" }, { ...base, plan: "growth" }, { ...base, plan: "pro" }, { ...base, plan: "max" }, { ...base, creditAmount: 1999 }, { ...base, creditSourceRequestId: "claimed" }, { ...base, organizationId: "claimed" }];
+    expect((await rawDb.select().from(schema.planRequests).where(eq(schema.planRequests.email, base.email)))[0]).toMatchObject({ plan: "starter", billingCycle: "monthly", status: "requested", creditAmount: 0, invoiceSubtotal: null, paidAt: null, organizationId: null });
+    expect((await app.inject({ method: "POST", url: "/plan-requests", remoteAddress: "198.51.100.71", payload: { ...base, email: "annual@hope.org", billingCycle: "annual" } })).statusCode).toBe(202);
+    const invalid = [{ ...base, billingCycle: "one_time" }, { ...base, plan: "growth", billingCycle: "one_time" }, { ...base, plan: "max" }, { ...base, plan: "free" }, { ...base, creditAmount: 1999 }, { ...base, creditSourceRequestId: "claimed" }, { ...base, organizationId: "claimed" }];
     for (const [index, payload] of invalid.entries()) expect((await app.inject({ method: "POST", url: "/plan-requests", remoteAddress: `198.51.100.${80 + index}`, payload })).statusCode).toBe(400);
   });
 });

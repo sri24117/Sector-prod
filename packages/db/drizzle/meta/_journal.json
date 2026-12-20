@@ -127,6 +127,13 @@
       "when": 1797695520473,
       "tag": "0017_media_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797752741658,
+      "tag": "0018_plan_config",
+      "breakpoints": true
     }
   ]
 }

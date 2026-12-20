@@ -94,7 +94,7 @@ export async function startCheckout(input: {
   const now = input.now ?? new Date();
   const rp = input.config.razorpay;
   if (!rp) throw new BillingError("online_payment_unavailable", "Online payment isn't switched on yet. Request an invoice instead.", 503);
-  if (!isSelfServePurchase(input.plan, input.billingCycle)) throw new BillingError("not_self_serve", "Only Starter and monthly Growth can be paid online. Request an invoice for other plans.");
+  if (!isSelfServePurchase(input.plan, input.billingCycle)) throw new BillingError("not_self_serve", "Plans are paid by invoice through NEFT, RTGS or UPI. Ask for an invoice instead.");
   const plan = input.plan as Plan, billingCycle = input.billingCycle as BillingCycle;
 
   const gstin = input.buyerGstin?.trim().toUpperCase() || null;

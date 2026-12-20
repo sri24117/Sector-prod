@@ -118,7 +118,7 @@ export async function registerRemediationRoutes(app: FastifyInstance): Promise<v
       applied = true;
       await db.remediationLogs.update(logId, { status: "applied_unverified", detail: "Change accepted by WordPress; verification pending." });
       const after = await runAudit(p.creds.siteUrl, { allowUrl: isSafePublicUrl, signal: AbortSignal.timeout(AUDIT_TIMEOUT_MS) });
-      await db.audits.create({ url: after.url, score: after.score, runAt: new Date(after.runAt), checks: after.checks });
+      await db.audits.create({ url: after.url, score: after.score, runAt: new Date(after.runAt), checks: after.checks, funderTrust: after.funderTrust });
       const current = await readJsonLdSchema(p.creds);
       const verified = fingerprint(current) === fingerprint(p.payload.jsonLd) && after.checks.some((c) => c.checkId === "schema" && c.passed);
       const log = await db.remediationLogs.update(logId, { status: verified ? "verified" : "applied_unverified", afterScore: after.score, detail: verified ? "Approved schema saved; structured data detected on the public page." : "Change saved; public verification is incomplete." });

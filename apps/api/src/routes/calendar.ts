@@ -12,8 +12,8 @@ const fields = z.object({
   objective: z.string().trim().min(3).max(300), assignee: z.string().trim().min(1).max(120),
 });
 export async function registerCalendarRoutes(app: FastifyInstance): Promise<void> {
-  const read = [authenticate, requireFeature("content")];
-  const write = [authenticate, requireRole(["owner", "staff"]), requireFeature("content")];
+  const read = [authenticate, requireFeature("social_calendar")];
+  const write = [authenticate, requireRole(["owner", "staff"]), requireFeature("social_calendar")];
   app.get("/calendar", { preHandler: read }, async (req) => {
     const db = scopedDb(req.auth!.organizationId), active = await db.consentRecords.listActive();
     return (await db.calendar.list()).map(({ item, asset }) => ({ ...item, title: asset.title, revision: asset.revision,

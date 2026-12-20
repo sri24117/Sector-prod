@@ -12,8 +12,8 @@ import { sendPaymentProblemEmail, sendPaymentReceiptEmail } from "../lib/email.j
 // Self-serve Razorpay checkout. Every org-facing route reads through scopedDb; the webhook has no
 // session, so it identifies the payment only by a Razorpay order ID inside a signed body.
 const CheckoutSchema = z.object({
-  plan: z.enum(["starter", "growth"]),
-  billingCycle: z.enum(["one_time", "monthly"]),
+  plan: z.enum(["starter", "growth", "pro"]),
+  billingCycle: z.enum(["monthly", "annual"]),
   buyerStateCode: z.string().regex(/^\d{2}$/).optional(),
   buyerGstin: z.string().trim().max(15).optional(),
 }).strict();
@@ -52,7 +52,8 @@ function publicOutcome(outcome: SettleOutcome) {
 export async function registerBillingRoutes(app: FastifyInstance, opts: { gateway?: RazorpayGateway; config?: BillingConfig } = {}): Promise<void> {
   const config = opts.config ?? billingConfig();
   const gateway = opts.gateway ?? gatewayFromConfig(config);
-  const onlinePayments = Boolean(config.razorpay && gateway);
+  // Since the 20 Dec 2026 pricing nothing is sold online (SELF_SERVE_PURCHASES is empty): plans are paid by invoice.
+  const onlinePayments = Boolean(config.razorpay && gateway) && SELF_SERVE_PURCHASES.length > 0;
 
   // What the plan page may offer. Never returns a secret: the key ID is public by design.
   app.get("/billing/options", { preHandler: authenticate }, async () => ({

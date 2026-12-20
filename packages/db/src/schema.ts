@@ -10,12 +10,15 @@ export const membershipRole = pgEnum("membership_role", ["owner", "staff", "view
 export const organizations = pgTable("organizations", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   name: text("name").notNull(),
-  // free | starter | growth | pro | max. Set only by operations after invoicing (apps/api/src/scripts/set-plan.ts,
-  // ADR-0006 manual invoicing). Gates the full report.
+  // free | starter | growth | pro (legacy pilot/paid/max still read as Growth/Pro). Set only by operations
+  // after invoicing (apps/api/src/scripts/set-plan.ts, ADR-0006 manual invoicing). Limits: plan_configs.
   plan: text("plan").notNull().default("free"),
   // End of the paid term (set at activation from the payment date, see apps/api/src/lib/plan-invoicing.ts).
   // Null = no end date (Free, Starter, or a plan ops set by hand). After it passes the organization counts as Free.
   planExpiresAt: timestamp("plan_expires_at", { withTimezone: true }),
+  // The billing date: monthly draft counters reset on this day of the month (Asia/Kolkata).
+  // Set when a paid plan is activated. Null means the counters reset on the 1st.
+  billingAnchorAt: timestamp("billing_anchor_at", { withTimezone: true }),
   // The sales demo workspace (scripts/seed-pitch-demo.ts). The API refuses every change made from
   // a read-only demo session (auth/middleware.ts), so a shared demo can't crawl, connect or buy.
   readOnlyDemo: boolean("read_only_demo").notNull().default(false),
@@ -219,7 +222,9 @@ export const planRequests = pgTable(
     index("plan_requests_status_created_idx").on(table.status, table.createdAt),
     index("plan_requests_email_idx").on(table.email),
     check("plan_requests_plan_ck", sql`${table.plan} in ('starter','growth','pro','max')`),
-    check("plan_requests_billing_cycle_ck", sql`(${table.plan} = 'starter' and ${table.billingCycle} = 'one_time') or (${table.plan} in ('growth','pro','max') and ${table.billingCycle} in ('monthly','annual'))`),
+    // 'max' and Starter 'one_time' are kept for requests made before the 20 Dec 2026 pricing; the API accepts
+    // only starter, growth and pro, monthly or annual, for new requests.
+    check("plan_requests_billing_cycle_ck", sql`(${table.plan} = 'starter' and ${table.billingCycle} = 'one_time') or (${table.plan} in ('starter','growth','pro','max') and ${table.billingCycle} in ('monthly','annual'))`),
     check("plan_requests_credit_ck", sql`(${table.creditAmount} = 0 and ${table.creditSourceRequestId} is null) or (${table.creditAmount} = 1999 and ${table.creditSourceRequestId} is not null and ${table.organizationId} is not null and ${table.plan} = 'growth' and ${table.billingCycle} = 'monthly')`),
     check("plan_requests_subtotal_ck", sql`${table.invoiceSubtotal} is null or ${table.invoiceSubtotal} >= 0`),
     uniqueIndex("plan_requests_credit_source_idx").on(table.creditSourceRequestId).where(sql`${table.status} <> 'declined'`),
@@ -266,6 +271,8 @@ const created = () => timestamp("created_at", { withTimezone: true }).notNull().
 export const audits = pgTable("audits", {
   id: id(), organizationId: orgRef(), url: text("url").notNull(), score: integer("score").notNull(),
   runAt: timestamp("run_at", { withTimezone: true }).notNull(), createdAt: created(),
+  // Funder trust check (not part of the score): the signals a funder looks for, as found on the homepage.
+  funderTrust: jsonb("funder_trust").$type<{ id: string; passed: boolean; detail: string }[]>(),
 }, (t) => [index("audits_org_idx").on(t.organizationId)]);
 
 export const findings = pgTable("findings", {
@@ -512,6 +519,39 @@ export const invoiceCounters = pgTable("invoice_counters", {
   series: text("series").primaryKey(),
   lastNumber: integer("last_number").notNull(),
 });
+
+// ---------------- Plans and limits (pricing handoff, 20 Dec 2026) ----------------
+// The one config table for plan names, prices and limits, so they can change without a code
+// release. Not organization data, so it has no organizationId. The API validates each row and
+// falls back to DEFAULT_PLAN_CONFIGS in packages/shared/src/plans.ts for a missing or invalid one.
+export const planConfigs = pgTable("plan_configs", {
+  plan: text("plan").primaryKey(),
+  name: text("name").notNull(),
+  monthlyPrice: integer("monthly_price").notNull(),
+  annualPrice: integer("annual_price").notNull(),
+  badge: text("badge"),
+  limits: jsonb("limits").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check("plan_configs_plan_ck", sql`${t.plan} in ('free','starter','growth','pro')`),
+  check("plan_configs_price_ck", sql`${t.monthlyPrice} >= 0 and ${t.annualPrice} >= 0`),
+]);
+
+// One email-tool draft per approved campaign version and provider. The unique key makes the
+// handoff idempotent: a repeated request returns the existing draft instead of creating another.
+export const emailCampaignHandoffs = pgTable("email_campaign_handoffs", {
+  id: id(), organizationId: orgRef(),
+  contentAssetId: text("content_asset_id").notNull(),
+  revision: integer("revision").notNull(),
+  provider: text("provider").notNull(),
+  externalId: text("external_id").notNull(),
+  createdBy: text("created_by").notNull(),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("email_handoff_once").on(t.organizationId, t.contentAssetId, t.revision, t.provider),
+  foreignKey({ name: "email_handoff_asset_fk", columns: [t.contentAssetId, t.organizationId], foreignColumns: [contentAssets.id, contentAssets.organizationId] }).onDelete("cascade"),
+  check("email_handoff_provider_ck", sql`${t.provider} in ('mailchimp','brevo')`),
+]);
 // ---------------- Add-ons, impact and donor reporting (docs/plans/build-plan-branded-report-addons-media-2026-12-19.md) ----------------
 // Paid add-ons on top of a plan. Written only by ops (apps/api/src/scripts/set-addon.ts), like organizations.plan.
 export const organizationAddons = pgTable("organization_addons", {

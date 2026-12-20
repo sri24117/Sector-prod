@@ -2,10 +2,10 @@
 import Link from "next/link";
 
 import { useEffect, useState } from "react";
-import { api, ApiError } from "../../lib/api";
-import { AppShell, FindingList, Mark, RenderCaveat, RowScore, when, type FindingLike, type Me } from "../../lib/ui";
+import { api } from "../../lib/api";
+import { AppShell, FindingList, Mark, RenderCaveat, RowScore, when, type FindingLike, type Me, meHas } from "../../lib/ui";
 import { checkCopy, pointsFor } from "../../lib/checks";
-import { hasFeature, normalizePlan, PLAN_NAMES } from "@sector/shared/plans";
+import { normalizePlan, PLAN_NAMES } from "@sector/shared/plans";
 
 interface NextStep { title: string; body: string; href: string; label: string }
 
@@ -33,12 +33,10 @@ function changeLine(audits: Audit[]): string {
 }
 
 interface Audit { id: string; url: string; score: number; createdAt: string }
-interface Alert { id: string; ruleId: string; message: string }
 
 function Overview({ me }: { me: Me }) {
   const [audits, setAudits] = useState<Audit[] | null>(null);
   const [latest, setLatest] = useState<FindingLike[] | null>(null);
-  const [alerts, setAlerts] = useState<Alert[] | "plan_required" | "fcra_required" | "unavailable" | null>(null);
   const [connected, setConnected] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -54,9 +52,6 @@ function Overview({ me }: { me: Me }) {
   useEffect(() => {
     loadAudits();
     api("/connections/wordpress").then(() => setConnected(true)).catch(() => setConnected(false));
-    if (!hasFeature(me.plan, "ad_grants")) setAlerts("plan_required");
-    else api<Alert[]>("/ad-grants/alerts").then(setAlerts)
-      .catch((e) => setAlerts(e instanceof ApiError && e.status === 403 ? "fcra_required" : "unavailable"));
   }, []);
 
   const last = audits?.[0];
@@ -64,8 +59,7 @@ function Overview({ me }: { me: Me }) {
   const attention = latest?.filter((f) => !f.passed).length ?? 0;
   const totalChecks = (latest?.length && latest.length > 0) ? latest.length : 7;
   const planName = PLAN_NAMES[normalizePlan(me.plan)];
-  const showContent = hasFeature(me.plan, "content");
-  const showAds = hasFeature(me.plan, "ad_grants");
+  const showContent = meHas(me, "social_posts");
 
   return (
     <div>
@@ -83,7 +77,7 @@ function Overview({ me }: { me: Me }) {
       </div>
 
       {/* 4-Column Modular Metric Cards Row */}
-      <div className={`metrics-grid metrics-grid-${2 + Number(showContent) + Number(showAds)}`}>
+      <div className={`metrics-grid metrics-grid-${2 + Number(showContent)}`}>
         {/* Metric 1: Featured Emerald Card - Overall Health Score */}
         <div className="metric-card metric-card-featured">
           <div className="metric-header">
@@ -139,27 +133,6 @@ function Overview({ me }: { me: Me }) {
           </div>
         </div>}
 
-        {/* Metric 4: Ad Grants (Max only) */}
-        {showAds && <div className="metric-card">
-          <div className="metric-header">
-            <span className="metric-title">Google Ad Grants</span>
-            <Link href="/ad-grants" className="metric-badge-icon" title="Open Google Ad Grants" aria-label="Open Google Ad Grants"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 17 9 11l4 4 8-8" /><path d="M15 7h6v6" /></svg></Link>
-          </div>
-          <div className="metric-value-wrap">
-            <span className="metric-value metric-value-text">
-              {alerts === "plan_required" ? "Max plan" : alerts === "fcra_required" ? "FCRA check" : alerts === "unavailable" ? "Unavailable" : Array.isArray(alerts) ? (alerts.length === 0 ? "No open alerts" : `${alerts.length} Alerts`) : "Checking…"}
-            </span>
-          </div>
-          <div className="metric-footer">
-            {typeof alerts === "string" ? (
-              <span className="muted">{alerts === "plan_required" ? "Upgrade required" : alerts === "fcra_required" ? "Ops confirmation required" : "Could not load alerts"}</span>
-            ) : Array.isArray(alerts) && alerts.length > 0 ? (
-              <span className="metric-attention">Attention required</span>
-            ) : (
-              <span className="muted">{alerts === null ? "Loading records" : "Saved records · live API access required"}</span>
-            )}
-          </div>
-        </div>}
       </div>
 
       {/* Main 2-Column Dashboard Body */}
@@ -176,7 +149,7 @@ function Overview({ me }: { me: Me }) {
 
           {/* Next Action Priority Card */}
           {audits !== null && (audits.length === 0 || latest !== null) && (() => {
-            const step = nextStepFor(audits, latest, connected, hasFeature(me.plan, "wordpress_fix"));
+            const step = nextStepFor(audits, latest, connected, meHas(me, "wordpress_fix"));
             return (
               <section
                 className="card next-step-card"
@@ -299,36 +272,6 @@ function Overview({ me }: { me: Me }) {
             </div>
           </div>
 
-          {/* Ad Grants Status Card (Max only) */}
-          {showAds && <div className="card">
-            <h2 className="section-heading" style={{ fontSize: "16px", marginBottom: "var(--s-2)" }}>
-              Google Ad Grants
-            </h2>
-            <div style={{ fontSize: "13px" }}>
-              {alerts === null && <p className="small muted">Checking compliance…</p>}
-              {typeof alerts === "string" && (
-                <p className="small muted">
-                  {alerts === "plan_required" ? "Ad Grants is included in Max. FCRA confirmation and Google API access are also required." : alerts === "fcra_required" ? "Operations must confirm your FCRA registration before these tools are available." : "Could not load alert records. Try the Ad Grants page again."}
-                </p>
-              )}
-              {Array.isArray(alerts) && alerts.length === 0 && (
-                <p className="small notice-inline">
-                  <Mark passed /> No open compliance alerts on record.
-                </p>
-              )}
-              {Array.isArray(alerts) && alerts.length > 0 && (
-                <p className="notice notice-attention" style={{ marginTop: "var(--s-2)" }}>
-                  <Mark passed={false} />
-                  <span>
-                    <Link href="/ad-grants" style={{ fontWeight: 600 }}>
-                      {alerts.length} open {alerts.length === 1 ? "alert" : "alerts"}
-                    </Link>{" "}
-                    need attention.
-                  </span>
-                </p>
-              )}
-            </div>
-          </div>}
         </aside>
       </div>
     </div>

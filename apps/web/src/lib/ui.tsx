@@ -10,7 +10,7 @@ import { hasFeature, planRequiredMessage, normalizePlan, PLAN_NAMES, type Featur
 // Visual vocabulary lives in app/globals.css (docs/design/design-system.pdf).
 
 
-export interface Me { userId: string; email: string; name: string; role: "owner" | "staff" | "viewer"; organizationId: string; organizationName: string; plan: string; websiteUrl: string | null; platformAdmin?: boolean; readOnlyDemo?: boolean }
+export interface Me { userId: string; email: string; name: string; role: "owner" | "staff" | "viewer"; organizationId: string; organizationName: string; plan: string; websiteUrl: string | null; features?: Partial<Record<Feature, boolean>>; platformAdmin?: boolean; readOnlyDemo?: boolean }
 
 const ROLE_LABEL = { owner: "Owner", staff: "Staff", viewer: "Viewer" } as const;
 
@@ -55,15 +55,6 @@ function ContentIcon({ className = "sidebar-icon" }: { className?: string }) {
   );
 }
 
-function AdGrantsIcon({ className = "sidebar-icon" }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
-      <polyline points="16 7 22 7 22 13" />
-    </svg>
-  );
-}
-
 function AccountIcon({ className = "sidebar-icon" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -98,16 +89,6 @@ function LogOutIcon({ className = "sidebar-icon" }: { className?: string }) {
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
       <polyline points="16 17 21 12 16 7" />
       <line x1="21" x2="9" y1="12" y2="12" />
-    </svg>
-  );
-}
-
-function CampaignIcon({ className = "sidebar-icon" }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z" />
-      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-      <path d="M18.5 5.5a9 9 0 0 1 0 13" />
     </svg>
   );
 }
@@ -149,14 +130,18 @@ export function Wordmark() {
 const NAV_PLATFORM: { href: string; label: string; icon: (p: { className?: string }) => JSX.Element; feature?: Feature }[] = [
   { href: "/dashboard", label: "Overview", icon: DashboardIcon },
   { href: "/audits", label: "Website", icon: AuditsIcon },
-  { href: "/content", label: "Content Studio", icon: ContentIcon, feature: "content" },
-  { href: "/calendar", label: "Editorial Calendar", icon: CalendarIcon, feature: "content" },
+  { href: "/content", label: "Content Studio", icon: ContentIcon, feature: "social_posts" },
+  { href: "/calendar", label: "Editorial Calendar", icon: CalendarIcon, feature: "social_calendar" },
   { href: "/impact", label: "Impact & donor reports", icon: AuditsIcon, feature: "full_report" },
   { href: "/media", label: "Design & video", icon: ContentIcon, feature: "design_video" },
-  { href: "/campaigns", label: "Campaign Studio", icon: CampaignIcon, feature: "content" },
-  { href: "/competitors", label: "Brand & Peers", icon: PeersIcon, feature: "research_report" },
-  { href: "/ad-grants", label: "Google Ad Grants", icon: AdGrantsIcon, feature: "ad_grants" },
+  { href: "/report", label: "Visibility report", icon: PlanIcon, feature: "monthly_report" },
+  { href: "/competitors", label: "Brand & Peers", icon: PeersIcon, feature: "peer_comparison" },
 ];
+
+/** What this organization's plan includes: the API's live plan table, or the defaults while loading. */
+export function meHas(me: Pick<Me, "plan" | "features">, feature: Feature): boolean {
+  return me.features?.[feature] ?? hasFeature(me.plan, feature);
+}
 
 export const WorkspaceSession = createContext<{ me: Me; refresh: () => Promise<void> } | null>(null);
 
@@ -279,7 +264,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
         <nav className="sidebar-nav-container" aria-label="Main Navigation">
           <div className="sidebar-nav-group">
             <span className="sidebar-group-title">Platform</span>
-            {NAV_PLATFORM.filter((n) => !n.feature || hasFeature(me.plan, n.feature)).map((n) => {
+            {NAV_PLATFORM.filter((n) => !n.feature || meHas(me, n.feature)).map((n) => {
               const Icon = n.icon;
               const isActive = path === n.href || path.startsWith(`${n.href}/`);
               return (
@@ -295,10 +280,10 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
                 </Link>
               );
             })}
-            {NAV_PLATFORM.some((n) => n.feature && !hasFeature(me.plan, n.feature)) && (
+            {NAV_PLATFORM.some((n) => n.feature && !meHas(me, n.feature)) && (
               <Link href="/plan#features" className="sidebar-nav-item sidebar-nav-more" onClick={() => setSidebarOpen(false)}>
                 <PlanIcon className="sidebar-icon" />
-                <span className="sidebar-item-label">{hasFeature(me.plan, "content") ? "More on higher plans" : "More with Growth"}</span>
+                <span className="sidebar-item-label">{meHas(me, "social_posts") ? "More on higher plans" : "More with Growth"}</span>
               </Link>
             )}
           </div>
@@ -874,5 +859,43 @@ export function PlanLocked({ feature, title }: { feature: Feature; title: string
         <p className="muted">Your audits and manual fix steps stay available on every plan.</p>
       </div>
     </>
+  );
+}
+
+// ---- Funder trust check (pricing handoff, 20 Dec 2026) ----
+// What a CSR team or donor looks for on the homepage. Found from the homepage only, so "not found"
+// means "not visible from your homepage". Not part of the 0-100 score.
+export interface TrustSignalLike { id: string; passed: boolean; detail: string }
+const TRUST_LABELS: Record<string, string> = {
+  registration: "Registration details",
+  financials: "Annual report or accounts",
+  contact: "A way to contact you",
+  people: "Who runs your NGO",
+};
+
+/** The funder trust check. With `previous`, each line says what changed since the last check. */
+export function FunderTrust({ signals, previous, level = 2 }: { signals: TrustSignalLike[]; previous?: TrustSignalLike[] | null; level?: 2 | 3 }) {
+  const Heading = (level === 2 ? "h2" : "h3") as "h2" | "h3";
+  const found = signals.filter((s) => s.passed).length;
+  const before = previous ? Object.fromEntries(previous.map((s) => [s.id, s.passed])) : null;
+  return (
+    <section className="card funder-trust" aria-label="Funder trust check">
+      <Heading className="insight-title">Funder trust check: {found} of {signals.length} found</Heading>
+      <p className="small muted">What a funder looks for on your homepage. This is not part of your score.</p>
+      <ul className="funder-trust-list">
+        {signals.map((s) => {
+          const changed = before && s.id in before && before[s.id] !== s.passed;
+          return (
+            <li key={s.id}>
+              <Mark passed={s.passed} />
+              <span>
+                <strong>{TRUST_LABELS[s.id] ?? s.id}</strong>{changed && <em className="small"> {s.passed ? "New since last check" : "Missing since last check"}</em>}
+                <span className="small" style={{ display: "block" }}>{s.detail}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

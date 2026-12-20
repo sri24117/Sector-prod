@@ -1,181 +1,108 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { PLAN_NAMES, PLAN_PRICES, type Plan, type BillingCycle } from "@sector/shared/plans";
+import { DEFAULT_PLAN_CONFIGS, PLANS, planPrice, type BillingCycle, type Plan, type PlanConfig, type PlanConfigs } from "@sector/shared/plans";
 import { api } from "./api";
 import { Mark } from "./ui";
 
-export interface PlanConfig {
-  id: Plan;
-  name: string;
-  one_time: number | null;
-  monthly: number | null;
-  annual: number | null;
-  badge: string;
-  badgeType: "open" | "active" | "waitlist";
-  audience: string;
-  live: string[];
-  comingSoon?: string[];
-  cta: string;
-}
+// Plan cards for /pricing and the homepage. The words follow the pricing handoff (section 4,
+// 20 Dec 2026), minus the Ad Grants items. Names, prices, the badge and every number come from
+// the live plan table (GET /plans, the plan_configs table), so the page can never promise more
+// than the app enforces (handoff section 6). A bullet whose limit is switched off is not shown.
 
-export const PLANS_CONFIG: PlanConfig[] = [
-  {
-    id: "free",
-    name: PLAN_NAMES.free,
-    ...PLAN_PRICES.free,
-    badge: "Open to everyone",
-    badgeType: "open",
-    audience: "For non-profits and charities wanting to understand where their website stands today.",
-    live: [
-      "Public search & AI visibility audit",
-      "Visibility score out of 100 with check weights",
-      "Plain-language manual fix instructions for all 7 checks",
-    ],
-    cta: "Run free audit",
-  },
-  {
-    id: "starter",
-    name: PLAN_NAMES.starter,
-    ...PLAN_PRICES.starter,
-    badge: "One-time purchase",
-    badgeType: "active",
-    audience: "Understand your website. Fix its organization structured data with confidence.",
-    live: [
-      "One organization's website",
-      "Verified full-site audit and downloadable PDF report",
-      "WordPress organization structured-data fix",
-      "Preview, approve, verify and restore the change",
-      "₹1,999 credit toward your first Growth month within 30 days",
-    ],
-    cta: "Get Audit & Fix",
-  },
-  {
-    id: "growth",
-    name: PLAN_NAMES.growth,
-    ...PLAN_PRICES.growth,
-    badge: "Available now",
-    badgeType: "active",
-    audience: "For organizations ready to fix their search presence live and publish compliant stories.",
-    live: [
-      "Everything in Starter",
-      "Live 1-click WordPress structured-data fix with restore",
-      "Verified full-site deep crawl & download-ready PDF report",
-      "15 drafted content pieces a month (DPDP consent gated)",
-      "Manual posting calendar with team member assignment",
-      "Campaign packs and public website peer comparisons",
-    ],
-    cta: "Ask for an invoice",
-  },
-  {
-    id: "pro",
-    name: PLAN_NAMES.pro,
-    ...PLAN_PRICES.pro,
-    badge: "Waitlist",
-    badgeType: "waitlist",
-    audience: "For established non-profits building multi-channel digital authority and donor outreach.",
-    live: [
-      "Everything in Growth",
-      "Assisted Postiz draft handoff (connection required)",
-      "Drafted content with no monthly cap yet",
-    ],
-    comingSoon: [
-      "Automated social platform publishing",
-      "Grants, CSR RFQs & tenders discovery watchlist",
-    ],
-    cta: "Join the waitlist",
-  },
-  {
-    id: "max",
-    name: PLAN_NAMES.max,
-    ...PLAN_PRICES.max,
-    badge: "Waitlist",
-    badgeType: "waitlist",
-    audience: "For high-impact organizations unlocking and defending Google Ad Grants ad spend.",
-    live: [
-      "Everything in Pro",
-    ],
-    comingSoon: [
-      "Live Google Ad Grants compliance monitoring (FCRA and API access required)",
-      "Periodic human review by the SEctOr team",
-    ],
-    cta: "Join the waitlist",
-  },
-];
-
-export interface MatrixRow {
-  name: string;
-  free: string;
-  starter: string;
-  growth: string;
-  pro: string;
-  max: string;
-  highlight?: boolean;
-}
-
-export interface MatrixCategory {
-  title: string;
-  rows: MatrixRow[];
-}
-
-const BASE_COMPARISON_MATRIX = [
-  {
-    title: "Audit & Website Visibility",
-    rows: [
-      { name: "Public 7-check search & AI assistant scan", free: "Yes", growth: "Yes", pro: "Yes", max: "Yes" },
-      { name: "Score breakdown (0–100) & manual fix steps", free: "Yes", growth: "Yes", pro: "Yes", max: "Yes" },
-      { name: "Verified full-site deep crawl & print PDF", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
-      { name: "1-click live WordPress structured data fix & restore", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
-    ],
-  },
-  {
-    title: "Content & Communications",
-    rows: [
-      { name: "Brand voice intake & style profile", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
-      { name: "DPDP Act beneficiary consent manager", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
-      { name: "AI-assisted content drafting allowance", free: "—", growth: "15 pieces/mo", pro: "No cap yet", max: "No cap yet", highlight: true },
-      { name: "Publishing calendar (manual posting)", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
-      { name: "Campaign packs & manual multi-channel planning", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
-      { name: "Assisted Postiz draft handoff", free: "—", growth: "—", pro: "Connection required", max: "Connection required" },
-      { name: "Direct social auto-publishing", free: "—", growth: "—", pro: "Coming soon", max: "Coming soon" },
-    ],
-  },
-  {
-    title: "Research & Ad Grants",
-    rows: [
-      { name: "Public website peer comparison", free: "—", growth: "Yes", pro: "Yes", max: "Yes" },
-      { name: "4-pillar research report (SEO, GEO, UI/UX, Brand)", free: "—", growth: "Coming soon", pro: "Coming soon", max: "Coming soon" },
-      { name: "Grants & CSR RFQs discovery watchlist", free: "—", growth: "—", pro: "Coming soon", max: "Coming soon" },
-      { name: "Live Google Ad Grants compliance monitoring", free: "—", growth: "—", pro: "—", max: "Coming soon · FCRA required" },
-      { name: "Periodic human review by SEctOr ops team", free: "—", growth: "—", pro: "—", max: "Coming soon" },
-    ],
-  },
-];
-export const COMPARISON_MATRIX: MatrixCategory[] = BASE_COMPARISON_MATRIX.map((category, index) => ({ ...category, rows: category.rows.map((row) => ({ ...row, starter: index === 0 ? "Yes" : "—" })) }));
+export type PaidPlan = Exclude<Plan, "free">;
+export const PAID_PLANS = PLANS.filter((p): p is PaidPlan => p !== "free");
 
 export function formatInr(val: number): string {
   return val.toLocaleString("en-IN");
 }
 
-export function StatusCell({ val }: { val: string }) {
-  if (val === "Yes") {
-    return <span className="matrix-status matrix-status-yes"><Mark passed /> Yes</span>;
-  }
-  if (val === "—") {
-    return <span className="matrix-status matrix-status-locked" aria-label="Not included">—</span>;
-  }
-  if (val.includes("Coming soon")) {
-    return <span className="matrix-status matrix-status-soon"><span aria-hidden="true">•</span> {val}</span>;
-  }
-  if (val.includes("Planned")) {
-    return <span className="matrix-status matrix-status-soon"><span aria-hidden="true">•</span> Planned</span>;
-  }
-  return <span className="matrix-status" style={{ fontWeight: 500 }}>{val}</span>;
+/** The live plan table, with the defaults shown until it loads (or if it cannot be reached). */
+export function usePlanConfigs(): PlanConfigs {
+  const [configs, setConfigs] = useState<PlanConfigs>(DEFAULT_PLAN_CONFIGS);
+  useEffect(() => {
+    let live = true;
+    api<{ plans: PlanConfig[] }>("/plans")
+      .then(({ plans }) => {
+        if (!live) return;
+        const next = { ...DEFAULT_PLAN_CONFIGS } as Record<Plan, PlanConfig>;
+        for (const plan of plans) if ((PLANS as readonly string[]).includes(plan.plan)) next[plan.plan] = plan;
+        setConfigs(next);
+      })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  return configs;
+}
+
+export interface PlanCard {
+  id: Plan;
+  /** Card heading, e.g. "Free: Visibility Check". */
+  title: string;
+  badge: string | null;
+  price: string;
+  audience: string;
+  bullets: string[];
+  cta: string;
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export function planCards(c: PlanConfigs): PlanCard[] {
+  const s = c.starter.limits, g = c.growth.limits, p = c.pro.limits;
+  const price = (plan: PaidPlan) => `₹${formatInr(c[plan].monthlyPrice)} a month or ₹${formatInr(c[plan].annualPrice)} a year`;
+  const only = (on: boolean, line: string) => (on ? [line] : []);
+  return [
+    {
+      id: "free", title: `Free: ${c.free.name}`, badge: c.free.badge, price: `₹${formatInr(c.free.monthlyPrice)}`,
+      audience: "See how Google, AI assistants and funders see you today.",
+      bullets: ["Your search health and AI visibility score out of 100", "Your top 5 fixes, in plain steps", "Funder trust check"],
+      cta: "Check my website",
+    },
+    {
+      id: "starter", title: c.starter.name, badge: c.starter.badge, price: price("starter"),
+      audience: "For NGOs taking their first step online.",
+      bullets: [
+        ...only(s.scoreRefresh === "monthly", "Monthly search and AI visibility score"),
+        "Step-by-step fix list your web person can follow",
+        "Funder trust check, tracked month to month",
+        `${count(s.websites, "website", "websites")}, ${count(s.teamMembers, "team member", "team members")}`,
+      ],
+      cta: "Start with Starter",
+    },
+    {
+      id: "growth", title: c.growth.name, badge: c.growth.badge, price: price("growth"),
+      audience: "For NGOs posting and reaching out regularly.",
+      bullets: [
+        "Everything in Starter",
+        ...only(g.socialCalendar && g.socialPosts > 0, `Social media calendar with ${g.socialPosts} AI-drafted posts a month, approved by your team`),
+        ...only(g.emailToolConnection && g.emailCampaigns > 0, `Email campaigns through your Mailchimp or Brevo account: ${count(g.emailCampaigns, "AI-drafted campaign", "AI-drafted campaigns")} a month`),
+        ...only(g.monthlyReport, "Monthly visibility report you can share with your board or funders"),
+        count(g.teamMembers, "team member", "team members"),
+      ],
+      cta: "Choose Growth",
+    },
+    {
+      id: "pro", title: c.pro.name, badge: c.pro.badge, price: price("pro"),
+      audience: "For NGOs working with CSR partners and larger donors.",
+      bullets: [
+        "Everything in Growth",
+        `${p.socialPosts} AI-drafted posts and ${count(p.emailCampaigns, "email campaign", "email campaigns")} a month`,
+        ...only(p.peerComparison, "Compare your score with peer NGOs you choose"),
+        ...only(p.quarterlyFunderReport, "Funder-ready visibility report every quarter"),
+        ...only(p.quarterlyReviewCall, "Quarterly review call with the SEctOr team"),
+        count(p.teamMembers, "team member", "team members"),
+      ],
+      cta: "Choose Pro",
+    },
+  ];
 }
 
 export interface ModalProps {
-  plan: Plan;
-  billing?: "monthly" | "annual";
+  plan: PaidPlan;
+  billing?: BillingCycle;
+  /** Opened from "Talk to us about sponsored plans": a CSR partner pays for the plan. */
+  sponsored?: boolean;
   onClose: () => void;
   initialOrgName?: string;
   initialUserName?: string;
@@ -185,17 +112,19 @@ export interface ModalProps {
 export function PlanRequestModal({
   plan,
   billing = "monthly",
+  sponsored = false,
   onClose,
   initialOrgName = "",
   initialUserName = "",
   initialEmail = "",
 }: ModalProps) {
+  const configs = usePlanConfigs();
   const [orgName, setOrgName] = useState(initialOrgName);
   const [userName, setUserName] = useState(initialUserName);
   const [email, setEmail] = useState(initialEmail);
-  const [notes, setNotes] = useState("");
-  const [targetPlan, setTargetPlan] = useState<Plan>(plan);
-  const [cadence, setCadence] = useState<BillingCycle>(plan === "starter" ? "one_time" : billing);
+  const [notes, setNotes] = useState(sponsored ? "A CSR partner may fund our plan. Please tell us about sponsored plans." : "");
+  const [targetPlan, setTargetPlan] = useState<PaidPlan>(plan);
+  const [cadence, setCadence] = useState<BillingCycle>(billing);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const formId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -238,10 +167,8 @@ export function PlanRequestModal({
     };
   }, [onClose]);
 
-  const isWaitlist = targetPlan === "pro" || targetPlan === "max";
-  const planObj = (PLANS_CONFIG.find((p) => p.id === targetPlan) ?? PLANS_CONFIG[1])!;
-  const effectiveCadence = targetPlan === "starter" ? "one_time" : cadence === "one_time" ? billing : cadence;
-  const price = PLAN_PRICES[targetPlan][effectiveCadence]!;
+  const planName = configs[targetPlan].name;
+  const price = planPrice(targetPlan, cadence, configs);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -258,7 +185,7 @@ export function PlanRequestModal({
           contactName: userName.trim(),
           email: email.trim(),
           plan: targetPlan,
-          billingCycle: effectiveCadence,
+          billingCycle: cadence,
           notes: notes.trim() || undefined,
         },
       });
@@ -302,9 +229,8 @@ export function PlanRequestModal({
               Request received
             </h2>
             <p className="prose" style={{ marginTop: "var(--s-3)", fontSize: "15px" }}>
-              Thank you, <strong>{userName}</strong>. The SEctOr team will contact you at{" "}
-              <strong>{email}</strong> regarding onboarding and manual invoicing for{" "}
-              <strong>{orgName}</strong> on the <strong>{planObj.name}</strong> plan.
+              Thank you, <strong>{userName}</strong>. The SEctOr team will write to you at{" "}
+              <strong>{email}</strong> about the invoice for <strong>{orgName}</strong> on the <strong>{planName}</strong> plan.
             </p>
             <div className="actions" style={{ justifyContent: "center", marginTop: "var(--s-6)" }}>
               <button type="button" className="btn" onClick={onClose}>
@@ -315,15 +241,15 @@ export function PlanRequestModal({
         ) : (
           <div>
             <h2 className="headline" id={`${formId}-title`} style={{ fontSize: "24px" }}>
-              {isWaitlist ? `Join the ${planObj.name} waitlist` : targetPlan === "starter" ? "Get Starter Audit & Fix" : `Request ${planObj.name} invoice`}
+              {sponsored ? "Talk to us about sponsored plans" : `Ask for a ${planName} invoice`}
             </h2>
             <p className="muted small" style={{ marginTop: "var(--s-2)" }}>
-              You pay by invoice. SEctOr&apos;s team will contact you; nothing is charged now.
+              You pay by invoice through NEFT, RTGS or UPI. Nothing is charged now, and nothing renews by itself.
             </p>
 
             <form onSubmit={handleSubmit} style={{ marginTop: "var(--s-5)" }}>
               <label className="field">
-                <span className="field-label">Organization name</span>
+                <span className="field-label">Your NGO&apos;s name</span>
                 <input
                   className="input"
                   type="text"
@@ -368,33 +294,23 @@ export function PlanRequestModal({
               <div className="modal-field-row">
                 <label className="field">
                   <span className="field-label">Plan</span>
-                  <select
-                    className="input"
-                    value={targetPlan}
-                    onChange={(e) => setTargetPlan(e.target.value as Plan)}
-                  >
-                    {PLANS_CONFIG.filter((p) => p.id !== "free").map((p) => <option value={p.id} key={p.id}>{p.name} (₹{formatInr(p.one_time ?? p.monthly!)} {p.id === "starter" ? "once" : "/mo"} + GST){p.badgeType === "waitlist" ? " · Waitlist" : ""}</option>)}
+                  <select className="input" value={targetPlan} onChange={(e) => setTargetPlan(e.target.value as PaidPlan)}>
+                    {PAID_PLANS.map((p) => <option value={p} key={p}>{configs[p].name} (₹{formatInr(configs[p].monthlyPrice)} a month + GST)</option>)}
                   </select>
                 </label>
                 <label className="field">
-                  <span className="field-label">Billing cycle</span>
-                  <select
-                    className="input"
-                    value={effectiveCadence}
-                    disabled={targetPlan === "starter"}
-                    onChange={(e) => setCadence(e.target.value as BillingCycle)}
-                  >
-                    {targetPlan === "starter" ? <option value="one_time">One-time · no renewal</option> : <><option value="monthly">Monthly (+ GST)</option><option value="annual">Annual (~25% savings)</option></>}
+                  <span className="field-label">Billing</span>
+                  <select className="input" value={cadence} onChange={(e) => setCadence(e.target.value as BillingCycle)}>
+                    <option value="monthly">Monthly</option>
+                    <option value="annual">Annual (2 months free)</option>
                   </select>
                 </label>
               </div>
 
               <div style={{ marginTop: "var(--s-3)", padding: "var(--s-2) var(--s-3)", background: "var(--paper)", borderRadius: "var(--radius)", fontSize: "13px" }}>
-                <span>Invoice estimate: </span>
-                <strong>₹{formatInr(price)} + GST</strong> {effectiveCadence === "one_time" ? "once. No renewal." : effectiveCadence === "annual" ? "per year" : "per month"}
+                <span>Invoice amount: </span>
+                <strong>₹{formatInr(price)} + 18% GST</strong> {cadence === "annual" ? "a year" : "a month"}
               </div>
-              {(targetPlan === "starter" || targetPlan === "growth") && <details className="small plan-credit-note"><summary>₹1,999 Growth upgrade credit · terms</summary><p>Apply Starter&apos;s paid ₹1,999 base price once to the same organization&apos;s first monthly Growth payment within 30 days of Starter payment. First eligible Growth invoice: ₹4,000 + GST; then ₹5,999/month + GST. Operations verifies eligibility. Annual billing is excluded.</p></details>}
-              {isWaitlist && <p className="small plan-credit-note">This is a waitlist request. Additional services are not yet available; nothing is charged or activated by submitting.</p>}
 
               <label className="field" style={{ marginTop: "var(--s-4)" }}>
                 <span className="field-label">Notes or questions (optional)</span>
@@ -402,7 +318,7 @@ export function PlanRequestModal({
                   className="input"
                   style={{ minHeight: "72px" }}
                   maxLength={2000}
-                  placeholder="Website address, FCRA registration status, or any specific requirements..."
+                  placeholder="Your website address, or anything we should know."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                 />
@@ -410,7 +326,7 @@ export function PlanRequestModal({
 
               {status === "error" && (
                 <p role="alert" className="notice notice-attention small" style={{ marginTop: "var(--s-3)" }}>
-                  Could not submit your request. Please check your connection and try again.
+                  Could not send your request. Check your connection and try again.
                 </p>
               )}
 
@@ -419,7 +335,7 @@ export function PlanRequestModal({
                   Cancel
                 </button>
                 <button type="submit" className="btn" disabled={status === "submitting"}>
-                  {status === "submitting" ? "Sending…" : isWaitlist ? "Request founding access" : "Send invoice request"}
+                  {status === "submitting" ? "Sending…" : "Send request"}
                 </button>
               </div>
             </form>

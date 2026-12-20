@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import { financialYear, gstBreakdown, invoiceNumber, isSelfServePurchase, isValidGstin } from "../src/billing.js";
 
 describe("self-serve billing rules", () => {
-  it("allows only Starter once and monthly Growth online", () => {
-    expect(isSelfServePurchase("starter", "one_time")).toBe(true);
-    expect(isSelfServePurchase("growth", "monthly")).toBe(true);
-    for (const [plan, cycle] of [["growth", "annual"], ["pro", "monthly"], ["max", "monthly"], ["free", "one_time"]]) expect(isSelfServePurchase(plan!, cycle!)).toBe(false);
+  it("sells nothing online: every plan is paid by invoice (pricing handoff, 20 Dec 2026)", () => {
+    for (const [plan, cycle] of [["starter", "monthly"], ["growth", "monthly"], ["growth", "annual"], ["pro", "monthly"], ["starter", "one_time"]]) expect(isSelfServePurchase(plan!, cycle!)).toBe(false);
   });
 
   it("splits GST into CGST + SGST in the seller's state and IGST elsewhere, in paise", () => {

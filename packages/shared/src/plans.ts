@@ -1,13 +1,17 @@
-// The one plan/tier table, used by the API (enforcement) and the web app (locked states).
-// Product scope and pricing: docs/product/product.md "Pricing and plans". No imports on purpose,
-// so the web app can load this file directly (`@sector/shared/plans`).
+// The one plan table, used by the API (enforcement) and the web app (pricing page, locked states).
+// Source: "SEctOr Pricing Handoff", version 1 draft, 20 December 2026 (sections 2 and 3), with
+// AI-drafted email campaigns kept and the Ad Grants add-on and estimate left out.
+// These are the DEFAULTS. The live values sit in the plan_configs table (migration 0018), so
+// prices and limits can change without a code release; the API loads that table and falls back
+// to these values for a missing or invalid row. No imports on purpose, so the web app can load
+// this file directly (`@sector/shared/plans`).
 
-export const PLANS = ["free", "starter", "growth", "pro", "max"] as const;
+export const PLANS = ["free", "starter", "growth", "pro"] as const;
 export type Plan = (typeof PLANS)[number];
 
-// organizations.plan is plain text. These older names keep working as Growth, so existing
-// organizations need no data change.
-export const LEGACY_PLAN_ALIASES: Readonly<Record<string, Plan>> = { pilot: "growth", paid: "growth" };
+// organizations.plan is plain text. Older names keep working, so existing organizations need no
+// data change: the pilot names count as Growth, and the retired Max tier counts as Pro.
+export const LEGACY_PLAN_ALIASES: Readonly<Record<string, Plan>> = { pilot: "growth", paid: "growth", max: "pro" };
 
 /** Any stored plan value to a current plan. Unknown or missing values get no paid access. */
 export function normalizePlan(raw: string | null | undefined): Plan {
@@ -15,61 +19,152 @@ export function normalizePlan(raw: string | null | undefined): Plan {
   return (raw && LEGACY_PLAN_ALIASES[raw]) || "free";
 }
 
-export const PLAN_NAMES: Readonly<Record<Plan, string>> = { free: "Free", starter: "Starter", growth: "Growth", pro: "Pro", max: "Max" };
+/** Invoices are monthly or annual. No card payments, no auto-renewal (handoff section 1). */
+export type BillingCycle = "monthly" | "annual";
+export const BILLING_CYCLES: readonly BillingCycle[] = ["monthly", "annual"];
 
-// Confirmed INR prices from docs/product/product.md (2026-10-28). Keeping
-// these beside the entitlement table prevents the public pricing page, the
-// signed-in plan page and transactional email from drifting apart.
-export type BillingCycle = "one_time" | "monthly" | "annual";
-// Null means that cadence cannot be purchased. Starter never renews.
-export const PLAN_PRICES: Readonly<Record<Plan, { one_time: number | null; monthly: number | null; annual: number | null }>> = {
-  free: { one_time: 0, monthly: 0, annual: 0 },
-  starter: { one_time: 1_999, monthly: null, annual: null },
-  growth: { one_time: null, monthly: 5_999, annual: 53_999 },
-  pro: { one_time: null, monthly: 12_999, annual: 116_999 },
-  max: { one_time: null, monthly: 21_999, annual: 197_999 },
-};
-
-export const STARTER_CREDIT_DAYS = 30;
-export const STARTER_CREDIT_AMOUNT = 1_999;
-export function planPrice(plan: Plan, cycle: BillingCycle): number | null { return PLAN_PRICES[plan][cycle]; }
-export function isPlanBillingCycle(plan: Plan, cycle: BillingCycle): boolean {
-  return plan !== "free" && planPrice(plan, cycle) !== null;
+export interface PlanLimits {
+  /** Websites per organization. */
+  designVideo: boolean;
+  websites: number;
+  /** Total seats: active members plus pending invites. The free check has no login (0). */
+  teamMembers: number;
+  /** "on_request" for the free check; paid plans get a fresh score every billing month. */
+  scoreRefresh: "on_request" | "monthly";
+  /** AI-drafted social posts a billing month. Manual drafts count too. */
+  socialPosts: number;
+  /** AI-drafted email campaigns a billing month. */
+  emailCampaigns: number;
+  socialCalendar: boolean;
+  emailToolConnection: boolean;
+  monthlyReport: boolean;
+  peerComparison: boolean;
+  quarterlyFunderReport: boolean;
+  quarterlyReviewCall: boolean;
+  /** Existing paid tools that the handoff keeps from Starter up. */
+  fullReport: boolean;
+  wordpressFix: boolean;
 }
 
-export type Feature = "full_report" | "wordpress_fix" | "content" | "research_report" | "team_invite" | "ad_grants" | "distribution" | "design_video";
+export interface PlanConfig {
+  plan: Plan;
+  name: string;
+  /** Whole rupees, before 18% GST. */
+  monthlyPrice: number;
+  annualPrice: number;
+  badge: string | null;
+  limits: PlanLimits;
+}
 
-// The lowest plan that includes each feature. Higher plans include everything below them.
-export const FEATURES: Readonly<Record<Feature, { label: string; minPlan: Plan }>> = {
-  full_report: { label: "The full report", minPlan: "starter" },
-  wordpress_fix: { label: "WordPress organization structured-data fix and restore", minPlan: "starter" },
-  content: { label: "Brand kit, consent records and content drafting", minPlan: "growth" },
-  research_report: { label: "Website research report", minPlan: "growth" },
-  team_invite: { label: "Team invitations", minPlan: "growth" },
-  ad_grants: { label: "Ad Grants monitoring", minPlan: "max" },
-  distribution: { label: "Assisted Postiz distribution", minPlan: "pro" },
-  // Build plan 2026-12-19 section 3. The library exists (Figma template fill, FFmpeg video); routes and storage are not built yet.
-  design_video: { label: "Design and video production", minPlan: "pro" },
+export type PlanConfigs = Readonly<Record<Plan, PlanConfig>>;
+
+const NO_PAID_TOOLS = {
+  designVideo: false, socialCalendar: false, emailToolConnection: false, monthlyReport: false, peerComparison: false,
+  quarterlyFunderReport: false, quarterlyReviewCall: false,
+} as const;
+
+export const DEFAULT_PLAN_CONFIGS: PlanConfigs = {
+  free: {
+    plan: "free", name: "Visibility Check", monthlyPrice: 0, annualPrice: 0, badge: null,
+    limits: { websites: 1, teamMembers: 0, scoreRefresh: "on_request", socialPosts: 0, emailCampaigns: 0, ...NO_PAID_TOOLS, fullReport: false, wordpressFix: false },
+  },
+  starter: {
+    plan: "starter", name: "Starter", monthlyPrice: 1_499, annualPrice: 14_999, badge: null,
+    limits: { websites: 1, teamMembers: 1, scoreRefresh: "monthly", socialPosts: 0, emailCampaigns: 0, ...NO_PAID_TOOLS, fullReport: true, wordpressFix: true },
+  },
+  growth: {
+    plan: "growth", name: "Growth", monthlyPrice: 3_999, annualPrice: 39_999, badge: "Recommended",
+    limits: {
+      websites: 1, teamMembers: 3, scoreRefresh: "monthly", socialPosts: 15, emailCampaigns: 2,
+      ...NO_PAID_TOOLS, socialCalendar: true, emailToolConnection: true, monthlyReport: true, fullReport: true, wordpressFix: true,
+    },
+  },
+  pro: {
+    plan: "pro", name: "Pro", monthlyPrice: 7_999, annualPrice: 79_999, badge: null,
+    limits: {
+      websites: 1, teamMembers: 10, scoreRefresh: "monthly", socialPosts: 40, emailCampaigns: 6,
+      designVideo: true, socialCalendar: true, emailToolConnection: true, monthlyReport: true, peerComparison: true,
+      quarterlyFunderReport: true, quarterlyReviewCall: true, fullReport: true, wordpressFix: true,
+    },
+  },
 };
 
-// Total team seats (active members + pending invites); null = no cap.
-export const INVITE_SEAT_LIMIT: Readonly<Record<Plan, number | null>> = { free: 0, starter: 0, growth: 3, pro: null, max: null };
+/** Plan names as shown in the workspace. The free tier's public name is "Visibility Check". */
+export const PLAN_NAMES: Readonly<Record<Plan, string>> = { free: "Free", starter: "Starter", growth: "Growth", pro: "Pro" };
 
-// Generated pieces of content a month; null = no cap.
-// TODO(founder): the Pro and Max allowances are undecided until real AI cost is known. Do not guess.
-export const CONTENT_ALLOWANCE: Readonly<Record<Plan, number | null>> = { free: 0, starter: 0, growth: 15, pro: null, max: null };
+export function planPrice(plan: Plan, cycle: BillingCycle, configs: PlanConfigs = DEFAULT_PLAN_CONFIGS): number {
+  return cycle === "annual" ? configs[plan].annualPrice : configs[plan].monthlyPrice;
+}
+/** Only paid plans can be invoiced, monthly or annually. */
+export function isPlanBillingCycle(plan: Plan, cycle: string): cycle is BillingCycle {
+  return plan !== "free" && (BILLING_CYCLES as readonly string[]).includes(cycle);
+}
 
-// Full reports an organization may create in total on each plan; null = no lifetime cap (the
-// daily limit in routes/reports.ts still applies). Starter is a single ₹1,999 purchase, so it
-// gets a fixed number. Failed reports do not count.
-// TODO(founder): confirm the Starter number before the first sale; 3 is a placeholder.
-export const FULL_REPORT_TOTAL: Readonly<Record<Plan, number | null>> = { free: 0, starter: 3, growth: null, pro: null, max: null };
+// Gated tools. Each maps to one limit in the table above, so a gate can never disagree with the
+// limit it enforces.
+export type Feature =
+  | "full_report" | "wordpress_fix" | "social_posts" | "social_calendar" | "email_campaigns"
+  | "email_tool" | "monthly_report" | "peer_comparison" | "funder_report" | "team_invite" | "design_video";
+
+export const FEATURE_LABELS: Readonly<Record<Feature, string>> = {
+  full_report: "The full website report",
+  wordpress_fix: "The WordPress fix with restore",
+  social_posts: "AI-drafted posts",
+  social_calendar: "The social media calendar",
+  email_campaigns: "AI-drafted email campaigns",
+  email_tool: "Connecting your email tool",
+  monthly_report: "The monthly shareable report",
+  peer_comparison: "Peer NGO comparison",
+  funder_report: "The quarterly funder-ready report",
+  design_video: "Design and video production",
+  team_invite: "Team invitations",
+};
+
+export function featureIncluded(limits: PlanLimits, feature: Feature): boolean {
+  switch (feature) {
+    case "full_report": return limits.fullReport;
+    case "wordpress_fix": return limits.wordpressFix;
+    case "social_posts": return limits.socialPosts > 0;
+    case "social_calendar": return limits.socialCalendar;
+    case "email_campaigns": return limits.emailCampaigns > 0;
+    case "email_tool": return limits.emailToolConnection;
+    case "monthly_report": return limits.monthlyReport;
+    case "peer_comparison": return limits.peerComparison;
+    case "funder_report": return limits.quarterlyFunderReport;
+    case "design_video": return limits.designVideo;
+    case "team_invite": return limits.teamMembers > 1;
+  }
+}
+
+export function hasFeature(rawPlan: string | null | undefined, feature: Feature, configs: PlanConfigs = DEFAULT_PLAN_CONFIGS): boolean {
+  return featureIncluded(configs[normalizePlan(rawPlan)].limits, feature);
+}
+
+/** The cheapest plan that includes a feature, or null when no plan does. */
+export function lowestPlanWith(feature: Feature, configs: PlanConfigs = DEFAULT_PLAN_CONFIGS): Plan | null {
+  return PLANS.find((plan) => featureIncluded(configs[plan].limits, feature)) ?? null;
+}
+
+/** Plain-language refusal naming the plan that is needed. */
+export function planRequiredMessage(feature: Feature, configs: PlanConfigs = DEFAULT_PLAN_CONFIGS): string {
+  const plan = lowestPlanWith(feature, configs);
+  if (!plan) return `${FEATURE_LABELS[feature]} is not part of any plan right now.`;
+  return `${FEATURE_LABELS[feature]} comes with the ${configs[plan].name} plan. Ask us for an invoice to move up.`;
+}
+
+/** The message shown when a monthly draft limit is reached (handoff section 3). */
+export function limitReachedMessage(resetsAt: Date): string {
+  const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }).format(resetsAt);
+  return `You've used this month's drafts. They reset on ${date}, or move up a plan.`;
+}
+
+export const FULL_REPORT_TOTAL: Readonly<Record<Plan, number | null>> = { free: 0, starter: 3, growth: null, pro: null };
 
 // Days a lapsed monthly or annual plan keeps working while ops chases the renewal invoice.
 export const PLAN_GRACE_DAYS = 7;
 
 /** When a paid term stops counting: one month or one year after payment, plus grace. Starter (one-time) has no end date. */
-export function planTermEnd(cycle: BillingCycle, paidAt: Date): Date | null {
+export function planTermEnd(cycle: BillingCycle | "one_time", paidAt: Date): Date | null {
   if (cycle === "one_time") return null;
   const end = new Date(paidAt);
   if (cycle === "monthly") end.setUTCMonth(end.getUTCMonth() + 1);
@@ -79,30 +174,49 @@ export function planTermEnd(cycle: BillingCycle, paidAt: Date): Date | null {
 
 export function planRank(plan: Plan): number { return PLANS.indexOf(plan); }
 
-export function hasFeature(rawPlan: string | null | undefined, feature: Feature): boolean {
-  return planRank(normalizePlan(rawPlan)) >= planRank(FEATURES[feature].minPlan);
+// ---- Billing months ----
+// Unused drafts do not roll over: counters reset on each billing date. The billing date is the
+// day of the month the plan was activated (organizations.billing_anchor_at), in Asia/Kolkata.
+// A month without that day resets on its last day. With no anchor (older organizations), the
+// counter resets on the 1st, as before.
+
+const IST_OFFSET_MS = 330 * 60_000;
+
+function istParts(at: Date): { y: number; m: number; d: number } {
+  const ist = new Date(at.getTime() + IST_OFFSET_MS);
+  return { y: ist.getUTCFullYear(), m: ist.getUTCMonth(), d: ist.getUTCDate() };
+}
+function istMidnight(y: number, m: number, day: number): Date {
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(day, lastDay)) - IST_OFFSET_MS);
 }
 
-/** Plain-language refusal naming the plan that is needed. */
-export function planRequiredMessage(feature: Feature): string {
-  const { label, minPlan } = FEATURES[feature];
-  const next = minPlan === "starter" || minPlan === "growth" ? "Contact SEctOr to request an invoice." : "Pro and Max are a founding-member waitlist: contact SEctOr to join.";
-  return `${label} is part of the ${PLAN_NAMES[minPlan]} plan. ${next}`;
+/** Start of the current billing month, as a UTC instant. */
+export function billingPeriodStart(anchor: Date | null | undefined, now: Date = new Date()): Date {
+  const anchorDay = anchor ? istParts(anchor).d : 1;
+  const { y, m } = istParts(now);
+  const thisMonth = istMidnight(y, m, anchorDay);
+  return thisMonth.getTime() <= now.getTime() ? thisMonth : istMidnight(y, m - 1, anchorDay);
 }
 
-/** Start of the current calendar month in Asia/Kolkata (fixed UTC+5:30, no daylight saving), as a UTC instant. */
-export function monthStartIst(now: Date = new Date()): Date {
-  const offset = 330 * 60_000;
-  const ist = new Date(now.getTime() + offset);
-  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - offset);
-}
-
-/** Start of the next calendar month in Asia/Kolkata, as a UTC instant (when monthly allowances reset). */
-export function nextMonthStartIst(now: Date = new Date()): Date {
-  const offset = 330 * 60_000;
-  const ist = new Date(now.getTime() + offset);
-  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() + 1, 1) - offset);
+/** When the current billing month ends and counters reset, as a UTC instant. */
+export function billingPeriodEnd(anchor: Date | null | undefined, now: Date = new Date()): Date {
+  const anchorDay = anchor ? istParts(anchor).d : 1;
+  const start = istParts(billingPeriodStart(anchor, now));
+  return istMidnight(start.y, start.m + 1, anchorDay);
 }
 
 /** What ops may pass to `set-plan`: the current plans plus the legacy names. */
 export const SETTABLE_PLANS: readonly string[] = [...PLANS, ...Object.keys(LEGACY_PLAN_ALIASES)];
+
+/** Validate a stored plan_configs row's limits. Returns null when anything is missing or wrong. */
+export function parsePlanLimits(raw: unknown): PlanLimits | null {
+  if (!raw || typeof raw !== "object") return null;
+  const v = raw as Record<string, unknown>;
+  const count = (k: string) => typeof v[k] === "number" && Number.isInteger(v[k]) && (v[k] as number) >= 0;
+  const flag = (k: string) => typeof v[k] === "boolean";
+  const counts = ["websites", "teamMembers", "socialPosts", "emailCampaigns"];
+  const flags = ["designVideo", "socialCalendar", "emailToolConnection", "monthlyReport", "peerComparison", "quarterlyFunderReport", "quarterlyReviewCall", "fullReport", "wordpressFix"];
+  if (!counts.every(count) || !flags.every(flag) || (v.scoreRefresh !== "on_request" && v.scoreRefresh !== "monthly")) return null;
+  return Object.fromEntries([...counts, ...flags, "scoreRefresh"].map((k) => [k, v[k]])) as unknown as PlanLimits;
+}

@@ -1,8 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { AppShell, Message, PageHead, PlanLocked, useGuard, type Me } from "../../lib/ui";
-import { hasFeature } from "@sector/shared/plans";
+import { AppShell, Message, PageHead, PlanLocked, useGuard, meHas, type Me } from "../../lib/ui";
 import type { Asset } from "../../lib/content";
 import { CHANNELS, addMonths, formatDate, readSlot, starterSlots, type CalendarSlot } from "../../lib/calendar";
 import { ChannelIcon, Chevron, StatusIcon } from "./icons";
@@ -183,4 +182,4 @@ function Calendar({ me }: { me: Me }) {
     </div>
   </>;
 }
-export default function CalendarPage() { return <AppShell>{(me) => hasFeature(me.plan, "content") ? <Calendar me={me} /> : <PlanLocked feature="content" title="Content calendar" />}</AppShell>; }
+export default function CalendarPage() { return <AppShell>{(me) => meHas(me, "social_calendar") ? <Calendar me={me} /> : <PlanLocked feature="social_calendar" title="Social media calendar" />}</AppShell>; }

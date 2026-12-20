@@ -36,7 +36,7 @@ describe("Growth pilot metrics", () => {
   it("reports real Growth usage and excludes demo organizations", async () => {
     await expect(loadStarterPilotMetrics(pool, now)).resolves.toEqual({
       organizations: 2,
-      plans: { free: 1, starter: 0, growth: 1, pro: 0, max: 0 },
+      plans: { free: 1, starter: 0, growth: 1, pro: 0 },
       auditedOrganizations: 1,
       wordpressConnectedOrganizations: 1,
       remediationAttempts: 1,

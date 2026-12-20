@@ -1,19 +1,22 @@
 import type { FastifyInstance } from "fastify";
 import { scopedDb } from "@sector/db";
-import { CONTENT_ALLOWANCE, FEATURES, hasFeature, monthStartIst, nextMonthStartIst, normalizePlan, type Feature } from "@sector/shared/plans";
+import { FEATURE_LABELS, lowestPlanWith, type Feature } from "@sector/shared/plans";
 import { authenticate } from "../auth/middleware.js";
 import { workflowReadiness } from "@sector/shared/readiness";
 import { siteHost } from "../lib/site-verification.js";
 import { packPilot } from "../lib/content-packs.js";
+import { entitlementsFor, loadPlanConfigs } from "../lib/plan-config.js";
 
 export async function registerCapabilitiesRoutes(app: FastifyInstance, generationOverride = false, researchRequestsAvailable = false): Promise<void> {
   app.get("/organization/capabilities", { preHandler: authenticate }, async (req) => {
     const db = scopedDb(req.auth!.organizationId);
-    const [org, profile, wordpress, postiz, used, verification] = await Promise.all([
+    const [org, profile, wordpress, emailTool, verification] = await Promise.all([
       db.organization.get(), db.organizationProfile.get(), db.platformConnections.get("wordpress"),
-      db.platformConnections.get("postiz"), db.contentAssets.countSince(monthStartIst()), db.siteVerification.get(),
+      db.platformConnections.get("email_tool"), db.siteVerification.get(),
     ]);
-    const plan = normalizePlan(org?.plan);
+    const [ent, configs] = await Promise.all([entitlementsFor(org), loadPlanConfigs()]);
+    const [posts, emails] = await Promise.all([db.contentAssets.countSince(ent.periodStart, "posts"), db.contentAssets.countSince(ent.periodStart, "email_campaigns")]);
+    const plan = ent.plan;
     const generation = generationOverride || !!(process.env.LLM_PROVIDER === "anthropic" && process.env.ANTHROPIC_API_KEY && process.env.LLM_MODEL);
     let verified = false, wordpressMatches = false;
     try {
@@ -24,11 +27,17 @@ export async function registerCapabilitiesRoutes(app: FastifyInstance, generatio
     } catch { /* Missing or invalid saved URLs cannot claim ownership or a matching connection. */ }
     const capabilities = {
       plan,
+      planName: ent.config.name,
+      limits: ent.config.limits,
       contentPacks: packPilot(req.auth!.organizationId, plan),
-      features: Object.fromEntries(Object.entries(FEATURES).map(([id, feature]) => [id, { ...feature, included: hasFeature(plan, id as Feature) }])),
-      content: { used, allowance: CONTENT_ALLOWANCE[plan], resetsAt: nextMonthStartIst().toISOString(), generation },
-      connections: { wordpress: wordpress?.status === "connected", postiz: postiz?.status === "connected" },
-      adGrants: { fcraConfirmed: !!profile?.fcraConfirmedAt, liveMonitoring: false },
+      features: Object.fromEntries((Object.keys(FEATURE_LABELS) as Feature[]).map((id) => [id, { label: FEATURE_LABELS[id], minPlan: lowestPlanWith(id, configs), included: ent.features[id] }])),
+      // Monthly counters reset on the billing date (handoff section 3).
+      content: {
+        used: posts, allowance: ent.config.limits.socialPosts,
+        emailCampaigns: { used: emails, allowance: ent.config.limits.emailCampaigns },
+        periodStart: ent.periodStart.toISOString(), resetsAt: ent.periodEnd.toISOString(), generation,
+      },
+      connections: { wordpress: wordpress?.status === "connected", emailTool: emailTool?.status === "connected" },
       research: { requestsAvailable: researchRequestsAvailable },
       site: { configured: !!profile?.websiteUrl, verified, wordpressMatches },
       services: {
@@ -36,6 +45,12 @@ export async function registerCapabilitiesRoutes(app: FastifyInstance, generatio
         credentialStorage: Buffer.from(process.env.CREDENTIAL_ENCRYPTION_KEY ?? "", "base64").length === 32,
       },
     };
-    return { ...capabilities, workflows: workflowReadiness(capabilities) };
+    return { ...capabilities, workflows: workflowReadiness({ ...capabilities, features: ent.features }) };
+  });
+
+  // Public: the live plan table for the pricing page (names, prices, badge, limits).
+  app.get("/plans", async () => {
+    const configs = await loadPlanConfigs();
+    return { plans: Object.values(configs) };
   });
 }

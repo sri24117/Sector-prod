@@ -3,12 +3,12 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import type { Capabilities } from "../../lib/capabilities";
 import { ResearchReports } from "./ResearchReports";
-import { hasFeature, planRequiredMessage } from "@sector/shared/plans";
-import { AccessRecord, AppShell, AuditMap, AuditSummary, Field, JourneySteps, Message, PageHead, RenderCaveat, RowScore, Section, useGuard, when, type Me } from "../../lib/ui";
+import { planRequiredMessage } from "@sector/shared/plans";
+import { AccessRecord, AppShell, AuditMap, AuditSummary, Field, FunderTrust, JourneySteps, Message, PageHead, RenderCaveat, RowScore, Section, useGuard, when, type Me, type TrustSignalLike, meHas } from "../../lib/ui";
 import { FullReport } from "./FullReport";
 import { AuditPrintSummary, type AuditPrintProfile } from "./AuditPrintSummary";
 
-interface Audit { id: string; url: string; score: number; createdAt: string }
+interface Audit { id: string; url: string; score: number; createdAt: string; funderTrust?: TrustSignalLike[] | null }
 interface Finding { id: string; checkId: string; passed: boolean; detail: string }
 interface Outcome { remediationLogId?: string; mode: "applied" | "manual"; status?: string; beforeScore?: number; afterScore?: number; package?: { title: string; steps: string[] } }
 interface ChangeRecord { id: string; status: string; detail: string; payload?: { siteUrl?: string }; createdAt: string }
@@ -16,7 +16,7 @@ interface Connection { siteUrl: string; status: string }
 
 function Audits({ me }: { me: Me }) {
   const canWrite = me.role !== "viewer";
-  const canFixLive = hasFeature(me.plan, "wordpress_fix"); // Starter and above: organization structured data only.
+  const canFixLive = meHas(me, "wordpress_fix"); // Starter and above: organization structured data only.
   const [changes, setChanges] = useState<ChangeRecord[]>([]);
   const [audits, setAudits] = useState<Audit[]>([]);
   const [open, setOpen] = useState<{ audit: Audit; findings: Finding[]; fresh: boolean } | null>(null);
@@ -196,10 +196,17 @@ function Audits({ me }: { me: Me }) {
               layout="columns"
             />
           </div>
+          {(() => {
+            // The funder trust check, compared with the check before this one (tracked month to month).
+            const index = audits.findIndex((a) => a.id === open.audit.id);
+            const signals = audits[index]?.funderTrust ?? open.audit.funderTrust;
+            const previous = audits.slice(index + 1).find((a) => a.funderTrust)?.funderTrust ?? null;
+            return signals ? <FunderTrust signals={signals} previous={previous} level={3} /> : null;
+          })()}
         </Section>
       )}
 
-      {hasFeature(me.plan, "research_report") && <ResearchReports me={me} />}
+      {meHas(me, "full_report") && <ResearchReports me={me} />}
 
       <Section title="Website change history" id="changes">
         {changes.length === 0 ? <p className="muted">Approved changes and their verification outcomes appear here.</p> : <ul className="rows">{changes.map((change) => <li key={change.id} style={{ flexWrap: "wrap" }}><div className="row-main"><p>{change.status.replaceAll("_", " ")} · {when(change.createdAt)}</p><p className="small">{change.payload?.siteUrl ?? "Website change"} · {change.detail}</p></div>{canWrite && ["verified", "applied_unverified"].includes(change.status) && <button className="btn-link" onClick={() => { if (window.confirm(`Restore the previous Sector-managed schema on ${change.payload?.siteUrl}?`)) void guard(async () => { await api(`/remediations/${change.id}/restore`, { method: "POST", body: { confirm: true } }); setOk("Previous plugin value restored. Check the public page after refreshing cache."); await load(); }); }}>Restore previous schema</button>}</li>)}</ul>}

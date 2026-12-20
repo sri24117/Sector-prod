@@ -112,8 +112,8 @@ export default function SignupPage() {
         <div className="section" style={{ marginTop: "var(--s-6)" }}>
           <h2 className="section-heading">Registration details</h2>
           <p className="small prose" style={{ margin: "var(--s-2) 0 var(--s-4)" }}>
-            These are self-declared. SEctOr does not verify them at signup. They decide which tools are
-            offered, for example Google Ad Grants needs FCRA registration.
+            These are self-declared. SEctOr does not verify them at signup. Funders often look for them,
+            so the funder trust check uses them.
           </p>
           <label className="check">
             <input type="checkbox" checked={form.fcraSelfDeclared} onChange={(e) => set("fcraSelfDeclared", e.target.checked)} />

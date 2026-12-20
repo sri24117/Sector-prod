@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { rawDb, scopedDb, schema } from "@sector/db";
-import { INVITE_SEAT_LIMIT, normalizePlan } from "@sector/shared/plans";
+import { entitlementsFor } from "../lib/plan-config.js";
 import { authenticate, logSecurityEvent, requireRole } from "../auth/middleware.js";
 import { requireFeature } from "../auth/plan.js";
 import { hashPassword } from "../auth/password.js";
@@ -56,7 +56,8 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
         return reply.status(404).send({ error: "not_found", message: "Organization not found." });
       }
 
-      const limit = INVITE_SEAT_LIMIT[normalizePlan(org.plan)];
+      // Team members per plan (plan_configs): active members plus pending invites.
+      const limit = (await entitlementsFor(org)).config.limits.teamMembers;
       const rawToken = generateSessionToken();
       const tokenHash = hashSessionToken(rawToken);
       const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
@@ -125,7 +126,7 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
       db.memberships.findMany(),
       db.invitations.listPending(),
     ]);
-    const limit = org ? INVITE_SEAT_LIMIT[normalizePlan(org.plan)] : 0;
+    const limit = org ? (await entitlementsFor(org)).config.limits.teamMembers : 0;
     return {
       invitations: pending,
       memberCount: members.length,

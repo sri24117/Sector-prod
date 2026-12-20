@@ -1676,6 +1676,8 @@ select.input { appearance: auto; }
 .connection-form { max-width: 560px; margin-top: 24px; }
 .peer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 20px; align-items: start; }
 .peer-grid .content-sheet h2 { font-size: 23px; }
+.peer-score { margin: 8px 0 0; font-size: 14px; color: var(--ink-secondary); }
+.peer-score strong { font-size: 22px; }
 .peer-source { display: inline-block; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
 .comparison-method { margin: 28px 0; font-size: 13px; color: var(--ink-secondary); line-height: 1.7; }
 .signal-list { list-style: none; padding: 0 !important; }
@@ -1835,3 +1837,25 @@ select.input { appearance: auto; }
 .whatsapp-support:hover { background: #156B3F; }
 .whatsapp-support:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 @media (max-width: 640px) { .whatsapp-support { padding: 0; width: 52px; justify-content: center; } .whatsapp-support-label { display: none; } }
+
+/* Funder trust check */
+.funder-trust { margin-top: var(--s-6); }
+.funder-trust-list { list-style: none; margin: var(--s-4) 0 0; padding: 0; display: grid; gap: var(--s-3); }
+.funder-trust-list > li { display: flex; gap: var(--s-2); align-items: flex-start; }
+.funder-trust-list em { color: var(--ink-secondary); font-style: normal; font-weight: 600; }
+
+/* Visibility report (app/report) */
+.visibility-report { max-width: 760px; }
+.visibility-report header h2 { font-size: 26px; margin: 4px 0; }
+.report-score { margin: 0 0 var(--s-2); font-size: 15px; }
+.report-score strong { font-size: 40px; }
+@media print {
+  body:has(.visibility-report) .app-sidebar,
+  body:has(.visibility-report) .app-topbar,
+  body:has(.visibility-report) .sidebar-backdrop,
+  body:has(.visibility-report) .no-print { display: none !important; }
+  body:has(.visibility-report) .app-layout,
+  body:has(.visibility-report) .app-main-wrapper,
+  body:has(.visibility-report) .app-content-body { display: block; width: 100%; max-width: none; margin: 0; padding: 0; background: white; }
+  .visibility-report { max-width: none; }
+}

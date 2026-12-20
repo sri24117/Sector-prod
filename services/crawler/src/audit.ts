@@ -37,7 +37,11 @@ export interface AuditResult {
   /** How long the homepage HTML took to arrive, redirects included. Informational only:
    * it is not part of the score. A full speed test is in the full report (Lighthouse). */
   speed: { responseMs: number; slow: boolean; detail: string };
+  /** Funder trust check: what a funder looks for on the homepage. Informational, not part of the score. */
+  funderTrust: TrustSignal[];
 }
+
+export interface TrustSignal { id: "registration" | "financials" | "contact" | "people"; passed: boolean; detail: string }
 
 /** Above this, a visitor on a phone is already waiting before anything can render. */
 export const SLOW_RESPONSE_MS = 3_000;
@@ -335,6 +339,28 @@ function checkFreshness($: cheerio.CheerioAPI, lastModifiedHeader?: string, resp
   };
 }
 
+// ---- Funder trust check ----
+// Deterministic signals a CSR team or donor checks before trusting an NGO's website. Found from
+// the homepage only, so a "not found" means "not visible from the homepage", never "missing".
+const REGISTRATION_RE = /\b(?:12\s?AA?\b|80\s?G\b|CSR[-\s]?1\b|FCRA\b|NGO\s?Darpan|Darpan\s?ID|registered\s+(?:under|as|with)\b|registration\s+(?:no|number)\b|section\s?8\s+compan)/i;
+const FINANCIALS_RE = /annual[-\s]?report|audited|financial[-\s]?statement|financials|balance[-\s]?sheet|accounts?\s+\d{4}/i;
+const PEOPLE_RE = /about[-\s]?us|our[-\s]?team|\bteam\b|board|trustees?|governance|leadership|founders?/i;
+
+export function funderTrustSignals($: cheerio.CheerioAPI): TrustSignal[] {
+  const text = $("body").text().replace(/\s+/g, " ");
+  const links = $("a[href]").toArray().map((el) => `${$(el).text()} ${$(el).attr("href") ?? ""}`);
+  const registration = REGISTRATION_RE.exec(text)?.[0];
+  const financials = links.find((l) => FINANCIALS_RE.test(l));
+  const contact = $('a[href^="mailto:"], a[href^="tel:"]').length > 0 || links.some((l) => /contact/i.test(l));
+  const people = links.find((l) => PEOPLE_RE.test(l));
+  return [
+    { id: "registration", passed: !!registration, detail: registration ? `Registration details are mentioned ("${registration.trim()}").` : "No registration details (such as 12A, 80G, CSR-1 or FCRA) are visible from the homepage." },
+    { id: "financials", passed: !!financials, detail: financials ? "There is a link to an annual report or financial statements." : "No link to an annual report or audited financial statements on the homepage." },
+    { id: "contact", passed: contact, detail: contact ? "There is a way to contact you from the homepage." : "No email, phone or contact page link on the homepage." },
+    { id: "people", passed: !!people, detail: people ? "There is a link to who runs the organization (about, team or board)." : "No link to your team, board or trustees on the homepage." },
+  ];
+}
+
 export interface RunAuditOptions {
   research?: boolean;
   // Pre-check before every page request, including each redirect hop. Defaults
@@ -394,5 +420,5 @@ export async function runAudit(startUrl: string, opts: RunAuditOptions = {}): Pr
     $("script, style, noscript").remove();
     research = { platform, htmlWords: $("body").text().split(/\s+/).filter(Boolean).length };
   }
-  return { ...research, url, score, runAt: new Date().toISOString(), checks, speed };
+  return { ...research, url, score, runAt: new Date().toISOString(), checks, speed, funderTrust: funderTrustSignals($) };
 }
