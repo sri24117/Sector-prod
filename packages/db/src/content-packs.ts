@@ -6,6 +6,7 @@ import {
   gte,
   inArray,
   lt,
+  ne,
   notExists,
   or,
   sql,
@@ -402,7 +403,11 @@ function packRepository(tx: Transaction, organizationId: string) {
         .select({ id: s.contentAssets.id })
         .from(s.contentAssets)
         .where(
-          and(scope(s.contentAssets), gte(s.contentAssets.createdAt, since)),
+          and(
+            scope(s.contentAssets),
+            gte(s.contentAssets.createdAt, since),
+            data.kind === "email_campaign" ? eq(s.contentAssets.kind, "email_campaign") : ne(s.contentAssets.kind, "email_campaign"),
+          ),
         );
       if (allowance !== null && rows.length >= allowance) return null;
       return tx

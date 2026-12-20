@@ -1,4 +1,4 @@
-import { rawDb, schema, scopedDb } from "@sector/db";
+import { planInForce, rawDb, schema, scopedDb } from "@sector/db";
 import { runAudit } from "@sector/crawler";
 import { DEFAULT_PLAN_CONFIGS, billingPeriodStart, normalizePlan, parsePlanLimits, type PlanLimits } from "@sector/shared/plans";
 
@@ -27,7 +27,7 @@ export async function runMonthlyRefresh(now = new Date(), audit: typeof runAudit
   const orgs = (await rawDb.select().from(schema.organizations)).filter((org) => !org.readOnlyDemo);
   let refreshed = 0, failed = 0;
   for (const org of orgs) {
-    const planLimits = limits[normalizePlan(org.plan)]!;
+    const planLimits = limits[normalizePlan(planInForce(org, now).plan)]!;
     if (planLimits.scoreRefresh !== "monthly") continue;
     const db = scopedDb(org.id);
     const [profile, last] = await Promise.all([db.organizationProfile.get(), db.audits.latest()]);

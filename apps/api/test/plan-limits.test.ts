@@ -89,16 +89,16 @@ describe("paid terms", () => {
     expect((await call(g.cookie, "GET", "/content")).statusCode).toBe(200);
   });
 
-  it("term end is one period after payment plus grace; Starter has none", () => {
+  it("term end is one period after payment plus grace; legacy one-time purchases have no end date", () => {
     const paid = new Date("2026-12-01T10:00:00Z");
     expect(planTermEnd("monthly", paid)!.toISOString()).toBe("2027-01-08T10:00:00.000Z");
     expect(planTermEnd("annual", paid)!.toISOString()).toBe("2027-12-08T10:00:00.000Z");
     expect(planTermEnd("one_time", paid)).toBeNull();
   });
 
-  it("activation records the term end for a monthly plan and none for Starter", async () => {
+  it("activation records the term end for monthly Growth and annual Starter", async () => {
     const paidAt = new Date("2026-12-01T10:00:00Z");
-    for (const [plan, cycle, end] of [["growth", "monthly", "2027-01-08T10:00:00.000Z"], ["starter", "one_time", null]] as const) {
+    for (const [plan, cycle, end] of [["growth", "monthly", "2027-01-08T10:00:00.000Z"], ["starter", "annual", "2027-12-08T10:00:00.000Z"]] as const) {
       const id = crypto.randomUUID();
       await rawDb.insert(schema.organizations).values({ id, name: `Term ${plan}` });
       const [req] = await rawDb.insert(schema.planRequests).values({ organizationName: "Term", contactName: "Owner", email: `term-${plan}@example.org`, plan, billingCycle: cycle }).returning();
@@ -126,11 +126,11 @@ describe("paid terms", () => {
   it("a lapsed Growth customer can buy Starter", async () => {
     const id = crypto.randomUUID();
     await rawDb.insert(schema.organizations).values({ id, name: "Lapsed", plan: "growth", planExpiresAt: new Date("2026-01-01T00:00:00Z") });
-    const [req] = await rawDb.insert(schema.planRequests).values({ organizationName: "Lapsed", contactName: "Owner", email: "lapsed@example.org", plan: "starter", billingCycle: "one_time" }).returning();
+    const [req] = await rawDb.insert(schema.planRequests).values({ organizationName: "Lapsed", contactName: "Owner", email: "lapsed@example.org", plan: "starter", billingCycle: "monthly" }).returning();
     for (const action of ["contacted", "invoiced", "paid", "activated"] as const) {
       await transitionPlanRequest({ requestId: req!.id, action, organizationId: id });
     }
     const [row] = await rawDb.select().from(schema.organizations).where(eq(schema.organizations.id, id));
-    expect(row).toMatchObject({ plan: "starter", planExpiresAt: null });
+    expect(row).toMatchObject({ plan: "starter", planExpiresAt: expect.any(Date) });
   });
 });
