@@ -24,3 +24,4 @@ apps/web/.impeccable/review/
 backups/
 .playwright-cli/
 output/playwright/
+.playwright-mcp/

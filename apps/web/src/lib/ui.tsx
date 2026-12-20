@@ -128,14 +128,14 @@ export function Wordmark() {
 }
 
 const NAV_PLATFORM: { href: string; label: string; icon: (p: { className?: string }) => JSX.Element; feature?: Feature }[] = [
-  { href: "/dashboard", label: "Overview", icon: DashboardIcon },
+  { href: "/dashboard", label: "Team home", icon: DashboardIcon },
   { href: "/audits", label: "Website", icon: AuditsIcon },
-  { href: "/content", label: "Content Studio", icon: ContentIcon, feature: "social_posts" },
-  { href: "/calendar", label: "Editorial Calendar", icon: CalendarIcon, feature: "social_calendar" },
+  { href: "/content", label: "Posts & emails", icon: ContentIcon, feature: "social_posts" },
+  { href: "/calendar", label: "Content calendar", icon: CalendarIcon, feature: "social_calendar" },
   { href: "/impact", label: "Impact & donor reports", icon: AuditsIcon, feature: "full_report" },
   { href: "/media", label: "Design & video", icon: ContentIcon, feature: "design_video" },
   { href: "/report", label: "Visibility report", icon: PlanIcon, feature: "monthly_report" },
-  { href: "/competitors", label: "Brand & Peers", icon: PeersIcon, feature: "peer_comparison" },
+  { href: "/competitors", label: "Compare websites", icon: PeersIcon, feature: "peer_comparison" },
 ];
 
 /** What this organization's plan includes: the API's live plan table, or the defaults while loading. */
@@ -219,7 +219,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
   }
 
   const allNav = [...NAV_PLATFORM, ...NAV_ORG];
-  const activeNav = path.startsWith("/campaigns/packs") ? { label: "Monthly packs" } : allNav.find((n) => n.href === path || path.startsWith(`${n.href}/`)) ?? { label: "Overview" };
+  const activeNav = path.startsWith("/campaigns/packs") ? { label: "Monthly packs" } : allNav.find((n) => n.href === path || path.startsWith(`${n.href}/`)) ?? { label: "Team home" };
   const initials = me.name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "NGO";
 
   return (
@@ -242,7 +242,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
             </div>
             <div className="sidebar-brand-text">
               <span className="sidebar-brand-name">SEctOr</span>
-              <span className="sidebar-brand-sub">NGO Growth Platform</span>
+              <span className="sidebar-brand-sub">Team workspace</span>
             </div>
           </Link>
         </div>
@@ -263,7 +263,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
         {/* Navigation Links */}
         <nav className="sidebar-nav-container" aria-label="Main Navigation">
           <div className="sidebar-nav-group">
-            <span className="sidebar-group-title">Platform</span>
+            <span className="sidebar-group-title">Your tools</span>
             {NAV_PLATFORM.filter((n) => !n.feature || meHas(me, n.feature)).map((n) => {
               const Icon = n.icon;
               const isActive = path === n.href || path.startsWith(`${n.href}/`);

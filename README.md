@@ -33,7 +33,7 @@ docker compose up -d --build
 
 ## Test every plan locally
 
-With PostgreSQL, Redis and migrations ready, run `pnpm demo`. It prepares five
+With PostgreSQL, Redis and migrations ready, run `pnpm demo`. It prepares four
 fictional accounts without deleting existing drafts, then starts the API, web and
 worker. If `pnpm dev` is already running, use `pnpm demo:seed` instead. Open
 **http://localhost:3000/demo** and choose a plan. Always use `localhost` for both
@@ -83,22 +83,23 @@ for scripts-only/concierge scope, rollout flags and manual-delivery boundaries.
 
 ## Repository map
 
-```
-docs/          durable project knowledge (product, architecture, security, ADRs, plans, runbooks)
-skills/        domain intelligence — how SEctOr reasons about SEO/GEO, content, etc.
-apps/web/      Next.js product and public pages
-apps/api/      Fastify API
-packages/      ai/, connectors/, db/, shared/, skills/
-services/      crawler audit library/CLI and the BullMQ worker process
-tests/         cross-cutting test conventions and fixtures
-```
+| Folder | What belongs here |
+| --- | --- |
+| `apps/web/` | Public pages and the signed-in Next.js workspace |
+| `apps/api/` | Fastify routes, operations commands, and API tests |
+| `packages/` | Shared plans, database schema and migrations, connectors, AI, and skills libraries |
+| `services/` | Website crawler and background workers |
+| `plugins/` | Installable plugins, including the WordPress companion |
+| `infra/` | Infrastructure configuration |
+| `docs/` | Product decisions, specifications, and operating guides |
+| `skills/` | Domain guidance for audits and content |
+| `verify/` | Verification scripts and historical evidence |
+| `output/` | Selected audit reports and the developer handbook |
 
-See [PROJECT.md](PROJECT.md#repository-map) for the current implementation map.
+Tests live with the app, package, or service they exercise. The handbook generator lives in `tmp/pdfs/handbook.py`.
 
-## Starter launch offer and manual credit
+## Plan requests and invoicing
 
-Starter Audit & Fix is ₹1,999 + GST once. Growth is ₹5,999/month, Pro ₹12,999/month and Max ₹21,999/month, plus GST; Pro/Max are waitlisted. Existing accounts retain their old access through migration 0010. Stop old writers, run `pnpm db:migrate`, then start the updated app.
+Starter, Growth, and Pro are invoiced monthly or annually. See [Pricing and plans](docs/product/product.md) for the offer and [the shared plan defaults](packages/shared/src/plans.ts) for the fallback configuration. The API reads current prices and limits from `plan_configs`.
 
 Operations: `pnpm --filter @sector/api plan-request --list` lists requests. Move a request with `plan-request <id> contacted`, preview using `plan-request <id> quote <organizationId>`, then bind/reserve with `plan-request <id> invoiced <organizationId>`. After reconciling the real payment, use `plan-request <id> paid`, then `plan-request <id> activate`. Never mark a real invoice paid just to test.
-
-A paid, activated one-time Starter purchase provides a single ₹1,999 credit for the same organization’s first monthly Growth payment within 30 days of Starter payment. The first eligible invoice is ₹4,000 + GST; subsequent months ₹5,999 + GST. Annual billing is excluded. A declined invoice releases its reservation. Payment timestamps, invoice subtotal and credit source are persisted; anonymous request fields cannot set them. Historical payment dates are not inferred. See [the approved contract](docs/plans/starter-audit-offer-2026-12-17.md).

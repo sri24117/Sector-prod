@@ -131,7 +131,7 @@ function Calendar({ me }: { me: Me }) {
   ]);
 
   return <>
-    <PageHead title="Content calendar">See what goes out and when. You post approved content yourself; nothing here is scheduled or published for you.</PageHead>
+    <PageHead title="Content calendar">Choose a date for each update. When it is ready, someone on your team publishes it.</PageHead>
     {state === "failed" && <div className="cal-failed"><Message text={message} /><button type="button" className="btn btn-quiet" onClick={() => void start()}>Load the calendar again</button></div>}
     <div className="cal">
       <div className="cal-desk">
