@@ -41,7 +41,7 @@ function DesignStudio({ me }: { me: Me }) {
   const open = view.name === "design" ? studio?.designs.find((d) => d.id === view.id) : undefined;
   return <>
     <div className="workspace-page-head"><PageHead title="Design studio">Make posters, carousels and reels in your own colours and words. Your team approves each one.</PageHead>
-      {canWrite && studio && view.name !== "new" && <button type="button" className="btn" onClick={() => go({ name: "new", start: EMPTY })}>Make a design</button>}</div>
+      {canWrite && studio && (studio.designs.length > 0 || view.name !== "designs") && view.name !== "new" && <button type="button" className="btn" onClick={() => go({ name: "new", start: EMPTY })}>Make a design</button>}</div>
     <div className="segmented-control ds-tabs" role="group" aria-label="Design studio"><button type="button" aria-pressed={view.name !== "brand"} onClick={() => go({ name: "designs" })}>Designs</button><button type="button" aria-pressed={view.name === "brand"} onClick={() => go({ name: "brand" })}>Your brand</button></div>
     <Message text={problem} />
     {!studio ? !problem && <div className="skeleton-rows" role="status" aria-label="Loading your designs"><span /><span /><span /></div>

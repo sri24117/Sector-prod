@@ -12,23 +12,13 @@ interface NextStep { title: string; body: string; href: string; label: string }
 function nextStepFor(audits: Audit[], findings: FindingLike[] | null, connected: boolean, canFixLive: boolean): NextStep {
   if (audits.length === 0) return { title: "Check your website", body: "See what people can learn about your organization from your website.", href: "/audits#run", label: "Check your website" };
   const failing = (findings ?? []).filter((f) => !f.passed).sort((a, b) => pointsFor(b) - pointsFor(a));
-  const schema = failing.find((f) => f.checkId === "schema");
-  if (schema && !canFixLive) return { title: "Help people find your organization", body: "Share these steps with the person who looks after your website.", href: "/audits", label: "See the steps" };
-  if (schema && !connected) return { title: "Add your organization details", body: "See how to add your details, or preview the change if you use WordPress.", href: "/audits#results", label: "Review fix options" };
-  if (schema && connected) return { title: "Review your first website improvement", body: "Your WordPress site is connected. Check the website address and your organization’s details before approving the change.", href: "/audits", label: "Review the change" };
   const top = failing[0];
-  if (top) return { title: `${checkCopy(top.checkId).title}`, body: `${checkCopy(top.checkId).effort}. The Website page shows the steps.`, href: "/audits", label: "Show me how" };
+  const schema = top?.checkId === "schema";
+  if (schema && !canFixLive) return { title: "Add organization details to your website", body: "Share these steps with the person who looks after your website.", href: "/audits#results", label: "See organization markup steps" };
+  if (schema && !connected) return { title: "Add your organization details", body: "See how to add your details, or preview the change if you use WordPress.", href: "/audits#results", label: "Review organization markup" };
+  if (schema && connected) return { title: "Review your first website improvement", body: "Your WordPress site is connected. Check the website address and your organization’s details before approving the change.", href: "/audits", label: "Review the change" };
+  if (top) return { title: `${checkCopy(top.checkId).title}`, body: `${checkCopy(top.checkId).effort}. The Website page shows the steps.`, href: "/audits#results", label: "See the fix steps" };
   return { title: "Re-check your site", body: "Every check passes. Sites change over time, so check yours again after an update to keep it that way.", href: "/audits#run", label: "Check again" };
-}
-
-function changeLine(audits: Audit[]): string {
-  if (audits.length < 2) return "Your next check will show how the score has changed.";
-  const [now, before] = audits as [Audit, Audit];
-  const d = now.score - before.score;
-  const date = new Date(before.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  if (d > 0) return `+${d} points increase since ${date}`;
-  if (d < 0) return `${d} points since ${date}`;
-  return `Score stable since ${date}`;
 }
 
 interface Audit { id: string; url: string; score: number; createdAt: string }
@@ -61,7 +51,7 @@ function Overview({ me }: { me: Me }) {
     <div>
       <header className="workspace-page-head">
         <div>
-          <h1 className="headline">Team home</h1>
+          <h1 className="headline">Home</h1>
           <p className="muted">{me.organizationName}</p>
         </div>
       </header>
@@ -74,25 +64,25 @@ function Overview({ me }: { me: Me }) {
             </section>
           ) : step ? (
             <section className="card next-step-card">
+              {last && <p className="small">Website score <RowScore value={last.score} /> · {when(last.createdAt)}</p>}
               <h2 className="section-heading">{step.title}</h2>
               <p className="prose">{step.body}</p>
-              <div className="actions"><Link className="btn" href={step.href}>{step.label}</Link></div>
+              {audits && audits.length > 1 && <p className="small muted">Previous score {audits[1]!.score} ? {when(audits[1]!.createdAt)}</p>}
+              <div className="actions"><Link className="btn" href={step.href}>{step.label}</Link>{last && <Link href="/audits#history">Previous checks</Link>}</div>
             </section>
           ) : <p role="status">Loading your website check…</p>}
-          {ready && last && (
-            <section className="card" style={{ marginTop: "var(--s-4)" }}>
-              <h2 className="section-heading">Your latest website check</h2>
-              <p>{last.url} · {when(last.createdAt)}</p>
-              <p>Search visibility <RowScore value={last.score} /></p>
-              <p className="muted">{changeLine(audits)}</p>
-              <Link href="/audits#results">See results and earlier checks</Link>
+          {meHas(me, "monthly_report") && (
+            <section className="card" style={{ marginTop: "var(--s-4)" }} aria-labelledby="monthly-report">
+              <h2 id="monthly-report" className="section-heading">Your monthly report</h2>
+              <p className="prose">Your score, the fixes done and the posts shared this month, in one report for your board or funders.</p>
+              <div className="actions"><Link className="btn btn-quiet" href="/report">Open the report</Link></div>
             </section>
           )}
         </div>
         <section className="card" aria-labelledby="team-tasks" style={{ alignSelf: "start" }}>
           <h2 id="team-tasks" className="section-heading">Team tasks</h2>
           <ul className="rows">
-            {meHas(me, "social_posts") && <li><Link href="/content">Work on posts and emails</Link></li>}
+            {meHas(me, "social_posts") && <li><Link href="/write">Write a post or email</Link></li>}
             {meHas(me, "social_calendar") && <li><Link href="/calendar">Plan what to share this month</Link></li>}
             {meHas(me, "monthly_report") && <li><Link href="/report">Get a report for your board</Link></li>}
             <li><Link href="/account">View your team and organization details</Link></li>

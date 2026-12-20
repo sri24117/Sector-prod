@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Mark, Wordmark } from "../../lib/ui";
-import { PlanRequestModal, planCards, PriceNotice, usePlans, type PaidPlan } from "../../lib/plans-ui";
+import { BillingPeriod, CardPrice, PlanRequestModal, planCards, PriceNotice, usePlans, type PaidPlan } from "../../lib/plans-ui";
 
 // Copy: SEctOr Pricing Handoff, section 4 (20 Dec 2026). The Ad Grants estimate and the Ad Grants
 // setup add-on are left out for now; email campaigns name only the tools SEctOr connects today.
@@ -10,6 +10,7 @@ import { PlanRequestModal, planCards, PriceNotice, usePlans, type PaidPlan } fro
 export default function PricingPage() {
   const plans = usePlans();
   const [selected, setSelected] = useState<{ plan: PaidPlan; sponsored: boolean } | null>(null);
+  const [cadence, setCadence] = useState<"monthly" | "annual">("monthly");
   const cards = planCards(plans);
 
   return (
@@ -29,6 +30,7 @@ export default function PricingPage() {
         </p>
       </div>
 
+      <BillingPeriod value={cadence} onChange={setCadence} />
       <PriceNotice plans={plans} />
       <div className="pricing-grid">
         {cards.map((card) => (
@@ -39,7 +41,7 @@ export default function PricingPage() {
                 {card.badge && <span className="chip chip-win" style={{ fontSize: "12px", padding: "1px 8px" }}>{card.badge}</span>}
               </div>
               <div className="pricing-amount">
-                <span className="pricing-num">{card.price}</span>
+                <span className="pricing-num"><CardPrice card={card} plans={plans} cadence={cadence} /></span>
               </div>
               <p className="pricing-desc small">{card.audience}</p>
               <ul className="pricing-features">
@@ -72,7 +74,7 @@ export default function PricingPage() {
       </p>
 
       {selected && (
-        <PlanRequestModal plan={selected.plan} sponsored={selected.sponsored} onClose={() => setSelected(null)} />
+        <PlanRequestModal billing={cadence} plan={selected.plan} sponsored={selected.sponsored} onClose={() => setSelected(null)} />
       )}
     </main>
   );

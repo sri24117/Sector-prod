@@ -77,6 +77,19 @@ describe("access", () => {
 });
 
 describe("brand files", () => {
+  it("stores Starter brand memory privately without enabling the design studio", async () => {
+    const team = await org("starter"), other = await org("starter");
+    const logo = await upload(team, { kind: "logo" });
+    expect(logo.statusCode).toBe(201);
+    const brand = { voice: "Use short sentences.", designNotes: "Use a serif heading.", primary: "#112233", accent: "#445566", logoId: logo.json().id };
+    expect((await call(team, "PUT", "/studio/brand", brand)).statusCode).toBe(200);
+    const memory = (await call(team, "GET", "/storage/brand")).json();
+    expect(memory.brand).toMatchObject(brand);
+    expect(memory.files.map((f: { id: string }) => f.id)).toEqual([brand.logoId]);
+    expect((await call(other, "GET", "/storage/brand")).json().files).toEqual([]);
+    expect((await call(team, "GET", "/studio")).statusCode).toBe(403);
+  });
+
   it("accepts real pictures and guides by content, and refuses disguised files", async () => {
     const o = await org(), svg = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>").toString("base64");
     expect((await upload(o, { kind: "logo", data: svg })).statusCode).toBe(400);

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function ResearchPage() {
-  redirect("/audits");
+  redirect("/audits#research");
 }

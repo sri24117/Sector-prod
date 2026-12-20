@@ -5,7 +5,7 @@ import { api, API_URL } from "../../lib/api";
 export interface BrandFile { id: string; kind: "logo" | "photo" | "guide" | "ai_picture"; name: string; mime: string; people: string[]; createdAt: string; missingConsentFor: string[] }
 export interface Design { id: string; assetId: string; format: DesignFormat; slides: Slide[]; approvedBrand: BrandLook | null; title: string; caption: string; status: "draft" | "approved" | "exported"; revision: number; aiDrafted: boolean; createdAt: string; missingConsentFor: string[] }
 export interface Studio {
-  brand: BrandLook & { voice: string }; files: BrandFile[]; designs: Design[];
+  brand: BrandLook & { voice: string; designNotes: string }; files: BrandFile[]; designs: Design[];
   ai: { writing: boolean; pictures: boolean; picturesUsed: number; pictureLimit: number };
   posts: { used: number; allowance: number; resetsAt: string };
 }

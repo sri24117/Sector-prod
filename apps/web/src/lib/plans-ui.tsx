@@ -111,6 +111,18 @@ export function planCards({ configs: c, prices }: Pick<LivePlans, "configs" | "p
   ];
 }
 
+export function BillingPeriod({ value, onChange }: { value: BillingCycle; onChange: (period: BillingCycle) => void }) {
+  return <div className="segmented-control pricing-cadence" role="group" aria-label="Billing period">
+    {(["monthly", "annual"] as const).map(period => <button key={period} type="button" aria-pressed={period === value}
+      onClick={() => onChange(period)}>{period === "monthly" ? "Monthly" : "Yearly"}</button>)}
+  </div>;
+}
+
+export function CardPrice({ card, plans, cadence }: { card: PlanCard; plans: LivePlans; cadence: BillingCycle }) {
+  if (card.id === "free" || plans.prices !== "ready") return <>{card.price}</>;
+  return <>?{formatInr(planPrice(card.id, cadence, plans.configs))} <small>/ {cadence === "monthly" ? "month" : "year"}</small></>;
+}
+
 export interface ModalProps {
   plan: PaidPlan;
   billing?: BillingCycle;
@@ -120,6 +132,8 @@ export interface ModalProps {
   initialOrgName?: string;
   initialUserName?: string;
   initialEmail?: string;
+  /** Prefilled note, e.g. that this is a renewal of the current plan. */
+  initialNotes?: string;
 }
 
 export function PlanRequestModal({
@@ -130,12 +144,13 @@ export function PlanRequestModal({
   initialOrgName = "",
   initialUserName = "",
   initialEmail = "",
+  initialNotes = "",
 }: ModalProps) {
   const plans = usePlans(), { configs, prices } = plans;
   const [orgName, setOrgName] = useState(initialOrgName);
   const [userName, setUserName] = useState(initialUserName);
   const [email, setEmail] = useState(initialEmail);
-  const [notes, setNotes] = useState(sponsored ? "A CSR partner may fund our plan. Please tell us about sponsored plans." : "");
+  const [notes, setNotes] = useState(sponsored ? "A CSR partner may fund our plan. Please tell us about sponsored plans." : initialNotes);
   const [targetPlan, setTargetPlan] = useState<PaidPlan>(plan);
   const [cadence, setCadence] = useState<BillingCycle>(billing);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");

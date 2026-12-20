@@ -74,7 +74,7 @@ export async function registerStudioRoutes(app: FastifyInstance, providers: { ll
     const [posts, aiPictures] = await Promise.all([db.contentAssets.countSince(ent.periodStart, "posts"), db.brandFiles.countAiSince(ent.periodStart)]);
     const peopleIn = new Map(files.map((f) => [f.id, f.people]));
     return {
-      brand: { voice: kit?.voice ?? "", ...brandLook(org!.name, kit?.tokens) },
+      brand: { voice: kit?.voice ?? "", designNotes: designNotes(kit?.tokens), ...brandLook(org!.name, kit?.tokens) },
       files: files.map((f) => ({ ...f, missingConsentFor: missingPhotoConsent(f.people, consents) })),
       designs: designs.map(({ design, asset }) => ({
         id: design.id, assetId: asset.id, format: design.format, slides: design.slides, approvedBrand: asset.status === "draft" ? null : design.approvedBrand,
@@ -89,20 +89,37 @@ export async function registerStudioRoutes(app: FastifyInstance, providers: { ll
     };
   });
 
+  // Brand storage is shared by the workspace. Creating designs and AI guide extraction retain their studio gates.
+  const storageWrite = [authenticate, requireRole(["owner", "staff"])];
+  const designNotes = (tokens: unknown) => {
+    const value = tokens && typeof tokens === "object" && "designNotes" in tokens && tokens.designNotes;
+    return typeof value === "string" ? value : "";
+  };
+  app.get("/storage/brand", { preHandler: authenticate }, async (req) => {
+    const db = scopedDb(req.auth!.organizationId);
+    const [org, kit, files, consents] = await Promise.all([db.organization.get(), db.brandKit.get(), db.brandFiles.list(), db.consentRecords.listActive()]);
+    const ent = await entitlementsFor(org);
+    return {
+      brand: { voice: kit?.voice ?? "", designNotes: designNotes(kit?.tokens), ...brandLook(org!.name, kit?.tokens) },
+      files: files.map(f => ({ ...f, missingConsentFor: missingPhotoConsent(f.people, consents) })),
+      ai: { writing: ent.features.design_video && !!writer() },
+    };
+  });
+
   // ---- Brand kit ----
-  app.put("/studio/brand", { preHandler: write }, async (req, reply) => {
+  app.put("/studio/brand", { preHandler: storageWrite }, async (req, reply) => {
     const colour = z.string().refine(isHexColour);
-    const p = z.object({ voice: z.string().trim().min(10).max(4000), primary: colour, accent: colour, logoId: z.string().max(64).nullable() }).strict().safeParse(req.body);
+    const p = z.object({ voice: z.string().trim().min(10).max(4000), designNotes: z.string().max(4000).optional(), primary: colour, accent: colour, logoId: z.string().max(64).nullable() }).strict().safeParse(req.body);
     if (!p.success) return bad(reply, "Describe how you write in 10 or more characters, and choose two colours.");
     const db = scopedDb(req.auth!.organizationId), { voice, primary, accent, logoId } = p.data;
     if (logoId && !(await db.brandFiles.list()).some((f) => f.id === logoId && f.kind === "logo")) return bad(reply, "Choose a logo from your own files.");
     const old = (await db.brandKit.get())?.tokens;
-    await db.brandKit.upsert({ voice, tokens: { ...(old && typeof old === "object" ? old : {}), primary, accent, logoId } });
+    await db.brandKit.upsert({ voice, tokens: { ...(old && typeof old === "object" ? old : {}), ...(p.data.designNotes !== undefined ? { designNotes: p.data.designNotes } : {}), primary, accent, logoId } });
     return { saved: true };
   });
 
   // Files arrive as base64 in JSON, so no upload plugin is needed; hence the larger body limit.
-  app.post("/studio/files", { preHandler: write, bodyLimit: 7 * 1024 * 1024, config: { rateLimit: { max: 60, timeWindow: "1 hour" } } }, async (req, reply) => {
+  app.post("/studio/files", { preHandler: storageWrite, bodyLimit: 7 * 1024 * 1024, config: { rateLimit: { max: 60, timeWindow: "1 hour" } } }, async (req, reply) => {
     const p = z.object({ kind: z.enum(["logo", "photo", "guide"]), name: z.string().trim().min(1).max(120), data: z.string().min(4), people: people.default([]), noPeople: z.boolean().optional() }).strict().safeParse(req.body);
     if (!p.success) return bad(reply, "Choose a file to add.");
     const { kind, name } = p.data, data = Buffer.from(p.data.data, "base64"), mime = sniff(data);
@@ -114,13 +131,13 @@ export async function registerStudioRoutes(app: FastifyInstance, providers: { ll
     const file = await scopedDb(req.auth!.organizationId).brandFiles.create({ kind, name, mime: mime!, data, people: kind === "photo" ? p.data.people : [], createdBy: req.auth!.userId }, MAX_FILES);
     return file ? reply.status(201).send(file) : reply.status(409).send({ error: "library_full", message: `Your library holds ${MAX_FILES} files. Remove some you no longer need.` });
   });
-  app.get<{ Params: { id: string } }>("/studio/files/:id", { preHandler: read }, async (req, reply) => {
+  app.get<{ Params: { id: string } }>("/studio/files/:id", { preHandler: authenticate }, async (req, reply) => {
     const file = await scopedDb(req.auth!.organizationId).brandFiles.get(req.params.id);
     if (!file) return reply.status(404).send({ error: "not_found", message: "File not found." });
     return reply.header("cache-control", "private, no-store").header("x-content-type-options", "nosniff").header("content-security-policy", "default-src 'none'; sandbox")
       .header("content-disposition", file.mime.startsWith("image/") ? "inline" : "attachment").type(file.mime).send(file.data);
   });
-  app.delete<{ Params: { id: string } }>("/studio/files/:id", { preHandler: write }, async (req, reply) => {
+  app.delete<{ Params: { id: string } }>("/studio/files/:id", { preHandler: storageWrite }, async (req, reply) => {
     const db = scopedDb(req.auth!.organizationId), id = req.params.id;
     const [kit, designs] = await Promise.all([db.brandKit.get(), db.studio.list()]);
     if (designs.some(({ design }) => pictureIds(design.slides).includes(id) || design.approvedBrand?.logoId === id)) return reply.status(409).send({ error: "in_use", message: "A design uses this file. Change that design first." });

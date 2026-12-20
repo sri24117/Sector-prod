@@ -11,7 +11,7 @@ type Connection =
   | { connected: false; providers: { id: string; name: string }[] }
   | { connected: true; provider: string; providerName: string; audienceId: string | null; audiences: { id: string; name: string }[] };
 
-export function EmailToolPanel({ me, asset, consentMissing }: { me: Me; asset: Asset; consentMissing: boolean }) {
+export function EmailToolPanel({ me, asset, consentMissing }: { me: Me; asset?: Asset; consentMissing: boolean }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [provider, setProvider] = useState("mailchimp"), [apiKey, setApiKey] = useState("");
   const [confirmed, setConfirmed] = useState(false), [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ export function EmailToolPanel({ me, asset, consentMissing }: { me: Me; asset: A
     catch (e) { setMessage(e instanceof ApiError ? e.message : "Could not load your email tool."); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { setConfirmed(false); setSuccess(null); }, [asset.id, asset.revision]);
+  useEffect(() => { setConfirmed(false); setSuccess(null); }, [asset?.id, asset?.revision]);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true); setMessage(null); setSuccess(null);
@@ -38,7 +38,7 @@ export function EmailToolPanel({ me, asset, consentMissing }: { me: Me; asset: A
       <Message text={message} /><Message text={success} tone="ok" />
       {!connection.connected ? (
         owner ? (
-          <form className="stack-3" onSubmit={(e) => { e.preventDefault(); void run(async () => { setConnection(await api<Connection>("/connections/email-tool", { method: "POST", body: { provider, apiKey } })); setApiKey(""); setSuccess("Email tool connected."); }); }}>
+          <details className="workspace-disclosure"><summary>Connect Mailchimp or Brevo</summary><form className="stack-3" onSubmit={(e) => { e.preventDefault(); void run(async () => { setConnection(await api<Connection>("/connections/email-tool", { method: "POST", body: { provider, apiKey } })); setApiKey(""); setSuccess("Email tool connected."); }); }}>
             <p className="small">Connect Mailchimp or Brevo. Approved campaigns go there as drafts, and your team sends them.</p>
             <Field label="Email tool">
               <select className="input" value={provider} onChange={(e) => setProvider(e.target.value)}>
@@ -49,7 +49,7 @@ export function EmailToolPanel({ me, asset, consentMissing }: { me: Me; asset: A
               <input className="input" type="password" autoComplete="off" required minLength={8} maxLength={500} value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
             </Field>
             <div className="actions"><button className="btn" disabled={busy}>{busy ? "Checking…" : "Connect"}</button></div>
-          </form>
+          </form></details>
         ) : <p className="small">Ask an owner in your NGO to connect Mailchimp or Brevo.</p>
       ) : (
         <>
@@ -65,7 +65,7 @@ export function EmailToolPanel({ me, asset, consentMissing }: { me: Me; asset: A
               </select>
             </Field>
           ) : !connection.audienceId && <p className="small">Ask an owner to choose the mailing list for campaigns.</p>}
-          {asset.status === "draft" ? (
+          {!asset ? <p className="small">Choose a campaign to prepare its handoff. Manage triggers and delivery schedules in <a className="btn-link" href={connection.provider === "mailchimp" ? "https://admin.mailchimp.com/" : "https://app.brevo.com/"}>{connection.providerName}</a>.</p> : asset.status === "draft" ? (
             <p className="small">Approve this campaign first. Then you can send it to {connection.providerName} as a draft.</p>
           ) : canWrite && connection.audienceId && (
             <div className="stack-3">

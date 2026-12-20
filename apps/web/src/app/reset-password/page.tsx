@@ -38,7 +38,7 @@ export default function ResetPasswordPage() {
       <div className="page-head" style={{ marginTop: "var(--s-7)" }}>
         <h1 className="headline">Choose a new password</h1>
       </div>
-      {token === "" && <Message text="This page needs the reset link SEctOr sent you. Open the link again, or ask for a new one." />}
+      {token === "" && <><Message text="Open the reset link in your email or request a new one." /><Link className="btn" href="/forgot-password">Request reset link</Link></>}
       {done && (
         <div className="stack-4">
           <Message text={done} tone="ok" />

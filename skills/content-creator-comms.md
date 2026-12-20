@@ -30,3 +30,11 @@ Routes every new format through the same brand-voice intake worksheet already va
 ## 6. Guardrail
 
 Any generated asset that names or shows a beneficiary is blocked from export/publish without a `ConsentRecord` — this is a pipeline-level gate, not a reviewer reminder.
+
+## 7. Write screen (20 Dec 2026)
+
+The Write tab (`apps/web/src/lib/write.tsx`, `apps/api/src/routes/write.ts`) drafts posts, emails and stories from what someone types, in three steps: facts (no draft used), draft (one draft used), change (no draft used, at most 10 per draft). The prompts live in `apps/api/src/lib/drafting.ts`:
+
+- **Languages:** English, Telugu and Hindi. Telugu and Hindi are written as people in India speak and write them, not word for word from English, and the beneficiary placeholders stay as they are.
+- **Channels (posts only):** Instagram (up to about 150 words, up to 5 hashtags), Facebook (up to about 120 words, one ask), LinkedIn (up to about 200 words, up to 3 hashtags), WhatsApp (up to about 80 words, no hashtags).
+- **Unchanged gates:** facts only, names masked before any provider call, human approval in the draft library, consent checked at export, nothing posted automatically.

@@ -1,29 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { scopedDb } from "@sector/db";
-import { generate, NotConfiguredError, providerFromEnv, type LlmProvider } from "@sector/ai";
+import { NotConfiguredError, providerFromEnv, type LlmProvider } from "@sector/ai";
 import { authenticate, requireRole, logSecurityEvent } from "../auth/middleware.js";
-import { limitReachedMessage, planRequiredMessage } from "@sector/shared/plans";
+import { planRequiredMessage } from "@sector/shared/plans";
 import { entitlementsFor, loadPlanConfigs } from "../lib/plan-config.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { missingConsent, pseudonymize, restore, type AssetKind } from "../content/consent.js";
+import { missingConsent, type AssetKind } from "../content/consent.js";
+import { allowanceFor, KINDS, needsBeneficiaryDeclaration, writeDraft } from "../lib/drafting.js";
 
-const KINDS = ["case_study", "social_post", "quote", "email_campaign"] as const;
-
-/** The monthly limit that a new draft of this kind counts against, from plan_configs. */
-export async function allowanceFor(org: { plan: string; billingAnchorAt: Date | null } | null, kind: string) {
-  const ent = await entitlementsFor(org);
-  const email = kind === "email_campaign";
-  const feature = email ? "email_campaigns" as const : "social_posts" as const;
-  return {
-    counter: email ? "email_campaigns" as const : "posts" as const,
-    allowance: email ? ent.config.limits.emailCampaigns : ent.config.limits.socialPosts,
-    since: ent.periodStart,
-    denied: ent.features[feature] ? null : { error: "plan_required", message: planRequiredMessage(feature, await loadPlanConfigs()) },
-    // Handoff section 3: never fail silently.
-    reached: { error: "content_allowance_reached", message: limitReachedMessage(ent.periodEnd), resetsAt: ent.periodEnd.toISOString() },
-  };
-}
+export { allowanceFor };
 
 // Slice 5: brand kit + consent records + content generation. The gate: an asset that names a beneficiary
 // cannot be EXPORTED without an active, sufficiently-scoped ConsentRecord for that person in THIS org.
@@ -70,7 +56,7 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
 
   // ---- Content ----
   app.post("/content/generate", { preHandler: write, config: { rateLimit: { max: 30, timeWindow: "1 hour" } } }, async (req, reply) => {
-    const auth = req.auth!; const db = scopedDb(auth.organizationId);
+    const auth = req.auth!;
     const p = z.object({
       kind: z.enum(KINDS), topic: z.string().min(3).max(300),
       facts: z.array(z.string().min(1).max(1000)).min(1).max(20),
@@ -81,35 +67,17 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
     const { kind, topic, facts, beneficiaries, noBeneficiaryIdentified } = p.data;
 
     // Story-type assets are the highest consent risk: omission of beneficiaries must be an explicit statement, not a default.
-    if (beneficiaries.length === 0 && noBeneficiaryIdentified !== true && (kind === "case_study" || kind === "quote" || kind === "email_campaign")) {
+    if (needsBeneficiaryDeclaration(kind, beneficiaries, noBeneficiaryIdentified)) {
       return reply.status(400).send({ error: "beneficiary_declaration_required", message: "List the beneficiaries this features, or confirm noBeneficiaryIdentified." });
     }
 
     let provider: LlmProvider;
     try { provider = getProvider(); } catch (e) { if (e instanceof NotConfiguredError) return reply.status(501).send({ error: "not_yet_available", message: "Content generation is not enabled yet." }); throw e; }
 
-    const [org, kit] = await Promise.all([db.organization.get(), db.brandKit.get()]);
-    // Avoid a provider call when already at the limit. createWithinAllowance rechecks
-    // under the organization lock after generation, so concurrent requests cannot exceed it.
-    const limit = await allowanceFor(org, kind);
-    if (limit.denied) return reply.status(403).send(limit.denied);
-    if ((await db.contentAssets.countSince(limit.since, limit.counter)) >= limit.allowance) return reply.status(429).send(limit.reached);
-    const protect = (value: string) => pseudonymize(value, beneficiaries);
-    const safe = { name: protect(org!.name).text, voice: protect(kit?.voice ?? "clear, warm, factual").text, topic: protect(topic).text, facts: facts.map((f) => protect(f).text) };
-    const src = { text: [`Topic: ${safe.topic}`, "Facts:", ...safe.facts.map((f) => `- ${f}`)].join("\n"), map: protect("").map };
-    const system = [
-      `You write ${kind.replace("_", " ")} drafts for the NGO "${safe.name}".`,
-      `Brand voice: ${safe.voice}.`,
-      "Use ONLY the facts provided. Do not invent statistics, quotes, names, places or outcomes. Refer to people only by the placeholders given (e.g. [BENEFICIARY_1]). If the facts are insufficient, say what is missing.",
-      ...(kind === "email_campaign" ? ["This is an email to the NGO's supporters. The topic is its subject line: write the email body only, with a short opening line that works as preview text and one clear ask at the end."] : []),
-      "Output the draft text only, no preamble.",
-    ].join("\n");
-
     try {
-      const out = await generate({ skillId: "content-creator-comms", organizationId: auth.organizationId, system, prompt: src.text }, provider);
-      const asset = await db.contentAssets.createWithinAllowance({ kind, title: topic.slice(0, 120), body: restore(out.text, src.map), beneficiaryRefs: beneficiaries, facts, status: "draft", createdBy: auth.userId, model: out.model }, limit.allowance, limit.since);
-      if (!asset) return reply.status(429).send(limit.reached);
-      return reply.status(201).send(asset);
+      const out = await writeDraft({ kind, topic, facts, beneficiaries, organizationId: auth.organizationId, userId: auth.userId }, provider);
+      if (!out.ok) return reply.status(out.status).send(out.body);
+      return reply.status(201).send(out.asset);
     } catch (err) {
       req.log.error({ err }, "content generation failed");
       return reply.status(502).send({ error: "generation_failed", message: "Could not generate a draft." });

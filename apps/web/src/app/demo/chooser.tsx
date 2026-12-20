@@ -35,7 +35,7 @@ export function DemoChooser() {
   }
   return <main className="page demo-page">
     <header className="demo-header"><Link className="wordmark" href="/">SEctOr</Link><span className="status-badge" data-tone="attention">Local demo only</span></header>
-    <div className="demo-intro"><h1>Try every plan.<br /><span>Keep each workspace separate.</span></h1><p>Choose a fictional organization to explore its tools, limits and setup. Each account keeps its own drafts and calendar, so you can pick up where you left off.</p><nav className="demo-jump" aria-label="Choose a demo plan">{DEMO_ACCOUNTS.map((account) => <a key={account.plan} href={`#demo-${account.plan}`}>{account.label}<span aria-hidden="true">↓</span></a>)}</nav></div>
+    <div className="demo-intro"><h1>Choose a demo plan</h1><nav className="demo-jump" aria-label="Choose a demo plan">{DEMO_ACCOUNTS.map((account) => <a key={account.plan} href={`#demo-${account.plan}`}>{account.label}<span aria-hidden="true">↓</span></a>)}</nav></div>
     <div className="demo-plans">{DEMO_ACCOUNTS.map((account) => <article id={`demo-${account.plan}`} className={`demo-plan ${account.plan === "growth" ? "demo-plan-featured" : ""}`} key={account.plan}>
       <div className="demo-plan-top"><h2>{account.label}</h2><span className="small muted">{account.plan === "free" ? "Always free" : prices === "ready" ? `₹${formatInr(configs[account.plan].monthlyPrice)} a month + GST` : null}</span></div>
       <h3>{DESCRIPTIONS[account.plan].title}</h3><p>{DESCRIPTIONS[account.plan].body}</p><p className="demo-test"><strong>Try this</strong>{DESCRIPTIONS[account.plan].test}</p>
