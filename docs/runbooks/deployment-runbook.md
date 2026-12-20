@@ -2,7 +2,9 @@
 
 ## Preconditions
 - Docker + Docker Compose installed on the VPS.
-- `.env` populated on the server (never committed) — see `.env.example`.
+- `.env` populated on the server (never committed) — see `.env.example`. `WORKER_DATABASE_URL` is
+  required: the same host and database as `DATABASE_URL`, with its own user (`sector_worker`) and a
+  password of 16 or more characters. Step 3 creates that login; nothing else has to.
 - DNS pointed at the VPS IP for the domain(s) served by `infra/Caddyfile`.
 
 ## Steps
@@ -16,7 +18,7 @@
    run `pnpm db:generate` against production; generate migrations locally
    and commit them. Backups, uptime monitoring and the other in-container ops
    commands: `docs/runbooks/uptime-and-backups.md`.
-4. `docker compose up -d`
+4. `docker compose up -d`, then `docker compose run --rm api npm run release-check`
 5. `docker compose ps` — confirm all services report healthy.
 6. Hit `/health/ready` on the API through the public domain. It answers 200
    only when the proxy, app and database are up **and** every committed
@@ -24,6 +26,8 @@
    deploy on a 503. (`/health` stays the lightweight check for uptime monitors.)
 
 ## Rollback
+- A version from before 20 December 2026 expects the worker to use `DATABASE_URL`; its own
+  `docker-compose.yml` already says so.
 - `docker compose down` the new build; `git checkout` the previous tag;
   `docker compose up -d --build` again. Database migrations are the risk —
   never ship a migration that isn't backward-compatible with the previous

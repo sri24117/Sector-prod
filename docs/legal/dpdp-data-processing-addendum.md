@@ -2,7 +2,7 @@
 
 DRAFT, not legal advice, pending review by a qualified lawyer.
 
-Version: 2026-10-24-draft. Effective date: [[HUMAN DECISION REQUIRED: effective date]]
+Version: 2026-12-20-draft. Effective date: [[HUMAN DECISION REQUIRED: effective date]]
 
 ## 1. Who this addendum is between
 
@@ -27,7 +27,8 @@ The personal data SEctOr handles for the Organization today is:
 
 - **consent records**: the beneficiary's name, what they agreed to (story, quote, photo, or all), a note on how consent was obtained, when it was given, and when it was revoked,
 - **content drafts**: the topic and facts the Organization enters, the beneficiary names it lists, and the draft text,
-- **brand voice** text,
+- **brand voice** text and brand guides,
+- **photos** the Organization adds, with the names of the people in them, and designs made from them,
 - any personal data that appears on the Organization's own website pages that SEctOr reads for audits and full reports, including screenshots of those pages.
 
 The people concerned are the Organization's beneficiaries and anyone else named or shown in that data.
@@ -51,6 +52,7 @@ The Organization is responsible for:
 ## 6. Consent controls in the service
 
 - A content draft that names a beneficiary cannot be exported unless there is an active consent record for that person, with a scope that covers the kind of content. This is checked at the moment of export, so a consent revoked after a draft was approved still blocks export.
+- A photo can only be added after naming the people in it or stating that nobody can be identified. Each named person needs active photo consent before the photo can be placed in a design, made into a file or downloaded.
 - A person in the Organization must approve each draft before it can be exported.
 - The Organization can revoke a consent record at any time in the service.
 - Recording and revoking consent, and each blocked export, are written to a security log.
@@ -61,7 +63,8 @@ SEctOr uses these measures today:
 
 - Each organization's data is kept separate: every request is limited to the signed-in user's own organization.
 - Passwords are stored only as argon2id hashes. Session cookies and password reset links are stored only as SHA-256 hashes.
-- WordPress Application Passwords are encrypted with AES-256-GCM.
+- WordPress Application Passwords and email tool keys are encrypted with AES-256-GCM.
+- The worker that opens outside websites uses a separate, restricted database login. It cannot read accounts, consent records, payments or saved keys.
 - Beneficiary names, and each part of a name, are replaced with placeholders before text is sent to an AI provider, and put back after.
 - Requests the service makes to websites are checked so they cannot reach private or internal networks.
 - Security events, such as logins, consent changes and blocked exports, are logged.
@@ -79,7 +82,10 @@ SEctOr uses these services to handle data for the Organization:
 
 - **Hosting**: [[HUMAN DECISION REQUIRED: hosting provider name, country and region]]. Used now.
 - **AI provider**: Anthropic, only when content drafting is turned on. It receives the topic, facts and brand voice with beneficiary names replaced by placeholders. Other identifying details typed into the facts are not removed automatically. [[HUMAN DECISION REQUIRED: confirm provider, region, and whether it keeps or trains on data]]
-- **Google Ads**: only for Ad Grants tools, once Google grants API access. SEctOr will read compliance data from the Organization's Google Ads account. It does not send beneficiary data to Google.
+- **AI pictures**: OpenAI, only when turned on and only when someone asks for a picture. It receives a written description and two colour codes. Descriptions that use a name on the consent list or in a draft are refused. It never receives photos. [[HUMAN DECISION REQUIRED: confirm provider, region, and whether it keeps or trains on data]]
+- **The Organization's own email tool** (Mailchimp or Brevo), only if it connects one. It receives the campaigns the Organization approves.
+
+Resend (SEctOr's own emails) and Razorpay (payments) handle account holders' data, not beneficiary data.
 
 Full reports use a browser run on SEctOr's own server, not a third-party service.
 
@@ -113,7 +119,7 @@ When the agreement ends, the Organization can ask SEctOr, within [[HUMAN DECISIO
 
 Data in backups is deleted as the backups expire. Backups are kept for 14 days.
 
-The service does not yet have a button for this. SEctOr does it on written request.
+The service does not have a button for this. SEctOr does it on written request, with a tool that exports or removes everything stored for one organization. Invoice records are kept for as long as tax law requires.
 
 ## 14. Audits and information
 
