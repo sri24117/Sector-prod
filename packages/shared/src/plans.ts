@@ -89,6 +89,23 @@ export const DEFAULT_PLAN_CONFIGS: PlanConfigs = {
   },
 };
 
+/**
+ * Reads GET /plans. Null unless every plan has a name, real prices and valid limits: a page must never
+ * fill a gap with a default price, because the invoice is made from the live one.
+ */
+export function plansFromResponse(body: unknown): PlanConfigs | null {
+  const rows = (body as { plans?: unknown } | null)?.plans;
+  if (!Array.isArray(rows)) return null;
+  const price = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+  const found: Partial<Record<Plan, PlanConfig>> = {};
+  for (const row of rows as Partial<PlanConfig>[]) {
+    const limits = parsePlanLimits(row?.limits);
+    if (!limits || !PLANS.includes(row.plan as Plan) || typeof row.name !== "string" || !row.name || !price(row.monthlyPrice) || !price(row.annualPrice)) continue;
+    found[row.plan as Plan] = { plan: row.plan as Plan, name: row.name, monthlyPrice: row.monthlyPrice, annualPrice: row.annualPrice, badge: row.badge ?? null, limits };
+  }
+  return PLANS.every((p) => found[p]) ? (found as Record<Plan, PlanConfig>) : null;
+}
+
 /** Plan names as shown in the workspace. The free tier's public name is "Visibility Check". */
 export const PLAN_NAMES: Readonly<Record<Plan, string>> = { free: "Free", starter: "Starter", growth: "Growth", pro: "Pro" };
 

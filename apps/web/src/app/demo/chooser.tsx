@@ -3,9 +3,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@sector/shared/demo";
-import { DEFAULT_PLAN_CONFIGS, type Plan } from "@sector/shared/plans";
+import type { Plan } from "@sector/shared/plans";
 import { api, ApiError } from "../../lib/api";
 import { Message } from "../../lib/ui";
+import { formatInr, usePlans } from "../../lib/plans-ui";
 
 const DESCRIPTIONS: Record<Plan, { title: string; body: string; test: string }> = {
   free: { title: "Understand your website.", body: "The visibility score, fix steps and funder trust check, with paid tools clearly locked.", test: "Check your score and explore the plan boundaries." },
@@ -15,7 +16,7 @@ const DESCRIPTIONS: Record<Plan, { title: string; body: string; test: string }> 
 };
 
 export function DemoChooser() {
-  const router = useRouter();
+  const router = useRouter(), { configs, prices } = usePlans();
   const [busy, setBusy] = useState<Plan | null>(null), [error, setError] = useState<string | null>(null);
   const [failedPlan, setFailedPlan] = useState<Plan | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -36,7 +37,7 @@ export function DemoChooser() {
     <header className="demo-header"><Link className="wordmark" href="/">SEctOr</Link><span className="status-badge" data-tone="attention">Local demo only</span></header>
     <div className="demo-intro"><h1>Try every plan.<br /><span>Keep each workspace separate.</span></h1><p>Choose a fictional organization to explore its tools, limits and setup. Each account keeps its own drafts and calendar, so you can pick up where you left off.</p><nav className="demo-jump" aria-label="Choose a demo plan">{DEMO_ACCOUNTS.map((account) => <a key={account.plan} href={`#demo-${account.plan}`}>{account.label}<span aria-hidden="true">↓</span></a>)}</nav></div>
     <div className="demo-plans">{DEMO_ACCOUNTS.map((account) => <article id={`demo-${account.plan}`} className={`demo-plan ${account.plan === "growth" ? "demo-plan-featured" : ""}`} key={account.plan}>
-      <div className="demo-plan-top"><h2>{account.label}</h2><span className="small muted">{account.plan === "free" ? "Always free" : `₹${DEFAULT_PLAN_CONFIGS[account.plan].monthlyPrice.toLocaleString("en-IN")} a month + GST`}</span></div>
+      <div className="demo-plan-top"><h2>{account.label}</h2><span className="small muted">{account.plan === "free" ? "Always free" : prices === "ready" ? `₹${formatInr(configs[account.plan].monthlyPrice)} a month + GST` : null}</span></div>
       <h3>{DESCRIPTIONS[account.plan].title}</h3><p>{DESCRIPTIONS[account.plan].body}</p><p className="demo-test"><strong>Try this</strong>{DESCRIPTIONS[account.plan].test}</p>
       {failedPlan === account.plan && error && <div tabIndex={-1} ref={errorRef}><Message text={error} /></div>}
       <button className={`btn ${account.plan === "growth" ? "" : "btn-quiet"}`} onClick={() => void open(account)} disabled={busy !== null}>{busy === account.plan ? "Opening workspace…" : `Open ${account.label} demo`}<span aria-hidden="true">↗</span></button><span className="demo-email">{account.email}</span>

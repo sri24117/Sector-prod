@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { DEFAULT_PLAN_CONFIGS, PLANS, planPrice, type BillingCycle, type Plan, type PlanConfig, type PlanConfigs } from "@sector/shared/plans";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { DEFAULT_PLAN_CONFIGS, PLANS, planPrice, plansFromResponse, type BillingCycle, type Plan, type PlanConfigs } from "@sector/shared/plans";
 import { api } from "./api";
 import { Mark } from "./ui";
 
@@ -17,23 +17,36 @@ export function formatInr(val: number): string {
   return val.toLocaleString("en-IN");
 }
 
-/** The live plan table, with the defaults shown until it loads (or if it cannot be reached). */
-export function usePlanConfigs(): PlanConfigs {
-  const [configs, setConfigs] = useState<PlanConfigs>(DEFAULT_PLAN_CONFIGS);
+export type PriceStatus = "loading" | "ready" | "failed";
+export interface LivePlans { configs: PlanConfigs; prices: PriceStatus; retry: () => void }
+
+/**
+ * The live plan table. Until `prices` is "ready", `configs` holds the built-in defaults: fine for plan
+ * names and what a plan includes, but never show a price from it. Invoices use the live price.
+ */
+export function usePlans(): LivePlans {
+  const [configs, setConfigs] = useState<PlanConfigs>(DEFAULT_PLAN_CONFIGS), [prices, setPrices] = useState<PriceStatus>("loading");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    api<{ plans: PlanConfig[] }>("/plans")
-      .then(({ plans }) => {
-        if (!live) return;
-        const next = { ...DEFAULT_PLAN_CONFIGS } as Record<Plan, PlanConfig>;
-        for (const plan of plans) if ((PLANS as readonly string[]).includes(plan.plan)) next[plan.plan] = plan;
-        setConfigs(next);
-      })
-      .catch(() => undefined);
+    setPrices("loading");
+    api("/plans", { signal: AbortSignal.timeout(10_000) }).catch(() => null).then((body) => {
+      if (!live) return;
+      const next = plansFromResponse(body);
+      if (next) setConfigs(next);
+      setPrices(next ? "ready" : "failed");
+    });
     return () => { live = false; };
-  }, []);
-  return configs;
+  }, [attempt]);
+  return { configs, prices, retry: useCallback(() => setAttempt((n) => n + 1), []) };
 }
+
+/** Shown once above any list of prices that could not be loaded. */
+export function PriceNotice({ plans }: { plans: LivePlans }) {
+  if (plans.prices !== "failed") return null;
+  return <p className="notice notice-attention message" role="alert"><Mark passed={false} /><span>We couldn&apos;t load today&apos;s prices. You can still ask for an invoice, and we&apos;ll confirm the price before you pay. <button type="button" className="btn-link" onClick={plans.retry}>Try again</button></span></p>;
+}
+const unpriced = (prices: PriceStatus) => (prices === "loading" ? "Loading price…" : "Price on request");
 
 export interface PlanCard {
   id: Plan;
@@ -48,9 +61,9 @@ export interface PlanCard {
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function planCards(c: PlanConfigs): PlanCard[] {
+export function planCards({ configs: c, prices }: Pick<LivePlans, "configs" | "prices">): PlanCard[] {
   const s = c.starter.limits, g = c.growth.limits, p = c.pro.limits;
-  const price = (plan: PaidPlan) => `₹${formatInr(c[plan].monthlyPrice)} a month or ₹${formatInr(c[plan].annualPrice)} a year`;
+  const price = (plan: PaidPlan) => prices !== "ready" ? unpriced(prices) : `₹${formatInr(c[plan].monthlyPrice)} a month or ₹${formatInr(c[plan].annualPrice)} a year`;
   const only = (on: boolean, line: string) => (on ? [line] : []);
   return [
     {
@@ -118,7 +131,7 @@ export function PlanRequestModal({
   initialUserName = "",
   initialEmail = "",
 }: ModalProps) {
-  const configs = usePlanConfigs();
+  const plans = usePlans(), { configs, prices } = plans;
   const [orgName, setOrgName] = useState(initialOrgName);
   const [userName, setUserName] = useState(initialUserName);
   const [email, setEmail] = useState(initialEmail);
@@ -295,7 +308,7 @@ export function PlanRequestModal({
                 <label className="field">
                   <span className="field-label">Plan</span>
                   <select className="input" value={targetPlan} onChange={(e) => setTargetPlan(e.target.value as PaidPlan)}>
-                    {PAID_PLANS.map((p) => <option value={p} key={p}>{configs[p].name} (₹{formatInr(configs[p].monthlyPrice)} a month + GST)</option>)}
+                    {PAID_PLANS.map((p) => <option value={p} key={p}>{configs[p].name}{prices === "ready" && ` (₹${formatInr(configs[p].monthlyPrice)} a month + GST)`}</option>)}
                   </select>
                 </label>
                 <label className="field">
@@ -309,7 +322,8 @@ export function PlanRequestModal({
 
               <div style={{ marginTop: "var(--s-3)", padding: "var(--s-2) var(--s-3)", background: "var(--paper)", borderRadius: "var(--radius)", fontSize: "13px" }}>
                 <span>Invoice amount: </span>
-                <strong>₹{formatInr(price)} + 18% GST</strong> {cadence === "annual" ? "a year" : "a month"}
+                {prices === "ready" ? <><strong>₹{formatInr(price)} + 18% GST</strong> {cadence === "annual" ? "a year" : "a month"}</>
+                  : prices === "loading" ? "Loading price…" : <>we&apos;ll confirm it before you pay. <button type="button" className="btn-link" onClick={plans.retry}>Try again</button></>}
               </div>
 
               <label className="field" style={{ marginTop: "var(--s-4)" }}>
