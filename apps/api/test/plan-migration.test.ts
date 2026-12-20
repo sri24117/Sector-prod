@@ -27,9 +27,10 @@ it("migrates historical tiers and invoices once without downgrading their access
       { id: "r", plan: "growth", billing_cycle: "annual", invoice_subtotal: null, paid_at: null },
       { id: "s", plan: "growth", billing_cycle: "monthly", invoice_subtotal: 5999, paid_at: null },
     ]);
-    expect(hasFeature("growth", "content")).toBe(true);
-    expect(hasFeature("pro", "distribution")).toBe(true);
-    expect(hasFeature("max", "ad_grants")).toBe(true);
+    // Tiers that migration 0010 wrote still read correctly after the 20 Dec 2026 pricing: Max counts as Pro.
+    expect(hasFeature("growth", "social_posts")).toBe(true);
+    expect(hasFeature("max", "peer_comparison")).toBe(true);
+    expect(normalizePlan("max")).toBe("pro");
     expect(normalizePlan("pilot")).toBe("growth");
     await client.query("INSERT INTO plan_requests (id, plan, billing_cycle, status) VALUES ('new','starter','one_time','requested')");
     await expect(client.query("INSERT INTO plan_requests (id, plan, billing_cycle, status) VALUES ('invalid','starter','monthly','requested')")).rejects.toThrow("plan_requests_billing_cycle_ck");

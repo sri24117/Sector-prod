@@ -3,22 +3,45 @@ import { z } from "zod";
 import { scopedDb } from "@sector/db";
 import { generate, NotConfiguredError, providerFromEnv, type LlmProvider } from "@sector/ai";
 import { authenticate, requireRole, logSecurityEvent } from "../auth/middleware.js";
-import { requireFeature } from "../auth/plan.js";
-import { CONTENT_ALLOWANCE, monthStartIst, normalizePlan } from "@sector/shared/plans";
+import { limitReachedMessage, planRequiredMessage } from "@sector/shared/plans";
+import { entitlementsFor, loadPlanConfigs } from "../lib/plan-config.js";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { missingConsent, pseudonymize, restore, type AssetKind } from "../content/consent.js";
+
+const KINDS = ["case_study", "social_post", "quote", "email_campaign"] as const;
+
+/** The monthly limit that a new draft of this kind counts against, from plan_configs. */
+export async function allowanceFor(org: { plan: string; billingAnchorAt: Date | null } | null, kind: string) {
+  const ent = await entitlementsFor(org);
+  const email = kind === "email_campaign";
+  const feature = email ? "email_campaigns" as const : "social_posts" as const;
+  return {
+    counter: email ? "email_campaigns" as const : "posts" as const,
+    allowance: email ? ent.config.limits.emailCampaigns : ent.config.limits.socialPosts,
+    since: ent.periodStart,
+    denied: ent.features[feature] ? null : { error: "plan_required", message: planRequiredMessage(feature, await loadPlanConfigs()) },
+    // Handoff section 3: never fail silently.
+    reached: { error: "content_allowance_reached", message: limitReachedMessage(ent.periodEnd), resetsAt: ent.periodEnd.toISOString() },
+  };
+}
 
 // Slice 5: brand kit + consent records + content generation. The gate: an asset that names a beneficiary
 // cannot be EXPORTED without an active, sufficiently-scoped ConsentRecord for that person in THIS org.
 export async function registerContentRoutes(app: FastifyInstance, providerOverride?: LlmProvider): Promise<void> {
-  // Growth and above. New manual and generated drafts share the monthly allowance.
-  const plan = requireFeature("content");
+  // Growth and above (plan_configs). Posts and email campaigns have separate monthly limits; manual
+  // and AI drafts count alike. Counters reset on the organization's billing date.
+  const plan = async (req: FastifyRequest, reply: FastifyReply) => {
+    const ent = await entitlementsFor(await scopedDb(req.auth!.organizationId).organization.get());
+    if (!ent.features.social_posts && !ent.features.email_campaigns) await reply.status(403).send({ error: "plan_required", message: planRequiredMessage("social_posts", await loadPlanConfigs()) });
+  };
   const read = [authenticate, plan];
   const write = [authenticate, requireRole(["owner", "staff"]), plan];
   const getProvider = () => providerOverride ?? providerFromEnv();
   app.get("/content/workspace", { preHandler: read }, async (req) => {
     const db = scopedDb(req.auth!.organizationId);
-    const [assets, consents, brandKit] = await Promise.all([db.contentAssets.list(), db.consentRecords.list(), db.brandKit.get()]);
-    return { assets, consents, brandKit };
+    const [assets, consents, brandKit, designs] = await Promise.all([db.contentAssets.list(), db.consentRecords.list(), db.brandKit.get(), db.studio.list()]);
+    const designOf = new Map(designs.map(({ design, asset }) => [asset.id, design.id]));
+    return { assets: assets.map((a) => ({ ...a, designId: designOf.get(a.id) ?? null })), consents, brandKit };
   });
 
   // ---- Brand kit ----
@@ -49,7 +72,7 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
   app.post("/content/generate", { preHandler: write, config: { rateLimit: { max: 30, timeWindow: "1 hour" } } }, async (req, reply) => {
     const auth = req.auth!; const db = scopedDb(auth.organizationId);
     const p = z.object({
-      kind: z.enum(["case_study", "social_post", "quote"]), topic: z.string().min(3).max(300),
+      kind: z.enum(KINDS), topic: z.string().min(3).max(300),
       facts: z.array(z.string().min(1).max(1000)).min(1).max(20),
       beneficiaries: z.array(z.string().min(2).max(200)).max(10).default([]),
       noBeneficiaryIdentified: z.boolean().optional(),
@@ -58,7 +81,7 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
     const { kind, topic, facts, beneficiaries, noBeneficiaryIdentified } = p.data;
 
     // Story-type assets are the highest consent risk: omission of beneficiaries must be an explicit statement, not a default.
-    if (beneficiaries.length === 0 && noBeneficiaryIdentified !== true && (kind === "case_study" || kind === "quote")) {
+    if (beneficiaries.length === 0 && noBeneficiaryIdentified !== true && (kind === "case_study" || kind === "quote" || kind === "email_campaign")) {
       return reply.status(400).send({ error: "beneficiary_declaration_required", message: "List the beneficiaries this features, or confirm noBeneficiaryIdentified." });
     }
 
@@ -68,10 +91,9 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
     const [org, kit] = await Promise.all([db.organization.get(), db.brandKit.get()]);
     // Avoid a provider call when already at the limit. createWithinAllowance rechecks
     // under the organization lock after generation, so concurrent requests cannot exceed it.
-    const allowance = CONTENT_ALLOWANCE[normalizePlan(org!.plan)];
-    if (allowance !== null && (await db.contentAssets.countSince(monthStartIst())) >= allowance) {
-      return reply.status(429).send({ error: "content_allowance_reached", message: `Your plan includes ${allowance} new content pieces a month and you have used them. The allowance resets at the start of next month; contact SEctOr if you need more.` });
-    }
+    const limit = await allowanceFor(org, kind);
+    if (limit.denied) return reply.status(403).send(limit.denied);
+    if ((await db.contentAssets.countSince(limit.since, limit.counter)) >= limit.allowance) return reply.status(429).send(limit.reached);
     const protect = (value: string) => pseudonymize(value, beneficiaries);
     const safe = { name: protect(org!.name).text, voice: protect(kit?.voice ?? "clear, warm, factual").text, topic: protect(topic).text, facts: facts.map((f) => protect(f).text) };
     const src = { text: [`Topic: ${safe.topic}`, "Facts:", ...safe.facts.map((f) => `- ${f}`)].join("\n"), map: protect("").map };
@@ -79,13 +101,14 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
       `You write ${kind.replace("_", " ")} drafts for the NGO "${safe.name}".`,
       `Brand voice: ${safe.voice}.`,
       "Use ONLY the facts provided. Do not invent statistics, quotes, names, places or outcomes. Refer to people only by the placeholders given (e.g. [BENEFICIARY_1]). If the facts are insufficient, say what is missing.",
+      ...(kind === "email_campaign" ? ["This is an email to the NGO's supporters. The topic is its subject line: write the email body only, with a short opening line that works as preview text and one clear ask at the end."] : []),
       "Output the draft text only, no preamble.",
     ].join("\n");
 
     try {
       const out = await generate({ skillId: "content-creator-comms", organizationId: auth.organizationId, system, prompt: src.text }, provider);
-      const asset = await db.contentAssets.createWithinAllowance({ kind, title: topic.slice(0, 120), body: restore(out.text, src.map), beneficiaryRefs: beneficiaries, facts, status: "draft", createdBy: auth.userId, model: out.model }, allowance, monthStartIst());
-      if (!asset) return reply.status(429).send({ error: "content_allowance_reached", message: "Your monthly content allowance has been reached." });
+      const asset = await db.contentAssets.createWithinAllowance({ kind, title: topic.slice(0, 120), body: restore(out.text, src.map), beneficiaryRefs: beneficiaries, facts, status: "draft", createdBy: auth.userId, model: out.model }, limit.allowance, limit.since);
+      if (!asset) return reply.status(429).send(limit.reached);
       return reply.status(201).send(asset);
     } catch (err) {
       req.log.error({ err }, "content generation failed");
@@ -95,7 +118,7 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
 
   // Manual drafting is deliberately available without an AI provider for the pilot.
   const draftInput = z.object({
-    kind: z.enum(["case_study", "social_post", "quote"]), title: z.string().trim().min(3).max(120),
+    kind: z.enum(KINDS), title: z.string().trim().min(3).max(120),
     body: z.string().trim().min(3).max(20000), facts: z.array(z.string().trim().min(1).max(1000)).min(1).max(20),
     beneficiaryRefs: z.array(z.string().trim().min(2).max(200)).max(10), noBeneficiaryIdentified: z.boolean().optional(),
   });
@@ -104,8 +127,10 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
     if (!p.success || (!p.data.beneficiaryRefs.length && !p.data.noBeneficiaryIdentified)) return reply.status(400).send({ error: "invalid_input", message: "Provide a title, draft, source facts, and the people featured or an explicit declaration that nobody is identified." });
     const db = scopedDb(req.auth!.organizationId), org = await db.organization.get();
     const { noBeneficiaryIdentified: _declaration, ...data } = p.data;
-    const asset = await db.contentAssets.createWithinAllowance({ ...data, status: "draft", createdBy: req.auth!.userId, model: "manual" }, CONTENT_ALLOWANCE[normalizePlan(org!.plan)], monthStartIst());
-    if (!asset) return reply.status(429).send({ error: "content_allowance_reached", message: "Your monthly content allowance has been reached." });
+    const limit = await allowanceFor(org, data.kind);
+    if (limit.denied) return reply.status(403).send(limit.denied);
+    const asset = await db.contentAssets.createWithinAllowance({ ...data, status: "draft", createdBy: req.auth!.userId, model: "manual" }, limit.allowance, limit.since);
+    if (!asset) return reply.status(429).send(limit.reached);
     return reply.status(201).send(asset);
   });
   app.patch("/content/:id", { preHandler: write }, async (req, reply) => {
@@ -128,6 +153,8 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
     const asset = await db.contentAssets.findById((req.params as { id: string }).id);
     if (!asset) return reply.status(404).send({ error: "not_found", message: "Asset not found." });
     if (asset.status !== "draft") return reply.status(409).send({ error: "invalid_state", message: `Asset is already ${asset.status}.` });
+    // Approving the words here would also approve pictures the reviewer has not seen.
+    if (await db.studio.forAsset(asset.id)) return reply.status(409).send({ error: "approve_in_studio", message: "This draft has a design. Open it in the Design studio to check the pictures and approve it." });
     const expected = z.object({ revision: z.number().int().positive() }).optional().safeParse(req.body);
     if (!expected.success) return reply.status(400).send({ error: "invalid_input", message: "Invalid revision." });
     const result = await db.contentAssets.transition(asset.id, expected.data?.revision ?? asset.revision, ["draft"], "approved");

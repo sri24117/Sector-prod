@@ -36,7 +36,7 @@ export class WordPressError extends Error {
 
 // Redirects are never followed: that would forward the Basic-auth header to another host.
 // Instead tell the user which address to connect with (typically apex -> www, http -> https).
-async function wpFetch(url: string, init: { method?: string; headers?: Record<string, string>; body?: string }) {
+async function requestWordPress(url: string, init: { method?: string; headers?: Record<string, string>; body?: string }) {
   // Guarded agent: the site address is user-supplied, so every connection is SSRF-checked on the IP dialled.
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "manual", dispatcher: guardedAgent() });
   const location = res.headers.get("location");
@@ -48,7 +48,30 @@ async function wpFetch(url: string, init: { method?: string; headers?: Record<st
   return res;
 }
 
-/** Confirms the credentials are valid AND that the companion plugin is installed. */
+// WordPress with plain permalinks exposes REST routes through index.php.
+async function wpFetch(url: string, init: Parameters<typeof requestWordPress>[1]) {
+  const response = await requestWordPress(url, init);
+  if (response.status !== 404) return response;
+  const fallback = new URL(url);
+  const marker = fallback.pathname.lastIndexOf("/wp-json/");
+  if (marker < 0) return response;
+  fallback.searchParams.set("rest_route", fallback.pathname.slice(marker + "/wp-json".length));
+  fallback.pathname = fallback.pathname.slice(0, marker) + "/index.php";
+  await response.body?.cancel();
+  return requestWordPress(fallback.href, init);
+}
+
+// 0.3.0 is the first plugin version with the limited "SEctOr Connector" role. Older versions
+// only accepted administrators, so they are refused rather than given an admin password.
+export const MIN_PLUGIN_VERSION = "0.3.0";
+const versionAtLeast = (v: unknown, min: string) => {
+  if (typeof v !== "string") return false;
+  const a = v.split(".").map(Number), b = min.split(".").map(Number);
+  for (let i = 0; i < 3; i++) { const x = a[i] ?? 0, y = b[i] ?? 0; if (Number.isNaN(x)) return false; if (x !== y) return x > y; }
+  return true;
+};
+
+/** Confirms the credentials are valid, that the companion plugin is installed and current, and that the user is not an administrator. */
 export async function verifyWordPressCredentials(c: WordPressCredentials): Promise<{ ok: true; userName: string }> {
   const me = await wpFetch(endpoint(c.siteUrl, "/wp-json/wp/v2/users/me"), { headers: { authorization: authHeader(c) } });
   if (me.status === 401 || me.status === 403) throw new WordPressError("WordPress rejected the credentials.", me.status);
@@ -56,7 +79,11 @@ export async function verifyWordPressCredentials(c: WordPressCredentials): Promi
   const body = (await me.json()) as { name?: string };
 
   const plugin = await wpFetch(endpoint(c.siteUrl, "/wp-json/sector/v1/status"), { headers: { authorization: authHeader(c) } });
+  if (plugin.status === 401 || plugin.status === 403) throw new WordPressError("This WordPress user cannot use SEctOr Companion. Connect with a user that has the SEctOr Connector role, not an administrator.", plugin.status);
   if (!plugin.ok) throw new WordPressError("The SEctOr companion plugin is not installed or not active on this site.", plugin.status);
+  const status = (await plugin.json().catch(() => ({}))) as { version?: unknown; admin?: unknown };
+  if (!versionAtLeast(status.version, MIN_PLUGIN_VERSION)) throw new WordPressError(`Update the SEctOr Companion plugin to version ${MIN_PLUGIN_VERSION} or later, then connect again.`);
+  if (status.admin === true) throw new WordPressError("This is an administrator account. Connect with a user that has only the SEctOr Connector role, so SEctOr never holds admin access to your site.");
   return { ok: true, userName: body.name ?? c.username };
 }
 

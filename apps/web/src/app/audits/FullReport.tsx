@@ -1,9 +1,9 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api, API_URL } from "../../lib/api";
-import { hasFeature, planRequiredMessage } from "@sector/shared/plans";
+import { planRequiredMessage } from "@sector/shared/plans";
 import { PlanRequestModal } from "../../lib/plans-ui";
-import { GOOD_SCORE, Mark, Message, RowScore, Score, Section, useGuard, when, type FindingLike, type Me } from "../../lib/ui";
+import { GOOD_SCORE, Mark, Message, RowScore, Score, Section, useGuard, when, type FindingLike, type Me, meHas } from "../../lib/ui";
 
 // Paid full report (spec 2026-10-04-full-report-design.md): locked on the free plan,
 // then prove you own the website, then create, view and download reports.
@@ -17,9 +17,9 @@ interface Report { id: string; siteUrl: string; status: "queued" | "running" | "
 
 const METHOD_LABEL: Record<string, string> = { wordpress: "your WordPress connection", meta: "the code on your homepage", dns: "your DNS record" };
 
-export function FullReport({ me, website }: { me: Me; website: string | null }) {
-  const canWrite = me.role !== "viewer";
-  const paid = hasFeature(me.plan, "full_report");
+export function FullReport({ me, website, connectedSite }: { me: Me; website: string | null; connectedSite?: string }) {
+  const canWrite = me.role !== "viewer" && !me.readOnlyDemo;
+  const paid = meHas(me, "full_report");
   const [ver, setVer] = useState<Verification | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [busy, setBusy] = useState<"check" | "create" | null>(null);
@@ -83,7 +83,7 @@ export function FullReport({ me, website }: { me: Me; website: string | null }) 
           <p className="chips" style={{ marginTop: "var(--s-4)" }}><span className="chip">Starter plan and above</span><span className="chip">Your own website only</span></p>
           <p className="muted prose" style={{ marginTop: "var(--s-4)" }}>{planRequiredMessage("full_report")}</p>
           <div className="actions">
-            {canWrite && <button type="button" className="btn" onClick={() => setRequesting(true)}>Request Starter · ₹1,999 + GST once</button>}
+            {canWrite && <button type="button" className="btn" onClick={() => setRequesting(true)}>Ask for a Starter invoice</button>}
             <a className="btn btn-quiet" href="/sample-full-report.pdf" target="_blank" rel="noopener">See a sample report (PDF)</a>
           </div>
           {canWrite && <p className="small muted" style={{ marginTop: "var(--s-3)" }}>We send a tax invoice. After payment, you confirm you own the website and we run the full report.</p>}
@@ -109,23 +109,23 @@ export function FullReport({ me, website }: { me: Me; website: string | null }) 
         <div className="card report-card">
           <p className="insight-title">First, show us that {ver.host} is yours</p>
           <p className="prose" style={{ marginTop: "var(--s-2)" }}>
-            We only create full reports for websites their owners have verified. Use any one of these, then press Check.
+            Verify ownership to create your report. Choose a homepage tag or DNS record, then select Check ownership.
           </p>
           <ol className="methods" style={{ marginTop: "var(--s-4)" }}>
-            <li><p><strong>Connect WordPress</strong> in the section below, using this same website. Nothing else is needed.</p></li>
             <li>
-              <p><strong>Or add this line to your homepage</strong>, inside the &lt;head&gt; section. Your web person will know where.</p>
+              <p><strong>Add this line to your homepage</strong>, inside the &lt;head&gt; section. Your web person will know where.</p>
               <CodeLine text={ver.metaTag} label="Copy line" />
             </li>
             <li>
               <p><strong>Or add a DNS record</strong> where your domain is managed. DNS changes can take up to an hour.</p>
-              <p className="small">Type <strong>{ver.dnsRecord.type}</strong>, name <strong>{ver.dnsRecord.name}</strong> (or @), value:</p>
+              <p className="small">Type <strong>{ver.dnsRecord.type}</strong>, name <strong>{ver.dnsRecord.name}</strong>, value:</p>
               <CodeLine text={ver.dnsRecord.value} label="Copy value" />
             </li>
           </ol>
+          {connectedSite && <p className="small">Already connected WordPress at {connectedSite}? Select Check ownership to verify a matching site.</p>}
           {canWrite && (
             <div className="actions">
-              <button type="button" className="btn" disabled={busy === "check"} onClick={() => void check()}>{busy === "check" ? "Checking…" : "Check"}</button>
+              <button type="button" className="btn" disabled={busy === "check"} onClick={() => void check()}>{busy === "check" ? "Checking…" : "Check ownership"}</button>
             </div>
           )}
         </div>
@@ -197,7 +197,7 @@ function LatestReportCard({ report: r }: { report: Report }) {
             <p className="small">
               {s.overall === null ? "We couldn't run the 7 visibility checks on your homepage this time." : `Visibility score: the same 7 checks as the free audit${checks ? `, ${checks.filter((c) => c.passed).length} of ${checks.length} passing` : ""}.`}
             </p>
-          ) : <p className="small">Older report: this number is website health, from before the visibility score.</p>)}
+          ) : <p className="small">Website health: the average of speed, search basics, accessibility and good practice on your homepage.</p>)}
           {s && visibilityModel && (
             <p className="report-health">
               <span className="small">Website health</span>

@@ -115,74 +115,61 @@ Full detail for each: `skills/*.md`. Cross-cutting shared models
 
 ## Pricing and plans
 
-**Status: CONFIRMED by the founder, 2026-12-17.** Implementation contract:
-[Starter Audit & Fix launch](../plans/starter-audit-offer-2026-12-17.md).
-The shared table in packages/shared/src/plans.ts controls API entitlement gates and UI names/prices.
+**Status: version 1 draft, 20 December 2026** ("SEctOr Pricing Handoff"). Prices are starting
+points to test with 5 to 7 NGOs before launch. Founder decision on the call of 20 Dec 2026:
+build it now, keep AI-drafted email campaigns, and leave out the Ad Grants items (the Ad Grants
+setup add-on and the Ad Grants estimate on the free check). This replaces the four-tier pricing
+of 2026-12-17 (one-time Starter, Growth, Pro waitlist, Max waitlist).
+
+The live values sit in the `plan_configs` table (migration 0018), so prices and limits can change
+without a release. Defaults and the gates derived from them: `packages/shared/src/plans.ts`.
 
 ### Prices
 
-All INR, plus GST. Manual invoicing only; no automatic charges or renewals.
+All INR, plus 18% GST. Paid by invoice (NEFT, RTGS or UPI). No card payments, no auto-renewal.
 
-| Plan | One-time | Monthly | Annual | Availability |
-|---|---:|---:|---:|---|
-| Free | 0 | — | — | Public audit |
-| Starter — Audit & Fix | 1,999 | — | — | Available |
-| Growth | — | 5,999 | 53,999 | Available |
-| Pro | — | 12,999 | 1,16,999 | Waitlist |
-| Max | — | 21,999 | 1,97,999 | Waitlist |
+| Plan | Monthly | Annual | Badge | Button |
+|---|---:|---:|---|---|
+| Free: Visibility Check | 0 | 0 | — | Check my website |
+| Starter | 1,499 | 14,999 | — | Start with Starter |
+| Growth | 3,999 | 39,999 | Recommended | Choose Growth |
+| Pro | 7,999 | 79,999 | — | Choose Pro |
 
-### Included outcomes
+### Limits enforced in the app
 
-| Feature | Free | Starter | Growth | Pro | Max |
-|---|---|---|---|---|---|
-| Public seven-check audit and manual instructions | yes | yes | yes | yes | yes |
-| Verified full-site audit, action plan and PDF | — | yes | yes | yes | yes |
-| WordPress organization structured-data fix: preview, approve, verify, restore | — | yes | yes | yes | yes |
-| Brand kit, consent records, manual/generated content | — | — | 15 pieces/month | no cap set yet | no cap set yet |
-| Manual calendar, campaign packs, public website peer comparison | — | — | yes | yes | yes |
-| Team invitations | — | — | 3 seats including pending | no cap set yet | no cap set yet |
-| Assisted Postiz draft handoff | — | — | — | dedicated connection required | dedicated connection required |
-| Automatic publishing, grants/tenders discovery | — | — | — | coming soon | coming soon |
-| Four-pillar research scan processing | — | — | coming soon | coming soon | coming soon |
-| Live Google Ad Grants monitoring | — | — | — | — | coming soon; confirmed FCRA and gateway required |
+| Limit | Free check | Starter | Growth | Pro |
+|---|---|---|---|---|
+| Websites | 1 per check | 1 | 1 | 1 |
+| Team members | none (no login) | 1 | 3 | 10 |
+| Visibility score refresh | on request | monthly | monthly | monthly |
+| AI-drafted social posts a month | 0 | 0 | 15 | 40 |
+| AI-drafted email campaigns a month | 0 | 0 | 2 | 6 |
+| Social media calendar | — | — | yes | yes |
+| Email tool connection (Mailchimp, Brevo) | — | — | yes | yes |
+| Monthly shareable report | — | — | yes | yes |
+| Peer NGO comparison | — | — | — | yes |
+| Quarterly funder-ready report | — | — | — | yes |
+| Quarterly review call | — | — | — | yes (a service, not software) |
 
-Starter is one organization's website audit and the supported structured-data fix; it does not include arbitrary WordPress repairs, content tools or a subscription. Rechecks and restore support the same fix workflow. There are no invented monthly report quotas. Website ownership is required before full-site processing. All paid features still enforce role, consent and organization isolation.
+The full website report and the WordPress structured-data fix stay from Starter up.
+Unused drafts do not roll over: counters reset on each billing date (the day the plan was
+activated, Asia/Kolkata). At a limit the app says: "You've used this month's drafts. They reset
+on [date], or move up a plan." The free check is rate-limited per IP address and per domain.
 
-Growth's monthly content allowance uses Asia/Kolkata calendar months. Manual and generated new pieces count; editing and downloading again do not. Pro/Max content caps remain a founder decision after real AI costs are measured. No new numerical limit is promised.
+### Honest labels
 
-Pro and Max are waitlist offers. Implemented tools remain accessible to operations-enabled organizations, but credentials, approvals and missing processing cannot be bypassed by a plan. Postiz creates drafts for final review; SEctOr does not automatically publish. Previously released research reports remain readable. Live Ads monitoring needs implemented gateway/provider access and operations-confirmed FCRA.
-
-### Starter launch credit
-
-Credit the paid Starter base price of ₹1,999 once against the same organization's first monthly Growth payment within 30 elapsed days of Starter payment. The first eligible Growth invoice is ₹4,000 plus GST; subsequent months are ₹5,999 plus GST. Annual invoices are excluded. Operations verifies the purchase and organization before reserving the credit and records the actual reconciled payment time. No public request can supply its own credit or payment fields. Declining an unpaid invoice releases the reservation; expired credit cannot progress to paid. See the implementation contract for boundary and concurrency rules.
+The Recommended badge stays on Growth until real sign-up data shows it leads ("Most chosen").
+No feature goes on the pricing page before it works, and every number on the page comes from
+the same plan table the app enforces.
 
 ### Existing organizations
 
-Migration 0010 renames old Starter → Growth, Growth → Pro, Pro → Max without reducing entitlements. Old invoice values and cadences are preserved. Legacy pilot/paid aliases resolve to Growth. Stop old application/ops writers, run migrations, then start the new version. No historical payment timestamp is guessed.
-
-### Standalone (a la carte) prices: recorded, not built
-
-Bundles only for now. For reference, monthly, + GST:
-
-| Skill | Price | Notes |
-|---|---|---|
-| Audit | free always | |
-| SEO/GEO Implementor | 4,999 | WordPress only |
-| Social Content Calendar | 5,999 | plus a Rs 2,999 LinkedIn add-on for standalone buyers only; hidden or "coming soon" until approval clears |
-| Content Creator | 4,999 | 15 pieces a month |
-| Brand and Visual Designer | 3,999 | 25 images a month |
-| Researcher | 2,499 | |
-| Ad Grants | 9,999 | FCRA-registered organizations only |
-
-The seven sum to Rs 32,494 a month; Max is about 32% off that.
-
-### Coming soon (not built, or manual)
-
-Researcher, automatic posting, image generation (Skill 5) and the
-human review. These are labelled "coming soon" and have no gating in code.
+Stored plan names keep working: pilot and paid count as Growth, the retired Max counts as Pro.
+Plan requests made under the old pricing (one-time Starter, Max) cannot be invoiced; decline them
+and ask the NGO for a new request. Invoices already issued with the old ₹1,999 Starter credit can
+still be paid as issued; no new credit is created.
 
 ### Not built in this decision
 
-Automatic billing and checkout, per-skill purchases, per-skill entitlements. The
-pricing page and manual invoice-request lifecycle are implemented. Future ideas
-are logged in `docs/plans/future-ideas-2026-10.md`.
+Zoho Campaigns (needs OAuth), the Ad Grants setup add-on and estimate, a CSR sponsorship flow
+beyond the contact request, and "Most chosen" badge logic.

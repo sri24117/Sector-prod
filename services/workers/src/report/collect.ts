@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright";
+import type { Result as LighthouseRun } from "lighthouse";
 import { request } from "undici";
 import { guardedAgent } from "@sector/shared/net-guard";
 import type { AxeViolation, LighthouseResult, PageFacts, SocialProfile } from "./types.js";
@@ -67,6 +68,18 @@ function readFacts(): Omit<PageFacts, "url" | "status"> {
     } catch { /* malformed JSON-LD counts as absent */ }
   });
   const imgs = Array.from(document.images);
+  // Platform hints (platform.ts): the generator tag and where assets load from. Hosts only, never full URLs.
+  const signals = new Set<string>();
+  const generator = meta('meta[name="generator"]');
+  if (generator) signals.add(`generator:${generator.slice(0, 80)}`);
+  document.querySelectorAll("script[src],link[href],img[src]").forEach((el) => {
+    if (signals.size >= 40) return;
+    try {
+      const u = new URL((el as HTMLScriptElement).src || (el as HTMLLinkElement).href, document.baseURI);
+      signals.add(`host:${u.hostname}`);
+      if (/\/wp-(content|includes)\//.test(u.pathname)) signals.add("wp-path");
+    } catch { /* not a URL */ }
+  });
   const links = Array.from(document.querySelectorAll("a[href]")).map((a) => (a as HTMLAnchorElement).href);
   return {
     title: document.title.trim(),
@@ -84,6 +97,7 @@ function readFacts(): Omit<PageFacts, "url" | "status"> {
     socialLinks: links,
     og: { title: meta('meta[property="og:title"]') || undefined, description: meta('meta[property="og:description"]') || undefined, image: meta('meta[property="og:image"]') || undefined },
     twitterCard: meta('meta[name="twitter:card"]') || undefined,
+    platformSignals: [...signals],
   };
 }
 
@@ -219,28 +233,54 @@ async function mapLimit<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): 
   return out;
 }
 
+/** Scores from one Lighthouse run. Throws when the page was not measured: that is "not measured", never a score of 0. */
+export function toLighthouseResult(url: string, lhr: LighthouseRun): LighthouseResult {
+  if (lhr.runtimeError) throw new Error(`Lighthouse could not test the page: ${lhr.runtimeError.code}`);
+  const cat = (k: string) => {
+    const score = lhr.categories[k]?.score;
+    if (typeof score !== "number") throw new Error(`Lighthouse could not measure ${k}`);
+    return Math.round(score * 100);
+  };
+  const num = (k: string) => lhr.audits[k]?.numericValue;
+  const failed = Object.values(lhr.categories).flatMap((c) => c.auditRefs.map((r) => lhr.audits[r.id]!))
+    .filter((a) => a && typeof a.score === "number" && a.score < 0.9 && (a.scoreDisplayMode === "numeric" || a.scoreDisplayMode === "binary"))
+    .slice(0, 10).map((a) => ({ id: a.id, title: a.title }));
+  return {
+    url,
+    scores: { performance: cat("performance"), seo: cat("seo"), accessibility: cat("accessibility"), bestPractices: cat("best-practices") },
+    metrics: { lcpMs: num("largest-contentful-paint"), cls: num("cumulative-layout-shift") !== undefined ? Math.round(num("cumulative-layout-shift")! * 1000) / 1000 : undefined, tbtMs: num("total-blocking-time") },
+    failed,
+  };
+}
+
+/**
+ * Many WordPress themes start their content invisible and fade it in, and Chrome does not count that
+ * as painting, so Lighthouse sees a blank page. One retry asks the site for reduced motion, a setting
+ * real visitors use. Sites the first run can measure are never scored this way.
+ */
+export async function measureWithRetry(run: (animationsOff: boolean) => Promise<LighthouseResult>, signal?: AbortSignal): Promise<LighthouseResult> {
+  try { return await run(false); }
+  catch (err) {
+    if (signal?.aborted) throw err;
+    return { ...(await run(true)), animationsOff: true };
+  }
+}
+
 /** Lighthouse (mobile) in its own Chromium, also forced through the guarded proxy. */
-export async function runLighthouse(url: string, proxy: GuardedProxy, signal?: AbortSignal): Promise<LighthouseResult> {
+export const runLighthouse = (url: string, proxy: GuardedProxy, signal?: AbortSignal): Promise<LighthouseResult> =>
+  measureWithRetry((animationsOff) => lighthouseOnce(url, proxy, animationsOff, signal), signal);
+
+async function lighthouseOnce(url: string, proxy: GuardedProxy, animationsOff: boolean, signal?: AbortSignal): Promise<LighthouseResult> {
   const { launch } = await import("chrome-launcher");
   const lighthouse = (await import("lighthouse")).default;
-  const chrome = await launch({ chromePath: chromium.executablePath(), chromeFlags: ["--headless=new", ...browserArgs(proxy)], envVars: browserEnv() });
+  const chrome = await launch({ chromePath: chromium.executablePath(), chromeFlags: ["--headless=new", ...(animationsOff ? ["--force-prefers-reduced-motion"] : []), ...browserArgs(proxy)], envVars: browserEnv() });
   const stop = () => chrome.kill();
   signal?.addEventListener("abort", stop, { once: true });
   try {
     const result = await lighthouse(url, { port: chrome.port, output: "json", logLevel: "error", onlyCategories: ["performance", "seo", "accessibility", "best-practices"], maxWaitForLoad: 45_000 });
     const lhr = result?.lhr;
     if (!lhr) throw new Error("Lighthouse returned no result");
-    const cat = (k: string) => Math.round((lhr.categories[k]?.score ?? 0) * 100);
-    const num = (k: string) => lhr.audits[k]?.numericValue;
-    const failed = Object.values(lhr.categories).flatMap((c) => c.auditRefs.map((r) => lhr.audits[r.id]!))
-      .filter((a) => a && typeof a.score === "number" && a.score < 0.9 && (a.scoreDisplayMode === "numeric" || a.scoreDisplayMode === "binary"))
-      .slice(0, 10).map((a) => ({ id: a.id, title: a.title }));
-    return {
-      url,
-      scores: { performance: cat("performance"), seo: cat("seo"), accessibility: cat("accessibility"), bestPractices: cat("best-practices") },
-      metrics: { lcpMs: num("largest-contentful-paint"), cls: num("cumulative-layout-shift") !== undefined ? Math.round(num("cumulative-layout-shift")! * 1000) / 1000 : undefined, tbtMs: num("total-blocking-time") },
-      failed,
-    };
+    return toLighthouseResult(url, lhr);
   } finally {
     signal?.removeEventListener("abort", stop);
     chrome.kill();
@@ -248,14 +288,16 @@ export async function runLighthouse(url: string, proxy: GuardedProxy, signal?: A
 }
 
 /** A4 PDF of the report HTML (no network needed: fonts and images are embedded). */
-export async function renderPdf(browser: Browser, html: string): Promise<Buffer> {
+/** `label` is printed bottom-left on every page, e.g. "SEctOr website report". */
+export async function renderPdf(browser: Browser, html: string, label = "SEctOr website report"): Promise<Buffer> {
+  const safeLabel = label.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const page = await browser.newPage();
   try {
     await page.setContent(html, { waitUntil: "load" });
     return await page.pdf({
       format: "A4", printBackground: true, displayHeaderFooter: true,
       headerTemplate: "<span></span>",
-      footerTemplate: `<div style="width:100%;font:9px system-ui;color:#5b6058;padding:0 15mm;display:flex;justify-content:space-between"><span>SEctOr website report</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
+      footerTemplate: `<div style="width:100%;font:9px system-ui;color:#5b6058;padding:0 15mm;display:flex;justify-content:space-between"><span>${safeLabel}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
       margin: { top: "14mm", bottom: "16mm", left: "0", right: "0" },
     });
   } finally {

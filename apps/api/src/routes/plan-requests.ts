@@ -3,19 +3,20 @@ import { z } from "zod";
 import { rawDb, schema } from "@sector/db";
 import { logSecurityEvent } from "../auth/middleware.js";
 import { sendPlanRequestEmails } from "../lib/email.js";
-import { isPlanBillingCycle } from "@sector/shared/plans";
+import { loadPlanConfigs } from "../lib/plan-config.js";
 
 const PlanRequestSchema = z.object({
   organizationName: z.string().trim().min(2).max(200),
   contactName: z.string().trim().min(1).max(200),
   email: z.string().trim().email().max(320).transform((value) => value.toLowerCase()),
-  plan: z.enum(["starter", "growth", "pro", "max"]),
-  billingCycle: z.enum(["one_time", "monthly", "annual"]),
+  plan: z.enum(["starter", "growth", "pro"]),
+  // Invoices are monthly or annual. No card payments, no auto-renewal.
+  billingCycle: z.enum(["monthly", "annual"]),
   notes: z.string().trim().max(2_000).optional(),
-}).strict().refine((input) => isPlanBillingCycle(input.plan, input.billingCycle), { path: ["billingCycle"], message: "Starter is a one-time purchase; Growth, Pro and Max require monthly or annual billing." });
+}).strict();
 
 const ACKNOWLEDGEMENT = {
-  message: "Request received. Nothing has been charged. The SEctOr team will contact you to arrange the invoice or waitlist onboarding.",
+  message: "Request received. Nothing has been charged. The SEctOr team will contact you to arrange the invoice.",
 };
 
 export async function registerPlanRequestRoutes(app: FastifyInstance): Promise<void> {
@@ -43,7 +44,7 @@ export async function registerPlanRequestRoutes(app: FastifyInstance): Promise<v
 
       let delivery = "email_not_configured";
       try {
-        const sent = await sendPlanRequestEmails({ requestId: created!.id, ...input });
+        const sent = await sendPlanRequestEmails({ requestId: created!.id, ...input, configs: await loadPlanConfigs() });
         delivery = sent.acknowledgementSent
           ? sent.opsNotificationSent ? "ack_and_ops_sent" : "ack_sent_ops_not_configured"
           : "email_not_configured";

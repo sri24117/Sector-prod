@@ -5,13 +5,15 @@ import { authenticate, requireRole, logSecurityEvent } from "../auth/middleware.
 import { normalizeUrl } from "./audit.js";
 import { requireFeature } from "../auth/plan.js";
 import { siteHost, instructions, wordpressMatches, metaTagMatches, dnsMatches } from "../lib/site-verification.js";
-import { normalizePlan, PLAN_NAMES, CONTENT_ALLOWANCE, monthStartIst, nextMonthStartIst } from "@sector/shared/plans";
+import { entitlementsFor } from "../lib/plan-config.js";
+import { normalizePlan, PLAN_NAMES, FULL_REPORT_TOTAL } from "@sector/shared/plans";
 
 // Full report (docs/superpowers/specs/2026-10-04-full-report-design.md):
 // website ownership, the organization's website, and paid reports. Every query
 // goes through scopedDb(request.auth.organizationId).
 
-export interface ReportQueue { add(job: { reportId: string; organizationId: string }): Promise<void> }
+// kind "impact" = an impact or donor report (routes/impact.ts); absent = a website report. Same queue, one worker.
+export interface ReportQueue { add(job: { reportId: string; organizationId: string; kind?: "impact" }): Promise<void> }
 
 const DAILY_LIMIT = 10;
 // Reports are self-contained HTML built by the worker: no scripts, only inline styles and data: images.
@@ -37,6 +39,7 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
       fcraSelfDeclared: profile?.fcraSelfDeclared ?? false,
       fcraRegistrationNo: profile?.fcraRegistrationNo ?? null,
       fcraConfirmedAt: profile?.fcraConfirmedAt ?? null,
+      csr1RegistrationNo: profile?.csr1RegistrationNo ?? null,
     };
   });
 
@@ -46,19 +49,25 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
     const org = await db.organization.get();
     if (!org) return reply.status(404).send({ error: "not_found", message: "Organization not found." });
 
-    const plan = normalizePlan(org.plan);
-    const allowance = CONTENT_ALLOWANCE[plan];
-    const usedThisMonth = await db.contentAssets.countSince(monthStartIst());
-    const resetDate = nextMonthStartIst();
+    const ent = await entitlementsFor(org);
+    const [posts, emails] = await Promise.all([db.contentAssets.countSince(ent.periodStart, "posts"), db.contentAssets.countSince(ent.periodStart, "email_campaigns")]);
 
     return {
       organizationId: org.id,
       organizationName: org.name,
-      plan,
-      planName: PLAN_NAMES[plan],
-      contentAllowance: allowance,
-      contentUsedThisMonth: usedThisMonth,
-      resetDate: resetDate.toISOString(),
+      plan: ent.plan,
+      planName: ent.config.name,
+      limits: ent.config.limits,
+      contentAllowance: ent.config.limits.socialPosts,
+      contentUsedThisMonth: posts,
+      emailCampaignAllowance: ent.config.limits.emailCampaigns,
+      emailCampaignsUsedThisMonth: emails,
+      periodStart: ent.periodStart.toISOString(),
+      resetDate: ent.periodEnd.toISOString(),
+      // A lapsed paid term reads as Free above; these say which plan lapsed and when.
+      planExpiresAt: org.planExpiresAt?.toISOString() ?? null,
+      expiredPlan: org.planExpired ? PLAN_NAMES[normalizePlan(org.storedPlan)] : null,
+      fullReportAllowance: FULL_REPORT_TOTAL[ent.plan],
       createdAt: org.createdAt.toISOString(),
       updatedAt: org.updatedAt.toISOString(),
     };
@@ -76,6 +85,7 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
       section80GNumber: z.string().max(50).nullable().optional(),
       fcraSelfDeclared: z.boolean().optional(),
       fcraRegistrationNo: z.string().max(50).nullable().optional(),
+      csr1RegistrationNo: z.string().max(50).nullable().optional(),
     }).safeParse(req.body);
 
     if (!p.success) {
@@ -92,12 +102,21 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
     if (profileFields.section80GNumber !== undefined) updates.section80GNumber = profileFields.section80GNumber?.trim() || null;
     if (profileFields.fcraSelfDeclared !== undefined) updates.fcraSelfDeclared = profileFields.fcraSelfDeclared;
     if (profileFields.fcraRegistrationNo !== undefined) updates.fcraRegistrationNo = profileFields.fcraRegistrationNo?.trim() || null;
+    if (profileFields.csr1RegistrationNo !== undefined) updates.csr1RegistrationNo = profileFields.csr1RegistrationNo?.trim() || null;
 
     if (profileFields.websiteUrl !== undefined) {
       const trimmed = profileFields.websiteUrl ? profileFields.websiteUrl.trim() : "";
       const url = trimmed ? normalizeUrl(trimmed) : null;
       if (trimmed && !url) {
         return reply.status(400).send({ error: "invalid_input", message: "Enter a valid website address, for example yourorganization.org." });
+      }
+      // Starter covers one website (docs/plans/starter-audit-offer-2026-12-17.md). Once it is verified, moving
+      // to another host goes through SEctOr; ops unlock it by deleting the organization's site_verifications row.
+      const [org, verification] = await Promise.all([db.organization.get(), db.siteVerification.get()]);
+      let newHost: string | null = null;
+      try { newHost = url ? siteHost(url) : null; } catch { newHost = null; }
+      if (normalizePlan(org?.plan) === "starter" && verification?.verifiedAt && newHost !== verification.host) {
+        return reply.status(409).send({ error: "website_locked", message: "Starter covers one website, and yours is already verified. Contact SEctOr to change it." });
       }
       updates.websiteUrl = url;
     }
@@ -118,6 +137,7 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
       fcraSelfDeclared: updatedProfile?.fcraSelfDeclared ?? false,
       fcraRegistrationNo: updatedProfile?.fcraRegistrationNo ?? null,
       fcraConfirmedAt: updatedProfile?.fcraConfirmedAt ?? null,
+      csr1RegistrationNo: updatedProfile?.csr1RegistrationNo ?? null,
     };
   });
 
@@ -160,9 +180,12 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
     if (!site || !verification?.verifiedAt || verification.host !== site.host) {
       return reply.status(403).send({ error: "site_not_verified", message: "Verify that you own your website first." });
     }
-    const admission = await db.reports.admit({ siteUrl: site.url, createdBy: auth.userId }, DAILY_LIMIT);
+    const plan = normalizePlan((await db.organization.get())?.plan);
+    const totalLimit = FULL_REPORT_TOTAL[plan];
+    const admission = await db.reports.admit({ siteUrl: site.url, createdBy: auth.userId }, DAILY_LIMIT, totalLimit);
     if (admission.error === "report_in_progress") return reply.status(409).send({ error: admission.error, message: "A report is already being prepared." });
     if (admission.error === "daily_limit") return reply.status(429).send({ error: admission.error, message: `You can create up to ${DAILY_LIMIT} reports a day.` });
+    if (admission.error === "plan_report_limit") return reply.status(403).send({ error: admission.error, message: `Your ${PLAN_NAMES[plan]} plan includes ${totalLimit} full reports, and you have used them. Contact SEctOr to move to Growth.` });
     const report = admission.report!;
     try {
       await queue.add({ reportId: report.id, organizationId: auth.organizationId });

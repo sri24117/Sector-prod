@@ -4,6 +4,7 @@ import { runAudit } from "@sector/crawler";
 import { assessUrl, isSafePublicUrl } from "../lib/ssrf.js";
 import { withAuditSlot, BUSY, AUDIT_TIMEOUT_MS } from "../lib/audit-slots.js";
 import { recordFunnelEvent } from "../lib/funnel.js";
+import { admitDomainCheck, DOMAIN_CHECKS_PER_HOUR } from "../lib/free-check-limit.js";
 
 // Slice 1 v1 — see docs/plans/feature-spec-slice1-audit-funnel-v1.md.
 // Deliberately synchronous, in-process, no persistence: that spec explains
@@ -58,6 +59,10 @@ export async function registerAuditRoutes(app: FastifyInstance): Promise<void> {
     }
     if (verdict !== "ok") {
       return reply.status(400).send({ error: "url_not_allowed", message: "That address can't be audited." });
+    }
+
+    if (!admitDomainCheck(normalized)) {
+      return reply.status(429).send({ error: "domain_rate_limited", message: `This website was checked ${DOMAIN_CHECKS_PER_HOUR} times in the last hour. Try again later.` });
     }
 
     try {

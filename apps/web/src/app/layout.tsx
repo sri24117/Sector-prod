@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import "./theme.css";
 import { Workspace } from "../lib/workspace";
+import { WhatsAppSupport } from "../lib/whatsapp";
 
 // docs/design/design-system.pdf: Newsreader announces (score + page headlines only),
 // Public Sans explains (everything else). The variable-weight Latin files are
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={`${display.variable} ${sans.variable}`}>
       <body>
         <Workspace>{children}</Workspace>
+        <WhatsAppSupport />
         <footer className="site-footer small">
           <nav aria-label="Legal">
             <Link href="/pricing">Plans &amp; Pricing</Link>

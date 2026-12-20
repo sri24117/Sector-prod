@@ -18,6 +18,8 @@ export interface PageFacts {
   socialLinks: string[];
   og: { title?: string; description?: string; image?: string };
   twitterCard?: string;
+  // Generator tag and asset hosts, for platform detection (platform.ts). Absent on reports made before it existed.
+  platformSignals?: string[];
 }
 
 export interface LighthouseResult {
@@ -25,6 +27,8 @@ export interface LighthouseResult {
   scores: { performance: number; seo: number; accessibility: number; bestPractices: number }; // 0-100
   metrics: { lcpMs?: number; cls?: number; tbtMs?: number };
   failed: { id: string; title: string }[];
+  /** The page stayed blank to the first run (content fades in), so this was measured with animations off. */
+  animationsOff?: boolean;
 }
 
 export interface AxeViolation { id: string; impact: "minor" | "moderate" | "serious" | "critical" | null; help: string; nodes: number }
@@ -50,6 +54,8 @@ export const SCORE_MODEL = "2026-10.1";
 
 export type Impact = "high" | "medium" | "low";
 export interface Action {
+  /** Stable key for the fix, used to look up platform-specific steps (fix-steps.ts). Accessibility checks use "axe-<rule id>". */
+  id: string;
   title: string;
   why: string;
   impact: Impact;

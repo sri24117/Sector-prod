@@ -65,14 +65,14 @@ describe("live WordPress fixes", () => {
 });
 
 describe("brand kit, consent records and content", () => {
-  it("keeps Starter audit-only across content, calendar, peers, invitations and Postiz", async () => {
+  it("keeps Starter to the website tools across content, calendar, email tool, peers, report and invitations", async () => {
     const account = await org("starter");
-    for (const url of ["/content", "/brand-kit", "/consents", "/calendar", "/connections/postiz"]) {
+    for (const url of ["/content", "/brand-kit", "/consents", "/calendar", "/connections/email-tool", "/visibility-report"]) {
       const response = await call(account.cookie, "GET", url);
       expect(response.statusCode, url).toBe(403);
       expect(response.json().error, url).toBe("plan_required");
     }
-    for (const url of ["/campaigns", "/brand/compare", "/invitations"]) {
+    for (const url of ["/brand/compare", "/invitations"]) {
       const response = await call(account.cookie, "POST", url, {});
       expect(response.statusCode, url).toBe(403);
       expect(response.json().error, url).toBe("plan_required");
@@ -104,7 +104,7 @@ describe("content allowance", () => {
     await seed(s.orgId, 14);
     expect((await gen(s.cookie)).statusCode).toBe(201); // the 15th
     const r = await gen(s.cookie);
-    expect(r.statusCode).toBe(429); expect(r.json().error).toBe("content_allowance_reached"); expect(r.json().message).toContain("15");
+    expect(r.statusCode).toBe(429); expect(r.json().error).toBe("content_allowance_reached"); expect(r.json().message).toMatch(/^You've used this month's drafts\. They reset on \d{1,2} \w+ \d{4}, or move up a plan\.$/);
   });
   it("legacy pilot gets the same allowance as Growth", async () => {
     const p = await org("pilot"); await seed(p.orgId, 15);
@@ -122,24 +122,43 @@ describe("content allowance", () => {
     await seed(other.orgId, 15);
     expect((await gen(s.cookie)).statusCode).toBe(201);
   });
-  it("Pro and Max have no enforced content cap yet", async () => {
-    for (const plan of ["pro", "max"]) { const o = await org(plan); await seed(o.orgId, 16); expect((await gen(o.cookie)).statusCode, plan).toBe(201); }
+  it("Pro gets 40 a month, and the retired Max counts as Pro", async () => {
+    for (const plan of ["pro", "max"]) {
+      const o = await org(plan); await seed(o.orgId, 39);
+      expect((await gen(o.cookie)).statusCode, plan).toBe(201);
+      expect((await gen(o.cookie)).statusCode, plan).toBe(429);
+    }
+  });
+  it("counts email campaigns separately: Growth gets 2, Pro 6, and posts do not use them up", async () => {
+    const email = (cookie: string) => call(cookie, "POST", "/content/generate", { kind: "email_campaign", topic: "Join our winter drive", facts: ["We collected 300 blankets last year"], noBeneficiaryIdentified: true });
+    const g = await org("growth"); await seed(g.orgId, 15);
+    expect((await email(g.cookie)).statusCode).toBe(201);
+    expect((await email(g.cookie)).statusCode).toBe(201);
+    const third = await email(g.cookie);
+    expect(third.statusCode).toBe(429); expect(third.json().message).toContain("You've used this month's drafts.");
+    expect((await gen(g.cookie)).statusCode).toBe(429); // the 15 posts are a separate counter
+    const p = await org("pro");
+    for (let i = 0; i < 6; i++) expect((await email(p.cookie)).statusCode).toBe(201);
+    expect((await email(p.cookie)).statusCode).toBe(429);
+  });
+  it("resets on the billing date, not the 1st: drafts from before this billing month are not counted", async () => {
+    const o = await org("growth");
+    const now = Date.now();
+    await rawDb.update(schema.organizations).set({ billingAnchorAt: new Date(now - 2 * 86_400_000) }).where(eq(schema.organizations.id, o.orgId));
+    await seed(o.orgId, 15, new Date(now - 3 * 86_400_000)); // three days ago: the previous billing month
+    expect((await gen(o.cookie)).statusCode).toBe(201);
+  });
+  it("Starter has no drafts at all", async () => {
+    const o = await org("starter");
+    locked(await call(o.cookie, "POST", "/content", { kind: "email_campaign", title: "Hello", body: "Body text", facts: ["A fact"], beneficiaryRefs: [], noBeneficiaryIdentified: true }), /Growth/);
   });
 });
 
-describe("Ad Grants", () => {
-  const routes = [["POST", "/ad-grants/account", { googleCustomerId: "123-456-7890" }], ["POST", "/ad-grants/compliance/run"], ["GET", "/ad-grants/alerts"]] as const;
-  it("is locked below Max, on every route", async () => {
-    for (const plan of ["free", "growth", "pro", "paid"]) {
-      const o = await org(plan);
-      for (const [m, u, body] of routes) locked(await call(o.cookie, m, u, body), /Max/);
+describe("retired features", () => {
+  it("Ad Grants, Campaign Studio and Postiz routes are gone on every plan", async () => {
+    const o = await org("pro");
+    for (const [m, u] of [["GET", "/ad-grants/alerts"], ["POST", "/ad-grants/compliance/run"], ["POST", "/campaigns"], ["GET", "/connections/postiz"]] as const) {
+      expect((await call(o.cookie, m, u, {})).statusCode, u).toBe(404);
     }
   });
-  it("Max passes the plan gate and is then still subject to the ops-confirmed FCRA gate", async () => {
-    const p = await org("max");
-    for (const [m, u, body] of routes) { const r = await call(p.cookie, m, u, body); expect(r.statusCode, u).toBe(403); expect(r.json().error, u).toBe("not_available"); }
-    await rawDb.update(schema.organizationProfiles).set({ fcraConfirmedAt: new Date() }).where(eq(schema.organizationProfiles.organizationId, p.orgId));
-    expect((await call(p.cookie, "GET", "/ad-grants/alerts")).statusCode).toBe(200);
-  });
-  it("needs a session", async () => { expect((await app.inject({ method: "GET", url: "/ad-grants/alerts" })).statusCode).toBe(401); });
 });

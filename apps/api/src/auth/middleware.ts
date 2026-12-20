@@ -72,8 +72,9 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
   }
 
   const memberships = await rawDb
-    .select()
+    .select({ organizationId: schema.memberships.organizationId, role: schema.memberships.role, readOnlyDemo: schema.organizations.readOnlyDemo })
     .from(schema.memberships)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.memberships.organizationId))
     .where(eq(schema.memberships.userId, session.userId));
 
   if (memberships.length !== 1) {
@@ -98,6 +99,17 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
     organizationId: membership.organizationId,
     role: membership.role,
   };
+
+  // The shared sales demo (organizations.read_only_demo) can look at everything and change nothing:
+  // no audits of other sites, no WordPress connection, no content generation, no purchases.
+  // Every route that changes data uses a method other than GET/HEAD/OPTIONS and runs authenticate().
+  if (membership.readOnlyDemo && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+    await logSecurityEvent({ organizationId: membership.organizationId, userId: session.userId, action: "demo_write_refused", result: "denied", detail: `${request.method} ${request.routeOptions?.url ?? request.url}` });
+    return reply.status(403).send({
+      error: "demo_read_only",
+      message: "This is a sample account, so changes are switched off. Create a free account to try this with your own website.",
+    });
+  }
 }
 
 export function requireRole(allowed: AuthContext["role"][]) {

@@ -6,10 +6,17 @@ import { Field, Mark, Message, PageHead, Section, useGuard, type Me } from "./ui
 import { contentReviewQueue, downloadText, missingContentConsent, type Asset, type Consent } from "./content";
 import type { Capabilities } from "./capabilities";
 import { readSlot, slotCalendarHref, type CalendarSlot } from "./calendar";
+import { EmailToolPanel } from "./email-tool";
 
 const TABS = ["Library", "New draft", "Brand voice", "Consent"] as const;
-const KIND: Record<string, string> = { social_post: "Social post", case_study: "Case study", quote: "Quote" };
+const KIND: Record<string, string> = { social_post: "Social post", case_study: "Case study", quote: "Quote", email_campaign: "Email campaign" };
 const blank = () => ({ kind: "social_post", title: "", body: "", facts: "", people: "", noPeople: false });
+
+/** The handoff's limit-reached message (section 3), with the reset date in India time. */
+function limitMessage(resetsAt: string): string {
+  const date = new Date(resetsAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+  return `You've used this month's drafts. They reset on ${date}, or move up a plan.`;
+}
 
 export function ContentStudio({ me }: { me: Me }) {
   const [tab, setTab] = useState<number>(0), [loading, setLoading] = useState(true);
@@ -40,11 +47,15 @@ export function ContentStudio({ me }: { me: Me }) {
     if (requested === "consent") setTab(3); else if (requested === "voice" || requested === "brand") setTab(2);
     else if (requested === "create" || params.has("topic") || window.location.hash === "#generate") setTab(1);
     if (params.get("topic")) setDraft((value) => ({ ...value, title: params.get("topic")!.slice(0, 120) }));
+    if (params.get("kind") === "email_campaign") setDraft((value) => ({ ...value, kind: "email_campaign" }));
   }, []);
   useEffect(() => { setReviewed(false); }, [current?.id, current?.revision]);
   const run = (fn: () => Promise<void>) => guard(async () => { setBusy(true); setSuccess(null); try { await fn(); } finally { setBusy(false); } });
   function chooseTab(index: number) { setTab(index); setMessage(null); setSuccess(null); }
-  const exhausted = caps?.content.allowance != null && caps.content.used >= caps.content.allowance;
+  const isEmail = draft.kind === "email_campaign";
+  // Posts and email campaigns have separate monthly limits (plan_configs); each kind shows only when the plan includes it.
+  const kinds = Object.entries(KIND).filter(([value]) => !caps || (value === "email_campaign" ? caps.features.email_campaigns.included : caps.features.social_posts.included));
+  const exhausted = !!caps && (isEmail ? caps.content.emailCampaigns.used >= caps.content.emailCampaigns.allowance : caps.content.used >= caps.content.allowance);
   const missing = missingContentConsent(current, consents);
   async function save() {
     await run(async () => {
@@ -56,9 +67,10 @@ export function ContentStudio({ me }: { me: Me }) {
     });
   }
   return <>
+    {caps?.contentPacks?.enabled && !packReturn && <div className="content-sheet pack-entry"><div><span className="eyebrow">Monthly content pilot</span><h2>Your seven-piece production checklist</h2><p>Agree the brief, review each version and track manual handoffs.</p></div><Link className="btn" href="/campaigns/packs">Open monthly packs →</Link></div>}
     {packReturn && <div className="readiness-note"><Link href={packReturn}>← Return to the monthly pack</Link><p className="small">Copy edits require a new pack review. A generic content approval does not accept the pack version.</p></div>}
-    <div className="workspace-page-head"><PageHead title="Content Studio">Turn real program facts into stories worth sharing.</PageHead>{canWrite && <button className="btn" onClick={() => { setEditing(null); setDraft(blank()); chooseTab(1); }}><svg className="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>New draft</span></button>}</div>
-    <div className="studio-stats"><div><span>In your library</span><strong>{assets.length}</strong></div><div><span>Awaiting review</span><strong>{loading ? "?" : queue.length}</strong></div><div><span>Approved or exported</span><strong>{assets.filter((asset) => asset.status !== "draft").length}</strong></div><div><span>Monthly pieces used</span><strong>{caps ? `${caps.content.used} / ${caps.content.allowance ?? "No cap yet"}` : "—"}</strong></div></div>
+    <div className="workspace-page-head"><PageHead title="Posts & emails">Write an update, ask your team to review it, and prepare it to share.</PageHead>{canWrite && <button className="btn" onClick={() => { setEditing(null); setDraft(blank()); chooseTab(1); }}><svg className="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>New draft</span></button>}</div>
+    <div className="studio-stats"><div><span>In your library</span><strong>{assets.length}</strong></div><div><span>Awaiting review</span><strong>{loading ? "?" : queue.length}</strong></div><div><span>Approved or exported</span><strong>{assets.filter((asset) => asset.status !== "draft").length}</strong></div><div><span>Posts this month</span><strong>{caps ? `${caps.content.used} / ${caps.content.allowance}` : "—"}</strong></div><div><span>Email campaigns this month</span><strong>{caps ? `${caps.content.emailCampaigns.used} / ${caps.content.emailCampaigns.allowance}` : "—"}</strong></div></div>
     <div className="workspace-tabs" role="tablist" aria-label="Content workspace" onKeyDown={(event) => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault(); const next = event.key === "Home" ? 0 : event.key === "End" ? 3 : (tab + (event.key === "ArrowRight" ? 1 : -1) + 4) % 4;
@@ -87,11 +99,12 @@ export function ContentStudio({ me }: { me: Me }) {
           {current && <article className="content-sheet"><h2>{current.title}</h2><p className="small sheet-meta">{KIND[current.kind]} · version {current.revision}</p><p className="draft-body">{current.body}</p>
             <details><summary>Source facts ({current.facts?.length ?? 0})</summary><ul>{current.facts?.map((fact, index) => <li key={index}>{fact}</li>)}</ul></details>
             <div className="readiness-note"><strong>{missing.length ? "Consent needed" : "Consent check"}</strong><p className="small">{missing.length ? `Active consent is missing for ${missing.join(", ")}.` : current.beneficiaryRefs.length ? "Active consent is on file for the people featured. It is checked again on every export." : "This draft declares that no beneficiary is identified."}</p>{missing.length > 0 && <button className="btn-link" onClick={() => chooseTab(3)}>Manage consent →</button>}</div>
-            {canWrite && <div className="stack-3">{current.status === "draft" && <label className="checkbox-row"><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} />I checked the facts, wording and people featured in this version.</label>}<div className="actions">
+            {current.designId ? <div className="actions"><Link className="btn" href={`/media?design=${encodeURIComponent(current.designId)}`}>Open the design</Link><span className="small">Check the pictures, edit and approve it in the Design studio.</span></div> : canWrite && <div className="stack-3">{current.status === "draft" && <label className="checkbox-row"><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} />I checked the facts, wording and people featured in this version.</label>}<div className="actions">
               <button className="btn btn-quiet" disabled={busy} onClick={() => { setEditing(current); setManual(true); setDraft({ kind: current.kind, title: current.title, body: current.body, facts: (current.facts ?? []).join("\n"), people: current.beneficiaryRefs.join(", "), noPeople: !current.beneficiaryRefs.length }); chooseTab(1); }}>Edit draft</button>
               {current.status === "draft" ? <button className="btn" disabled={busy || !reviewed} onClick={() => void run(async () => { await api(`/content/${current.id}/approve`, { method: "POST", body: { revision: current.revision } }); await load(); setSuccess("Draft approved. Consent is checked before download or handoff."); })}>Approve this version</button> : <button className="btn" disabled={busy || missing.length > 0} onClick={() => void run(async () => { const out = await api<{ title: string; body: string }>(`/content/${current.id}/export`, { method: "POST" }); downloadText(out.title, out.body); await load(); setSuccess("Text downloaded for manual posting."); })}>Download text</button>}
-              <Link className="btn-link" href={slot ? slotCalendarHref(slot, current.id) : `/calendar?asset=${encodeURIComponent(current.id)}#add`}>Add to calendar</Link><Link className="btn-link" href={`/campaigns?asset=${encodeURIComponent(current.id)}`}>Use in a campaign →</Link>
+              <Link className="btn-link" href={slot ? slotCalendarHref(slot, current.id) : `/calendar?asset=${encodeURIComponent(current.id)}#add`}>Add to calendar</Link>
             </div></div>}
+            {current.kind === "email_campaign" && caps?.features.email_tool.included && <EmailToolPanel me={me} asset={current} consentMissing={missing.length > 0} />}
           </article>}
         </div>}
       </>}
@@ -100,15 +113,15 @@ export function ContentStudio({ me }: { me: Me }) {
           {slot && <p className="context-note">For your calendar on {slot.date}. {slot.hint}</p>}
           {!editing && <div className="segmented-control" aria-label="Writing mode"><button type="button" aria-pressed={manual} onClick={() => setManual(true)}>Write manually</button><button type="button" aria-pressed={!manual} disabled={!caps?.content.generation} onClick={() => setManual(false)}>Draft with AI</button></div>}
           {!caps?.content.generation && !editing && <p className="small muted">AI drafting needs a configured provider. Your manual workspace is ready.</p>}
-          {exhausted && !editing && <Message text="Your monthly content allowance is used. You can edit existing drafts or request a plan change." />}
-          <Field label="Content type"><select className="input" value={draft.kind} disabled={!!editing} onChange={(event) => setDraft({ ...draft, kind: event.target.value })}>{Object.entries(KIND).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
-          <Field label="Title"><input className="input" required minLength={3} maxLength={120} value={draft.title} placeholder="A useful update for your community" onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></Field>
+          {exhausted && !editing && <Message text={limitMessage(caps!.content.resetsAt)} />}
+          <Field label="Content type"><select className="input" value={draft.kind} disabled={!!editing} onChange={(event) => setDraft({ ...draft, kind: event.target.value })}>{kinds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+          <Field label={isEmail ? "Subject line" : "Title"}><input className="input" required minLength={3} maxLength={120} value={draft.title} placeholder={isEmail ? "What your supporters will see in their inbox" : "A useful update for your community"} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></Field>
           <Field label="Source facts" hint="One per line. Include the source and reporting period."><textarea className="input" required value={draft.facts} rows={4} placeholder="Program register, November 2026: 18 teachers completed the workshop." onChange={(event) => setDraft({ ...draft, facts: event.target.value })} /></Field>
           {(manual || editing) && <Field label="Draft text"><textarea className="input draft-editor" required minLength={3} maxLength={20000} rows={9} value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} placeholder="Start with what happened. Make the next step clear." /></Field>}
           <Field label="People featured" hint="Full names, separated by commas. Declared names are masked before AI drafting."><input className="input" value={draft.people} onChange={(event) => setDraft({ ...draft, people: event.target.value, noPeople: false })} /></Field>
           {!draft.people.trim() && <label className="checkbox-row"><input type="checkbox" required checked={draft.noPeople} onChange={(event) => setDraft({ ...draft, noPeople: event.target.checked })} />I confirm this draft identifies no beneficiary.</label>}
-          <p className="small">{editing ? "Saving creates a new version and resets approval." : "Each saved new draft uses one content piece. Edits do not use another."}</p><div className="actions"><button className="btn" disabled={busy || (!editing && exhausted)}>{busy ? "Saving…" : editing ? "Save new version" : manual ? "Save draft" : "Generate draft"}</button>{editing && <button type="button" className="btn-link" onClick={() => { setEditing(null); chooseTab(0); }}>Cancel</button>}</div>
-        </form><aside className="studio-guidance"><h2>Specific facts.<br />Human stories.</h2><ol><li><strong>Bring the evidence.</strong><p>Use real program facts and name their source.</p></li><li><strong>Keep their dignity.</strong><p>Declare people featured and record permission before sharing.</p></li><li><strong>Review before release.</strong><p>Approval belongs to your team. AI never publishes for you.</p></li></ol><Link href="/campaigns">Explore Campaign Studio →</Link></aside>
+          <p className="small">{editing ? "Saving creates a new version and resets approval." : isEmail ? "Each new campaign uses one of this month's email campaigns. Edits do not use another." : "Each new draft uses one of this month's posts. Edits do not use another."}</p><div className="actions"><button className="btn" disabled={busy || (!editing && exhausted)}>{busy ? "Saving…" : editing ? "Save new version" : manual ? "Save draft" : "Generate draft"}</button>{editing && <button type="button" className="btn-link" onClick={() => { setEditing(null); chooseTab(0); }}>Cancel</button>}</div>
+        </form><aside className="studio-guidance"><h2>Specific facts.<br />Human stories.</h2><ol><li><strong>Bring the evidence.</strong><p>Use real program facts and name their source.</p></li><li><strong>Keep their dignity.</strong><p>Declare people featured and record permission before sharing.</p></li><li><strong>Review before release.</strong><p>Approval belongs to your team. AI never publishes for you.</p></li></ol><Link href="/calendar">Open the social media calendar →</Link></aside>
       </div> : <p>Your viewer role can read drafts. Ask an owner or staff member to create one.</p>)}
       {tab === 2 && <div className="studio-workspace"><form className="content-sheet" onSubmit={(event) => { event.preventDefault(); void run(async () => { await api("/brand-kit", { method: "PUT", body: { voice } }); setSuccess("Brand voice saved for future drafts."); }); }}><h2>A voice your community recognizes</h2><Field label="Brand voice" hint="Describe your tone, words to use or avoid, and how you talk about your community."><textarea className="input" rows={9} minLength={10} maxLength={4000} required disabled={!canWrite} value={voice} onChange={(event) => setVoice(event.target.value)} /></Field>{canWrite && <button className="btn" disabled={busy}>Save brand voice</button>}</form><aside className="studio-guidance"><h3>Start with three choices</h3><p>How formal are you? Which facts matter most? How do you describe the people you work with?</p><p className="small">Your voice guides AI drafts when a provider is enabled. It never replaces source facts or consent.</p></aside></div>}
       {tab === 3 && <div className="studio-workspace"><Section title="Permission, on record"><p className="muted">Consent is checked again whenever content leaves SEctOr.</p>{consents.length ? <ul className="rows">{consents.map((record) => <li key={record.id}><div className="row-main"><strong>{record.subjectName}</strong><p className="small">{record.scope} · {record.revokedAt ? "Revoked" : "Active"}</p><p className="small">{record.evidenceNote}</p></div>{canWrite && !record.revokedAt && <button className="btn-link" disabled={busy} onClick={() => { if (window.confirm(`Revoke ${record.subjectName}'s consent? Future exports using it will be blocked.`)) void run(async () => { await api(`/consents/${record.id}/revoke`, { method: "POST" }); await load(); setSuccess("Consent revoked."); }); }}>Revoke</button>}</li>)}</ul> : <p className="studio-empty">No consent records yet.</p>}</Section>

@@ -332,7 +332,7 @@ function AccountSettingsView({ me }: { me: Me }) {
           </Section>
 
           {/* Section 3: FCRA Status & Verification Badge */}
-          <Section title="FCRA status & Ad Grants eligibility" id="fcra">
+          <Section title="FCRA status" id="fcra">
             <div className="card" style={{ marginBottom: "var(--s-4)" }}>
               <div className="card-head">
                 <p className="finding-title">FCRA Verification Status</p>
@@ -354,7 +354,7 @@ function AccountSettingsView({ me }: { me: Me }) {
               <div style={{ marginTop: "var(--s-3)" }}>
                 {isFcraVerified ? (
                   <p className="prose small" style={{ color: "var(--pine)" }}>
-                    <strong>Confirmed:</strong> SEctOr operations confirmed your FCRA registration on {when(profile.fcraConfirmedAt!)}. Ad Grants tools also require the Max plan; live monitoring depends on Google approving SEctOr&apos;s access.
+                    <strong>Confirmed:</strong> SEctOr operations confirmed your FCRA registration on {when(profile.fcraConfirmedAt!)}.
                   </p>
                 ) : fcraSelfDeclared ? (
                   <p className="prose small muted">
@@ -362,7 +362,7 @@ function AccountSettingsView({ me }: { me: Me }) {
                   </p>
                 ) : (
                   <p className="prose small muted">
-                    <strong>No FCRA declared:</strong> SEctOr&apos;s Ad Grants tools require FCRA confirmation by SEctOr. If your organization is registered, enter its details above so the team can review them.
+                    <strong>No FCRA declared:</strong> If your NGO is registered, enter its details above so our team can review them.
                   </p>
                 )}
               </div>

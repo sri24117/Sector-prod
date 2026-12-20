@@ -6,10 +6,12 @@ import {
   gte,
   inArray,
   lt,
+  ne,
   notExists,
   or,
   sql,
 } from "drizzle-orm";
+import { planInForce } from "./plan-term.js";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { rawDb } from "./client.js";
 import * as s from "./schema.js";
@@ -40,7 +42,7 @@ function packRepository(tx: Transaction, organizationId: string) {
         .select()
         .from(s.organizations)
         .where(eq(s.organizations.id, organizationId))
-        .then((r) => r[0]!),
+        .then((r) => planInForce(r[0]!)),
     list: (after?: string) =>
       tx
         .select()
@@ -401,7 +403,11 @@ function packRepository(tx: Transaction, organizationId: string) {
         .select({ id: s.contentAssets.id })
         .from(s.contentAssets)
         .where(
-          and(scope(s.contentAssets), gte(s.contentAssets.createdAt, since)),
+          and(
+            scope(s.contentAssets),
+            gte(s.contentAssets.createdAt, since),
+            data.kind === "email_campaign" ? eq(s.contentAssets.kind, "email_campaign") : ne(s.contentAssets.kind, "email_campaign"),
+          ),
         );
       if (allowance !== null && rows.length >= allowance) return null;
       return tx

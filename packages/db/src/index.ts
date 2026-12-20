@@ -6,4 +6,7 @@ export * from "./schema.js";
 export { withContentPacks } from "./content-packs.js";
 export type { PackRepository } from "./content-packs.js";
 export { migrationStatus } from "./migrations.js";
+export { planInForce } from "./plan-term.js";
 export type { MigrationStatus } from "./migrations.js";
+// Cross-tenant, read-only. Only for routes behind requirePlatformAdmin and the platform-admin ops script.
+export { platformAdmin } from "./platform-admin.js";

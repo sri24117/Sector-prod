@@ -1,111 +1,185 @@
 "use client";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { AppShell, Field, Message, PageHead, PlanLocked, Section, useGuard, type Me } from "../../lib/ui";
-import { hasFeature } from "@sector/shared/plans";
+import { AppShell, Message, PageHead, PlanLocked, useGuard, meHas, type Me } from "../../lib/ui";
 import type { Asset } from "../../lib/content";
-import { CHANNELS, readSlot, slotDraftHref, starterSlots, type CalendarSlot as Slot } from "../../lib/calendar";
+import { CHANNELS, addMonths, formatDate, readSlot, starterSlots, type CalendarSlot } from "../../lib/calendar";
+import { ChannelIcon, Chevron, StatusIcon } from "./icons";
+import { MonthGrid } from "./month";
+import { DaySheet } from "./sheet";
+import { EMPTY_DAY, type Day, type Form, type Item, type Plan } from "./types";
+import "./calendar.css";
 
-type Item = { id: string; contentAssetId: string; title: string; date: string; channel: string; objective: string; assignee: string; status: string };
-type Plan = { months: 1 | 3; slots: Slot[]; threeMonth: { unlocked: boolean; exported: number; needed: number } };
-const slotDay = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-const STATUS: Record<string, string> = { draft: "Draft — needs approval", ready_to_post: "Ready to post manually", consent_required: "Blocked — consent required" };
-const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+type Suggest = "off" | "weekly" | "full" | "three";
+const SUGGEST: [Suggest, string][] = [["off", "None"], ["weekly", "1 a week"], ["full", "3 a week"], ["three", "3 months"]];
+const FOUR_WEEKS = 12; // the planner's slots in four weeks (apps/api/src/lib/calendar-plan.ts)
+const todayIst = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+
+function byDate(items: Item[], slots: CalendarSlot[]): Map<string, Day> {
+  const days = new Map<string, Day>();
+  const on = (date: string) => {
+    const day = days.get(date) ?? { items: [], slots: [] };
+    days.set(date, day);
+    return day;
+  };
+  for (const item of items) on(item.date).items.push(item);
+  // A suggestion disappears once something is planned for that day and channel.
+  for (const slot of slots) { const day = on(slot.date); if (!day.items.some((i) => i.channel === slot.channel)) day.slots.push(slot); }
+  return days;
+}
+
 function Calendar({ me }: { me: Me }) {
-  const router = useRouter();
   const canWrite = me.role !== "viewer";
+  const [today] = useState(todayIst);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [items, setItems] = useState<Item[]>([]), [assets, setAssets] = useState<Asset[]>([]);
-  const [month, setMonth] = useState(() => today().slice(0, 7));
+  const [plan, setPlan] = useState<Plan | null>(null), [suggest, setSuggest] = useState<Suggest>("full");
+  const [selected, setSelected] = useState(today), [month, setMonth] = useState(today.slice(0, 7));
+  const [form, setForm] = useState<Form | null>(null), [editing, setEditing] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null), [ok, setOk] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false), [editing, setEditing] = useState<string | null>(null);
-  const [form, setForm] = useState({ contentAssetId: "", date: today(), channel: "facebook", objective: "", assignee: me.name });
+  const [busy, setBusy] = useState(false);
+  const sheet = useRef<HTMLElement>(null);
   const guard = useGuard(setMessage);
-  const [plan, setPlan] = useState<Plan | null>(null);
-  const [starter, setStarter] = useState(false);
-  const showPlan = (months: 1 | 3) => guard(async () => { setOk(null); setPlan(await api<Plan>(`/calendar/plan?months=${months}`)); });
-  const applySlot = (s: Slot) => { setEditing(null); setForm((f) => ({ ...f, date: s.date, channel: s.channel, objective: s.objective })); setMonth(s.date.slice(0, 7)); };
-  function chooseSlot(s: Slot) {
-    // With no draft yet, carry the selected slot through the drafting URL.
-    if (assets.length === 0) {
-      router.push(slotDraftHref(s)); return;
-    }
-    applySlot(s); setOk(`Slot chosen: ${slotDay(s.date)}. Pick the draft below, then save.`);
-    document.getElementById("add")?.scrollIntoView({ behavior: "smooth" });
+
+  const slots = useMemo(() => {
+    if (!plan || suggest === "off") return [];
+    if (suggest === "weekly") return starterSlots(plan.slots);
+    return suggest === "full" ? plan.slots.slice(0, FOUR_WEEKS) : plan.slots;
+  }, [plan, suggest]);
+  const days = useMemo(() => byDate(items, slots), [items, slots]);
+  const next = useMemo(() => [...days.keys()].filter((date) => date >= today).sort()[0], [days, today]);
+
+  function show(date: string) { setSelected(date); setMonth(date.slice(0, 7)); }
+  // On narrow screens the sheet sits under the grid, so bring it into view after a choice.
+  function revealSheet() {
+    requestAnimationFrame(() => {
+      const box = sheet.current?.getBoundingClientRect();
+      if (!box || box.top < window.innerHeight * 0.6) return;
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      sheet.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    });
   }
+
   const load = useCallback(async () => {
     const [nextItems, nextAssets] = await Promise.all([api<Item[]>("/calendar"), api<Asset[]>("/content")]);
     setItems(nextItems); setAssets(nextAssets);
+    return nextItems;
   }, []);
-  useEffect(() => { void guard(async () => {
-    await load(); setPlan(await api<Plan>("/calendar/plan"));
-    const params = new URLSearchParams(window.location.search), selected = params.get("asset");
-    if (selected) {
-      setForm((f) => ({ ...f, contentAssetId: selected }));
-      const s = readSlot(params);
-      if (s) { applySlot(s); setOk(`Your draft is ready for the slot on ${slotDay(s.date)}. Check the details and save.`); }
-    }
-  }); /* Initial load is intentionally performed once. */ }, []);
-  function save() { return guard(async () => {
+  async function start() {
+    setState("loading");
+    const done = await guard(async () => {
+      const [loaded, nextPlan] = await Promise.all([load(), api<Plan>("/calendar/plan")]);
+      setPlan(nextPlan);
+      const params = new URLSearchParams(window.location.search), asset = params.get("asset"), slot = asset ? readSlot(params) : null;
+      const date = slot?.date ?? [...byDate(loaded, nextPlan.slots).keys()].filter((d) => d >= today).sort()[0] ?? today;
+      show(date);
+      if (asset && canWrite) {
+        setForm({ contentAssetId: asset, date, channel: slot?.channel ?? "facebook", objective: slot?.objective ?? "", assignee: me.name });
+        setOk(slot ? "Your draft is ready for this day. Check the details and save." : "Pick a day for your draft, then save.");
+      }
+      return true;
+    });
+    setState(done ? "ready" : "failed");
+    if (done) revealSheetForArrival();
+  }
+  function revealSheetForArrival() { if (window.location.hash === "#add") revealSheet(); }
+  useEffect(() => { void start(); /* Once: the URL only describes the arrival. */ }, []);
+
+  function choose(date: string, from: "pointer" | "keyboard") {
+    show(date); setOk(null); setMessage(null);
+    if (form) setForm({ ...form, date });
+    if (from === "pointer") revealSheet();
+  }
+  function changeForm(value: Form) {
+    setForm(value);
+    if (/^20\d\d-\d\d-\d\d$/.test(value.date)) show(value.date); // not while a year is half typed
+  }
+  function openForm(value: Form, id: string | null) { setForm(value); setEditing(id); setOk(null); setMessage(null); }
+  function closeForm() {
+    setForm(null); setEditing(null); setMessage(null); setOk(null);
+    sheet.current?.focus({ preventScroll: true });
+  }
+  function changeSuggest(value: Suggest) {
+    void guard(async () => {
+      if (value === "three" && plan?.months !== 3) setPlan(await api<Plan>("/calendar/plan?months=3"));
+      setSuggest(value);
+    });
+  }
+  async function write(action: () => Promise<unknown>, done: string) {
     setBusy(true); setOk(null);
-    try {
-      await api(editing ? `/calendar/${editing}` : "/calendar", { method: editing ? "PATCH" : "POST", body: form });
-      setMonth(form.date.slice(0, 7)); setEditing(null); setOk("Calendar saved. Nothing has been scheduled or published."); await load();
-    } finally { setBusy(false); }
-  }); }
-  const monthItems = items.filter((i) => i.date.startsWith(month));
+    await guard(async () => {
+      await action();
+      closeForm(); setOk(done);
+      await load();
+    });
+    setBusy(false);
+  }
+  const save = () => write(() => api(editing ? `/calendar/${editing}` : "/calendar", { method: editing ? "PATCH" : "POST", body: form! }), "Saved to your calendar. Nothing has been scheduled or published.");
+
+  const monthName = formatDate(`${month}-01`, { month: "long" });
+  const inMonth = items.filter((i) => i.date.startsWith(month));
+  const count = (status: string) => inMonth.filter((i) => i.status === status).length;
+  const summary = inMonth.length === 0 ? `Nothing planned in ${monthName} yet.` : `${[
+    `${inMonth.length} planned`,
+    count("ready_to_post") > 0 && `${count("ready_to_post")} ready to post`,
+    count("draft") > 0 && `${count("draft")} to approve`,
+    count("consent_required") > 0 && `${count("consent_required")} waiting for consent`,
+  ].filter(Boolean).join(", ")}.`;
+  const agenda = [...days].filter(([date]) => date.startsWith(month)).sort(([a], [b]) => a.localeCompare(b)).flatMap(([date, day]) => [
+    ...day.items.map((i) => ({ key: i.id, date, title: i.title, channel: i.channel, status: i.status })),
+    ...day.slots.map((s) => ({ key: date + s.channel, date, title: s.objective, channel: s.channel, status: "suggested" })),
+  ]);
+
   return <>
-    <PageHead title="Content calendar">Plan your NGO’s communications, assign responsibility, and post approved content manually. Dates use Asia/Kolkata.</PageHead>
-    <Message text={message} /><Message text={ok} tone="ok" />
-    <div className="workspace-stats" aria-label="Calendar overview">
-      <div><span className="small">Planned this month</span><strong>{monthItems.length}</strong></div>
-      <div><span className="small">Ready to post manually</span><strong>{monthItems.filter((i) => i.status === "ready_to_post").length}</strong></div>
-      <div><span className="small">Awaiting consent</span><strong>{monthItems.filter((i) => i.status === "consent_required").length}</strong></div>
-    </div>
-    {plan && <Section title="A month of meaningful updates" id="starter">
-      <div className="starter-intro"><div className="stack-2"><p className="prose">Four weeks. Four useful stories. Start with a simple plan, then bring the facts that make it yours.</p><p className="small">Previewing costs no content allowance. Save each draft and calendar entry when you are ready.</p></div><button type="button" className="btn" aria-expanded={starter} aria-controls="starter-weeks" onClick={() => setStarter((value) => !value)}>{starter ? "Hide starter plan" : "Generate starter plan"}</button></div>
-      {starter && <ol className="starter-weeks" id="starter-weeks">{starterSlots(plan.slots).map((s, week) => <li key={s.date} className="starter-week">
-        <div className="card-head"><span className="status-badge">Week {week + 1}</span><span className="small">{slotDay(s.date)}</span></div>
-        <h3 className="finding-title">{s.objective}</h3><p className="small">{s.hint}</p>
-        {canWrite && <Link className="btn-link" href={slotDraftHref(s)}>Write this post <span aria-hidden="true">→</span></Link>}
-      </li>)}</ol>}
-    </Section>}
-    <div style={{ marginBottom: "var(--s-6)" }}><Field label="Month"><input className="input" style={{ maxWidth: 240 }} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Field></div>
-    <Section title="Your plan" id="plan">
-      {monthItems.length === 0 ? <p className="muted">No content planned for this month. Create a draft, then choose its date and purpose.</p> : <ul className="rows">{monthItems.map((i) => <li key={i.id} style={{ alignItems: "start", flexWrap: "wrap" }}>
-        <div className="row-main stack-2"><p className="finding-title">{i.title}</p><p>{i.date} · {CHANNELS[i.channel as keyof typeof CHANNELS] ?? i.channel}</p><p className="small">{i.objective} · Responsible: {i.assignee}</p><p className="status-badge" data-tone={i.status === "ready_to_post" ? "success" : i.status === "consent_required" ? "attention" : undefined}>{STATUS[i.status] ?? i.status}</p><Link href="/content#drafts">Open content to review or download</Link></div>
-        {canWrite && <div className="actions" style={{ marginTop: 0 }}><button className="btn-link" onClick={() => { setEditing(i.id); setForm({ contentAssetId: i.contentAssetId, date: i.date, channel: i.channel, objective: i.objective, assignee: i.assignee }); }}>Edit plan</button><button className="btn-link" disabled={busy} onClick={() => { if (window.confirm("Remove this calendar entry? Your content draft will stay saved.")) void guard(async () => { await api(`/calendar/${i.id}`, { method: "DELETE" }); await load(); }); }}>Remove</button></div>}
-      </li>)}</ul>}
-    </Section>
-    {plan && <Section title={plan.months === 3 ? "Suggested three-month plan" : "Suggested plan for the next four weeks"} id="suggested">
-      <p className="muted">A starting point, not finished posts: each slot says what kind of post to write and what real facts to bring. Nothing here is saved, scheduled or published until you plan a post. Each draft you write uses one of your monthly pieces.</p>
-      <div className="actions" style={{ marginTop: 0 }}>
-        <button className="btn btn-quiet" disabled={plan.months === 1} onClick={() => void showPlan(1)}>Next four weeks</button>
-        <button className="btn btn-quiet" disabled={plan.months === 3 || !plan.threeMonth.unlocked} onClick={() => void showPlan(3)}>Three months</button>
-        {!plan.threeMonth.unlocked && <span className="small">Three months opens after you export {plan.threeMonth.exported + plan.threeMonth.needed} pieces of content. You have exported {plan.threeMonth.exported}.</span>}
+    <PageHead title="Content calendar">Choose a date for each update. When it is ready, someone on your team publishes it.</PageHead>
+    {state === "failed" && <div className="cal-failed"><Message text={message} /><button type="button" className="btn btn-quiet" onClick={() => void start()}>Load the calendar again</button></div>}
+    <div className="cal">
+      <div className="cal-desk">
+        <div className="cal-board">
+          <div className="cal-bar">
+            <div><h2 className="cal-month" aria-live="polite">{monthName} <span>{month.slice(0, 4)}</span></h2><p className="small cal-summary">{state === "ready" && summary}</p></div>
+            <div className="cal-nav">
+              <button type="button" className="btn btn-quiet cal-step" aria-label="Previous month" onClick={() => setMonth(addMonths(`${month}-01`, -1).slice(0, 7))}><Chevron back /></button>
+              <button type="button" className="btn btn-quiet" onClick={() => choose(today, "keyboard")}>Today</button>
+              <button type="button" className="btn btn-quiet cal-step" aria-label="Next month" onClick={() => setMonth(addMonths(`${month}-01`, 1).slice(0, 7))}><Chevron /></button>
+            </div>
+          </div>
+          <MonthGrid month={month} days={days} selected={selected} today={today} busy={state === "loading"} onSelect={choose} />
+          <div className="cal-foot">
+            <ul className="cal-legend" aria-label="What the marks mean">
+              <li><span className="cal-entry" data-status="suggested" />Suggested</li>
+              <li><span className="cal-entry" data-status="draft"><StatusIcon status="draft" /></span>Needs approval</li>
+              <li><span className="cal-entry" data-status="ready_to_post"><StatusIcon status="ready_to_post" /></span>Ready to post</li>
+              <li><span className="cal-entry" data-status="consent_required"><StatusIcon status="consent_required" /></span>Needs consent</li>
+            </ul>
+            <p className="small">Dates are in Indian time.</p>
+          </div>
+        </div>
+        {state === "loading" && <div className="cal-sheet" aria-hidden="true"><div className="cal-leaf" /><div className="cal-sheet-body"><div className="skeleton-rows"><span /><span /><span /></div></div></div>}
+        {state === "ready" && <DaySheet date={selected} today={today} isNext={selected === next} day={days.get(selected) ?? EMPTY_DAY} canWrite={canWrite} canDesign={canWrite && meHas(me, "design_video")} assets={assets}
+          form={form} editing={editing !== null} busy={busy} message={message} ok={ok} sheetRef={sheet}
+          onForm={changeForm} onCancel={closeForm} onSave={() => void save()}
+          onPlan={(slot) => openForm({ contentAssetId: "", date: selected, channel: slot?.channel ?? "facebook", objective: slot?.objective ?? "", assignee: me.name }, null)}
+          onEdit={(i) => openForm({ contentAssetId: i.contentAssetId, date: i.date, channel: i.channel, objective: i.objective, assignee: i.assignee }, i.id)}
+          onRemove={(i) => void write(() => api(`/calendar/${i.id}`, { method: "DELETE" }), "Removed from your calendar. The draft is still saved.")} />}
       </div>
-      {Array.from({ length: Math.ceil(plan.slots.length / 12) }, (_, block) => <details key={block} open={block === 0} style={{ marginTop: "var(--s-4)" }}>
-        <summary>Weeks {block * 4 + 1} to {block * 4 + 4}</summary>
-        <ul className="rows">{plan.slots.slice(block * 12, block * 12 + 12).map((s) => {
-          const planned = items.some((i) => i.date === s.date && i.channel === s.channel);
-          return <li className="row" key={`${s.date}-${s.channel}`}>
-            <div className="row-main"><p className="finding-title">{s.objective}</p><p>{slotDay(s.date)} · {CHANNELS[s.channel as keyof typeof CHANNELS] ?? s.channel}</p><p className="small">{s.hint}</p>
-              {planned ? <p className="small"><strong>Planned</strong></p> : canWrite && <p><button className="btn-link" onClick={() => chooseSlot(s)}>Plan this</button></p>}</div>
-          </li>;
-        })}</ul>
-      </details>)}
-    </Section>}
-    {canWrite && <Section title={editing ? "Edit calendar entry" : "Plan a post"} id="add">
-      {assets.length === 0 ? <p><Link href="/content#generate">Create your first draft</Link> before planning a post. Manual drafts work without AI.</p> : <form style={{ maxWidth: 560 }} onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <Field label="Content draft"><select className="input" disabled={!!editing} value={form.contentAssetId} required onChange={(e) => setForm({ ...form, contentAssetId: e.target.value })}><option value="">Choose a draft</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}</select></Field>
-        <Field label="Posting date"><input className="input" type="date" value={form.date} required onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
-        <Field label="Channel"><select className="input" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}>{Object.entries(CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>
-        <Field label="Objective" hint="For example: explain a program result or invite volunteer applications."><input className="input" value={form.objective} minLength={3} maxLength={300} required onChange={(e) => setForm({ ...form, objective: e.target.value })} /></Field>
-        <Field label="Responsible person"><input className="input" value={form.assignee} maxLength={120} required onChange={(e) => setForm({ ...form, assignee: e.target.value })} /></Field>
-        <div className="actions"><button className="btn" disabled={busy}>{busy ? "Saving…" : "Save calendar entry"}</button>{editing && <button type="button" className="btn-link" onClick={() => setEditing(null)}>Cancel editing</button>}</div>
-      </form>}
-    </Section>}
+      {agenda.length > 0 && <section className="cal-agenda" aria-labelledby="cal-agenda-title">
+        <h2 className="section-heading" id="cal-agenda-title">{monthName} at a glance</h2>
+        <ul>{agenda.map((entry) => <li key={entry.key}><button type="button" onClick={() => { choose(entry.date, "keyboard"); requestAnimationFrame(() => sheet.current?.scrollIntoView({ block: "start" })); }}>
+          <span className="cal-agenda-day"><b>{Number(entry.date.slice(8))}</b>{formatDate(entry.date, { weekday: "short" })}</span>
+          <span className="cal-agenda-main"><span>{entry.title}</span><span className="small">{CHANNELS[entry.channel as keyof typeof CHANNELS] ?? entry.channel}{entry.status === "suggested" && ", suggested"}</span></span>
+          <span className="cal-entry" data-status={entry.status}>{entry.status === "suggested" ? <ChannelIcon channel={entry.channel} /> : <StatusIcon status={entry.status} />}</span>
+        </button></li>)}</ul>
+      </section>}
+      {plan && <section className="cal-suggest" id="suggested" aria-labelledby="cal-suggest-title">
+        <div>
+          <h2 className="section-heading" id="cal-suggest-title">How many suggestions would you like?</h2>
+          <p className="muted">Each one says what to write about and which real facts to bring. They are ideas, not saved posts.</p>
+          {!plan.threeMonth.unlocked && <p className="small">Three months opens after you export {plan.threeMonth.exported + plan.threeMonth.needed} pieces of content. You have exported {plan.threeMonth.exported}.</p>}
+        </div>
+        <div className="segmented-control" role="group" aria-labelledby="cal-suggest-title">{SUGGEST.map(([value, label]) => <button type="button" key={value} aria-pressed={suggest === value} disabled={value === "three" && !plan.threeMonth.unlocked} onClick={() => changeSuggest(value)}>{label}</button>)}</div>
+      </section>}
+    </div>
   </>;
 }
-export default function CalendarPage() { return <AppShell>{(me) => hasFeature(me.plan, "content") ? <Calendar me={me} /> : <PlanLocked feature="content" title="Content calendar" />}</AppShell>; }
+export default function CalendarPage() { return <AppShell>{(me) => meHas(me, "social_calendar") ? <Calendar me={me} /> : <PlanLocked feature="social_calendar" title="Social media calendar" />}</AppShell>; }

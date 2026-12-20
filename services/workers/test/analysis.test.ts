@@ -95,6 +95,29 @@ describe("unknown is not the same as failed or passed", () => {
     expect(coverage(d).accessibilityScan).toBe(false);
   });
 
+  const card = (html: string, id: string) => html.match(new RegExp(`<a class="ov" href="#${id}">.*?</a>`))![0];
+
+  it("website health is not called fine when the speed test could not run", () => {
+    const d = data({ lighthouse: [] });
+    const html = renderReportHtml(d, buildActions(d));
+    expect(card(html, "health")).toContain("Not fully checked");
+    expect(card(html, "health")).not.toContain("mk ok");
+    expect(html).toContain("We could not measure how fast your homepage loads this time");
+    expect(html).not.toContain("measured with Lighthouse");
+    expect(card(renderReportHtml(data(), []), "health")).toContain("Nothing to fix");
+  });
+
+  it("accessibility is not called fine when the scan could not run", () => {
+    const html = renderReportHtml(data({ axe: null }), []);
+    expect(card(html, "access")).toContain("Not fully checked");
+  });
+
+  it("says when speed was measured with animations turned off", () => {
+    const still = data({ lighthouse: [{ ...data().lighthouse[0]!, animationsOff: true }] });
+    expect(renderReportHtml(still, [])).toContain("animations turned off");
+    expect(renderReportHtml(data(), [])).not.toContain("animations turned off");
+  });
+
   it("another page never stands in for a homepage speed test that failed", () => {
     const d = data({ lighthouse: [keyOnly] });
     expect(overallScore(d)).toBeNull();

@@ -62,6 +62,23 @@ describe("guarded proxy", () => {
     await proxy.close();
   });
 
+  it.each([
+    ["IPv6 first and not answering", [{ address: "::1", family: 6 }, { address: "127.0.0.1", family: 4 }]],
+    ["IPv4 first and not answering", [{ address: "127.0.0.2", family: 4 }, { address: "127.0.0.1", family: 4 }]],
+  ])("tries the site's other checked addresses: %s", async (_name, addrs) => {
+    const proxy = await startGuardedProxy({ allowPrivate: true, allowPorts: [targetPort], resolve: async () => addrs });
+    expect((await viaProxy(proxy, `http://ngo.example.org:${targetPort}/`)).status).toBe(200);
+    expect(await connectVia(proxy, `ngo.example.org:${targetPort}`)).toContain("200");
+    await proxy.close();
+  });
+
+  it("refuses a host when any one of its addresses is private", async () => {
+    const proxy = await startGuardedProxy({ allowPrivate: false, resolve: async () => [{ address: "93.184.216.34", family: 4 }, { address: "10.0.0.7", family: 4 }] });
+    expect(await connectVia(proxy, "mixed.example.org:443")).toContain("403");
+    expect((await viaProxy(proxy, "http://mixed.example.org/")).status).toBe(403);
+    await proxy.close();
+  });
+
   it("close() finishes even while an HTTPS tunnel is still open", async () => {
     const proxy = await startGuardedProxy({ allowPrivate: true, allowPorts: [targetPort] });
     const s = connect(proxy.port, "127.0.0.1", () => s.write(`CONNECT 127.0.0.1:${targetPort} HTTP/1.1\r\n\r\n`));

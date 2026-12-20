@@ -1,4 +1,4 @@
-export interface Asset { id: string; kind: string; title: string; body: string; status: string; beneficiaryRefs: string[]; facts: string[]; revision: number; model?: string | null }
+export interface Asset { id: string; kind: string; title: string; body: string; status: string; beneficiaryRefs: string[]; facts: string[]; revision: number; model?: string | null; designId?: string | null }
 export interface Consent { id: string; subjectName: string; scope: string; evidenceNote: string | null; revokedAt: string | null }
 const normalizeName = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
 

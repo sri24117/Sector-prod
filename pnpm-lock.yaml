@@ -41,9 +41,6 @@ importers:
       '@fastify/rate-limit':
         specifier: ^11.2.0
         version: 11.2.0
-      '@sector/ad-grants':
-        specifier: workspace:^
-        version: link:../../packages/ad-grants
       '@sector/ai':
         specifier: workspace:^
         version: link:../../packages/ai
@@ -124,25 +121,6 @@ importers:
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
-
-  packages/ad-grants:
-    dependencies:
-      '@sector/db':
-        specifier: workspace:*
-        version: link:../db
-    devDependencies:
-      '@types/node':
-        specifier: ^20.14.0
-        version: 20.19.43
-      drizzle-orm:
-        specifier: ^0.36.0
-        version: 0.36.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(@types/react@18.3.31)(pg@8.23.0)(react@18.3.1)
-      typescript:
-        specifier: ^5.6.0
-        version: 5.9.3
-      vitest:
-        specifier: ^2.1.0
-        version: 2.1.9(@types/node@20.19.43)
 
   packages/ai:
     dependencies:
@@ -244,9 +222,6 @@ importers:
 
   services/workers:
     dependencies:
-      '@sector/ad-grants':
-        specifier: workspace:^
-        version: link:../../packages/ad-grants
       '@sector/crawler':
         specifier: workspace:*
         version: link:../crawler

@@ -32,15 +32,15 @@ export function packPilot(organizationId: string, plan: string) {
   const demo =
     process.env.NODE_ENV !== "production" &&
     process.env.ENABLE_DEMO_CONTENT_PACKS === "true" &&
-    ["sector-demo-growth", "sector-demo-pro", "sector-demo-max"].includes(
+    ["sector-demo-growth", "sector-demo-pro"].includes(
       organizationId,
     );
   return {
     enabled:
-      hasFeature(plan, "content") &&
+      hasFeature(plan, "social_posts") &&
       (demo || enabled("CONTENT_PACK_PILOT_ORG_IDS")),
     concierge:
-      hasFeature(plan, "content") &&
+      hasFeature(plan, "social_posts") &&
       (demo || enabled("CONTENT_PACK_CONCIERGE_ORG_IDS")),
   };
 }

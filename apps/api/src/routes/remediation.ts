@@ -11,6 +11,7 @@ import { encryptJson, decryptJson } from "../lib/crypto.js";
 import { isSafePublicUrl } from "../lib/ssrf.js";
 import { normalizeUrl } from "./audit.js";
 import { buildOrganizationJsonLd, manualFixPackage } from "../remediation/fixes.js";
+import { siteHost } from "../lib/site-verification.js";
 
 // The connector sends the Application Password as a Basic auth header, so only over https.
 // The one exception is a loopback mock site in local dev/tests (ALLOW_PRIVATE_TARGETS=1): it never leaves the machine.
@@ -46,6 +47,16 @@ export async function registerRemediationRoutes(app: FastifyInstance): Promise<v
     return reply.status(201).send({ provider: row.provider, siteUrl: row.siteUrl, status: row.status });
   });
 
+  // Disconnect: deletes the stored Application Password. The customer should also revoke it in
+  // WordPress (Users, Profile, Application Passwords), which the response reminds them to do.
+  app.delete("/connections/wordpress", { preHandler: write }, async (request, reply) => {
+    const auth = request.auth!;
+    const removed = await scopedDb(auth.organizationId).platformConnections.remove("wordpress");
+    if (!removed) return reply.status(404).send({ error: "not_found", message: "No WordPress connection." });
+    await logSecurityEvent({ organizationId: auth.organizationId, userId: auth.userId, action: "wordpress_disconnected", result: "success" });
+    return reply.status(200).send({ disconnected: true, message: "SEctOr has deleted its copy of the password. Also delete the SEctOr application password in WordPress under Users, Profile, Application Passwords." });
+  });
+
   app.get("/connections/wordpress", { preHandler: authenticate }, async (request, reply) => {
     const row = await scopedDb(request.auth!.organizationId).platformConnections.get("wordpress");
     if (!row) return reply.status(404).send({ error: "not_found", message: "No WordPress connection." });
@@ -54,6 +65,11 @@ export async function registerRemediationRoutes(app: FastifyInstance): Promise<v
 
   const siteIdentity = (url: string) => { const u = new URL(url); return u.origin + u.pathname.replace(/\/+$/, ""); };
   const sameSite = (...urls: (string | null | undefined)[]) => { try { return urls.every((u) => !!u && siteIdentity(u) === siteIdentity(urls[0]!)); } catch { return false; } };
+  // The audit stores the homepage address AFTER redirects (ngo.org -> www.ngo.org/, / -> /home, http -> https),
+  // so the audit, the saved website and the WordPress connection are matched by host, the same rule that
+  // website ownership uses (lib/site-verification.ts). Writes still go only to the connection's own address.
+  const sameHost = (...urls: (string | null | undefined)[]) => { try { return urls.every((u) => !!u && siteHost(u) === siteHost(urls[0]!)); } catch { return false; } };
+  const SITE_MISMATCH = "The audit, your saved website and your WordPress connection point to different websites. Check that your website address in Organization profile and your WordPress connection are the same site, then run a fresh audit.";
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical) : value && typeof value === "object"
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, canonical(v)])) : value;
   const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(canonical(value))).digest("hex");
@@ -62,7 +78,7 @@ export async function registerRemediationRoutes(app: FastifyInstance): Promise<v
     if (!finding) return { error: "not_found", status: 404, message: "Finding not found." } as const;
     const audit = await db.audits.findById(finding.auditId), conn = await db.platformConnections.get("wordpress"), profile = await db.organizationProfile.get();
     if (!conn) return { error: "no_connection", status: 409, message: "Connect your WordPress site first." } as const;
-    if (!audit || !sameSite(audit.url, profile?.websiteUrl, conn.siteUrl)) return { error: "site_mismatch", status: 409, message: "The audit, organization website and WordPress connection must match. Reconnect and run a fresh audit." } as const;
+    if (!audit || !sameHost(audit.url, profile?.websiteUrl, conn.siteUrl)) return { error: "site_mismatch", status: 409, message: SITE_MISMATCH } as const;
     const creds = decryptJson<WordPressCredentials>(conn.credentialsEncrypted);
     if (!sameSite(creds.siteUrl, conn.siteUrl) || !credentialsMaySendTo(creds.siteUrl) || !await isSafePublicUrl(creds.siteUrl)) return { error: "site_mismatch", status: 409, message: "Connection target is not allowed." } as const;
     await verifyWordPressCredentials(creds);
@@ -102,7 +118,7 @@ export async function registerRemediationRoutes(app: FastifyInstance): Promise<v
       applied = true;
       await db.remediationLogs.update(logId, { status: "applied_unverified", detail: "Change accepted by WordPress; verification pending." });
       const after = await runAudit(p.creds.siteUrl, { allowUrl: isSafePublicUrl, signal: AbortSignal.timeout(AUDIT_TIMEOUT_MS) });
-      await db.audits.create({ url: after.url, score: after.score, runAt: new Date(after.runAt), checks: after.checks });
+      await db.audits.create({ url: after.url, score: after.score, runAt: new Date(after.runAt), checks: after.checks, funderTrust: after.funderTrust });
       const current = await readJsonLdSchema(p.creds);
       const verified = fingerprint(current) === fingerprint(p.payload.jsonLd) && after.checks.some((c) => c.checkId === "schema" && c.passed);
       const log = await db.remediationLogs.update(logId, { status: verified ? "verified" : "applied_unverified", afterScore: after.score, detail: verified ? "Approved schema saved; structured data detected on the public page." : "Change saved; public verification is incomplete." });

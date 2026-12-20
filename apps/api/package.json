@@ -14,19 +14,21 @@
     "clean": "rm -rf dist .turbo",
     "seed:demo": "tsx src/scripts/seed-demo.ts",
     "seed:plans": "tsx src/scripts/seed-plans.ts",
+    "seed:pitch-demo": "tsx src/scripts/seed-pitch-demo.ts",
     "reset-link": "tsx src/scripts/reset-link.ts",
     "funnel": "tsx src/scripts/funnel-report.ts",
     "migrate": "tsx node_modules/@sector/db/src/migrate.ts",
     "confirm-fcra": "tsx node_modules/@sector/db/src/confirm-fcra.ts",
     "set-plan": "tsx src/scripts/set-plan.ts",
+    "set-addon": "tsx src/scripts/set-addon.ts",
     "plan-request": "tsx src/scripts/plan-requests.ts",
-    "research-release": "tsx src/scripts/research-release.ts"
+    "research-release": "tsx src/scripts/research-release.ts",
+    "platform-admin": "tsx src/scripts/platform-admin.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.2",
     "@fastify/cors": "^10.0.0",
     "@fastify/rate-limit": "^11.2.0",
-    "@sector/ad-grants": "workspace:^",
     "@sector/ai": "workspace:^",
     "@sector/connectors": "workspace:*",
     "@sector/crawler": "workspace:*",

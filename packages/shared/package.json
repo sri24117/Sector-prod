@@ -26,6 +26,11 @@
     "./plans": "./src/plans.ts",
     "./readiness": "./src/readiness.ts",
     "./demo": "./src/demo.ts",
-    "./content-packs": "./src/content-packs.ts"
+    "./studio": "./src/studio.ts",
+    "./media-file": "./src/media-file.ts",
+    "./billing": "./src/billing.ts",
+    "./content-packs": "./src/content-packs.ts",
+    "./addons": "./src/addons.ts",
+    "./impact": "./src/impact.ts"
   }
 }

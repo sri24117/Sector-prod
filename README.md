@@ -33,7 +33,7 @@ docker compose up -d --build
 
 ## Test every plan locally
 
-With PostgreSQL, Redis and migrations ready, run `pnpm demo`. It prepares five
+With PostgreSQL, Redis and migrations ready, run `pnpm demo`. It prepares four
 fictional accounts without deleting existing drafts, then starts the API, web and
 worker. If `pnpm dev` is already running, use `pnpm demo:seed` instead. Open
 **http://localhost:3000/demo** and choose a plan. Always use `localhost` for both
@@ -42,12 +42,11 @@ the web app and API so browser cookies and the allowed origin match.
 | Plan | Email | What to try |
 |---|---|---|
 | Free | `free@demo.sector.local` | Open audit history and manual fixes; verify paid tools stay locked. |
-| Starter | `starter@demo.sector.local` | Inspect the full-report and WordPress setup; content, calendar and Postiz stay locked. ₹1,999 once. |
-| Growth | `growth@demo.sector.local` | Save a factual draft, approve, download and plan it in the calendar. 15 pieces/month. The sample missing-consent story must not export. |
-| Pro | `pro@demo.sector.local` | Repeat Growth; plan a campaign and inspect the dedicated Postiz draft handoff setup. |
-| Max | `max@demo.sector.local` | Repeat Pro; inspect the clearly fictional saved Ads alert and live-monitoring setup boundary. |
+| Starter | `starter@demo.sector.local` | Inspect the full-report and WordPress setup; content, calendar and email campaigns stay locked. ₹1,499 a month. |
+| Growth | `growth@demo.sector.local` | Save a factual draft, approve, download and plan it in the calendar; draft an email campaign. 15 posts and 2 email campaigns a month. The sample missing-consent story must not export. |
+| Pro | `pro@demo.sector.local` | Repeat Growth; compare your score with a peer NGO and open the quarterly visibility report. 40 posts and 6 email campaigns a month. |
 
-All five use password `demo-password-2026`. These are separate organizations using
+All four use password `demo-password-2026`. These are separate organizations using
 normal authentication, roles and tenant enforcement. **Try another plan** returns
 to the chooser; saved work remains in its own workspace. The chooser is unavailable
 in production, and seeding refuses production. The original `demo@sector.local`
@@ -60,46 +59,47 @@ one client address. A refused or stalled login shows a retryable error near its 
 
 Plan & Usage shows **ready**, **configured**, **needs setup**, **coming soon** and
 **not included** separately. A configured key does not prove a successful provider
-call. New manual and generated drafts share Growth's 15-piece monthly allowance;
-editing and repeat downloads do not create more pieces. Pro/Max limits remain
-unset under the existing product decision.
+call. Plans and limits follow the pricing handoff of 20 Dec 2026 (docs/product/product.md
+"Pricing and plans"); the live values sit in the `plan_configs` table. Posts and email
+campaigns have separate monthly limits that reset on the billing date; editing and repeat
+downloads do not use another draft.
 
 WordPress needs an authorized site, Companion plugin and credential-encryption
 key; full reports require website ownership and a running report worker. AI needs
 the existing configured provider. Email invitations/reset delivery need Resend and
-a sender. Postiz sends approved text as **drafts only**, with consent and duplicate
-checks. Live Google Ads monitoring, new four-pillar research processing, automatic
-social publishing and grant discovery remain unavailable as documented in the
-approved product scope. The demo does not fabricate these integrations.
+a sender. Approved email campaigns go to the NGO's own Mailchimp or Brevo account as
+**unsent drafts**, with consent and duplicate checks; SEctOr never sends email. New
+four-pillar research processing and automatic social publishing remain unavailable. The demo does not fabricate these integrations.
 
 Run `pnpm test`, `pnpm typecheck`, `pnpm lint` and `pnpm build` for repository
 checks. Tests use their dedicated package databases; never point them at a
 production database. Browser evidence and the latest implementation report record
 which real workflows were exercised, independently of mocked provider tests.
 
-Monthly packs are an additional organization pilot inside Campaign Studio. For
-the seeded Growth/Pro/Max demos, set `ENABLE_DEMO_CONTENT_PACKS=true` in the root
+Monthly packs are an additional organization pilot, opened from Content Studio. For
+the seeded Growth/Pro demos, set `ENABLE_DEMO_CONTENT_PACKS=true` in the root
 `.env` and restart the API. See [the monthly-pack runbook](docs/plans/monthly-content-packs-runbook.md)
 for scripts-only/concierge scope, rollout flags and manual-delivery boundaries.
 
 ## Repository map
 
-```
-docs/          durable project knowledge (product, architecture, security, ADRs, plans, runbooks)
-skills/        domain intelligence — how SEctOr reasons about SEO/GEO, Ad Grants, content, etc.
-apps/web/      Next.js product and public pages
-apps/api/      Fastify API
-packages/      ai/, ad-grants/, connectors/, db/, shared/, skills/
-services/      crawler audit library/CLI and the BullMQ worker process
-tests/         cross-cutting test conventions and fixtures
-```
+| Folder | What belongs here |
+| --- | --- |
+| `apps/web/` | Public pages and the signed-in Next.js workspace |
+| `apps/api/` | Fastify routes, operations commands, and API tests |
+| `packages/` | Shared plans, database schema and migrations, connectors, AI, and skills libraries |
+| `services/` | Website crawler and background workers |
+| `plugins/` | Installable plugins, including the WordPress companion |
+| `infra/` | Infrastructure configuration |
+| `docs/` | Product decisions, specifications, and operating guides |
+| `skills/` | Domain guidance for audits and content |
+| `verify/` | Verification scripts and historical evidence |
+| `output/` | Selected audit reports and the developer handbook |
 
-See [PROJECT.md](PROJECT.md#repository-map) for the current implementation map.
+Tests live with the app, package, or service they exercise. The handbook generator lives in `tmp/pdfs/handbook.py`.
 
-## Starter launch offer and manual credit
+## Plan requests and invoicing
 
-Starter Audit & Fix is ₹1,999 + GST once. Growth is ₹5,999/month, Pro ₹12,999/month and Max ₹21,999/month, plus GST; Pro/Max are waitlisted. Existing accounts retain their old access through migration 0010. Stop old writers, run `pnpm db:migrate`, then start the updated app.
+Starter, Growth, and Pro are invoiced monthly or annually. See [Pricing and plans](docs/product/product.md) for the offer and [the shared plan defaults](packages/shared/src/plans.ts) for the fallback configuration. The API reads current prices and limits from `plan_configs`.
 
 Operations: `pnpm --filter @sector/api plan-request --list` lists requests. Move a request with `plan-request <id> contacted`, preview using `plan-request <id> quote <organizationId>`, then bind/reserve with `plan-request <id> invoiced <organizationId>`. After reconciling the real payment, use `plan-request <id> paid`, then `plan-request <id> activate`. Never mark a real invoice paid just to test.
-
-A paid, activated one-time Starter purchase provides a single ₹1,999 credit for the same organization’s first monthly Growth payment within 30 days of Starter payment. The first eligible invoice is ₹4,000 + GST; subsequent months ₹5,999 + GST. Annual billing is excluded. A declined invoice releases its reservation. Payment timestamps, invoice subtotal and credit source are persisted; anonymous request fields cannot set them. Historical payment dates are not inferred. See [the approved contract](docs/plans/starter-audit-offer-2026-12-17.md).

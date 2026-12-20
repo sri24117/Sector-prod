@@ -18,7 +18,7 @@ async function signup(name: string, email: string, websiteUrl?: string) {
   return { cookie: `${c.name}=${c.value}`, orgId: res.json().organizationId as string, userId: res.json().userId as string };
 }
 const clientAddresses = new Map<string, string>();
-const call = (cookie: string, method: "GET" | "POST", url: string, payload?: unknown) => {
+const call = (cookie: string, method: "GET" | "POST" | "DELETE", url: string, payload?: unknown) => {
   if (!clientAddresses.has(cookie)) clientAddresses.set(cookie, `198.51.100.${clientAddresses.size + 1}`);
   return app.inject({ method, url, remoteAddress: clientAddresses.get(cookie), headers: { cookie }, payload: payload as never });
 };
@@ -170,6 +170,40 @@ describe("Growth remediation guardrails", () => {
       const r = await call(x.org.cookie, "POST", `/findings/${x.finding.id}/remediate`, { approvalToken: x.p.approvalToken });
       expect(r.statusCode).toBe(200); expect(r.json().status).toBe("verified"); expect(x.mock.state.schemaPosts).toBe(1);
     } finally { await x.mock.close(); }
+  });
+  it("applies the fix when the homepage redirects to another path on the same site", async () => {
+    const x = await setupFix("home-redirect", { homeRedirect: "/home" });
+    try {
+      expect(x.p.error).toBeUndefined(); // before the fix: site_mismatch, because the audit URL ended in /home
+      const r = await call(x.org.cookie, "POST", `/findings/${x.finding.id}/remediate`, { approvalToken: x.p.approvalToken });
+      expect(r.statusCode).toBe(200); expect(r.json().status).toBe("verified"); expect(x.mock.state.schemaPosts).toBe(1);
+    } finally { await x.mock.close(); }
+  });
+  it("refuses an administrator account and a plugin older than 0.3.0", async () => {
+    const cases = [{ options: { admin: true }, pattern: /administrator/i }, { options: { pluginVersion: "0.2.0" }, pattern: /0\.3\.0/ }];
+    for (const [i, { options, pattern }] of cases.entries()) {
+      const mock = await startMockWordPress({ username: "admin", appPassword: APP_PASSWORD, ...options });
+      try {
+        const org = await signup(`refused-${i}`, `refused-${i}@example.org`, mock.url);
+        const r = await call(org.cookie, "POST", "/connections/wordpress", { siteUrl: mock.url, username: "admin", applicationPassword: APP_PASSWORD });
+        expect(r.statusCode).toBe(400); expect(r.json().message).toMatch(pattern);
+        expect(await rawDb.select().from(schema.platformConnections).where(eq(schema.platformConnections.organizationId, org.orgId))).toHaveLength(0);
+      } finally { await mock.close(); }
+    }
+  });
+  it("disconnecting deletes the stored password, only for the caller's own organization", async () => {
+    const x = await setupFix("disconnect");
+    const other = await setupFix("disconnect-other");
+    try {
+      const removed = await call(x.org.cookie, "DELETE", "/connections/wordpress");
+      expect(removed.statusCode).toBe(200);
+      expect(await rawDb.select().from(schema.platformConnections).where(eq(schema.platformConnections.organizationId, x.org.orgId))).toHaveLength(0);
+      expect((await call(x.org.cookie, "GET", "/connections/wordpress")).statusCode).toBe(404);
+      expect((await call(x.org.cookie, "DELETE", "/connections/wordpress")).statusCode).toBe(404);
+      expect(await rawDb.select().from(schema.platformConnections).where(eq(schema.platformConnections.organizationId, other.org.orgId))).toHaveLength(1);
+      const proposal = await call(x.org.cookie, "GET", `/findings/${x.finding.id}/proposal`);
+      expect(proposal.statusCode).toBe(409); expect(proposal.json().error).toBe("no_connection");
+    } finally { await x.mock.close(); await other.mock.close(); }
   });
   it("blocks writes if the organization's website changes after review", async () => {
     const x = await setupFix("target-change");

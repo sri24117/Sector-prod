@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllEnvs());
 afterAll(async () => { await clear(); await app.close(); await pool.end(); });
 
 describe("non-destructive plan demos", () => {
-  it("seeds five separate logins through real auth and keeps API gates and tenancy", async () => {
+  it("seeds four separate logins through real auth and keeps API gates and tenancy", async () => {
     await seedPlanDemos();
     for (const account of DEMO_ACCOUNTS) {
       const login = await app.inject({ method: "POST", url: "/auth/login", payload: { email: account.email, password: DEMO_PASSWORD } });
@@ -32,11 +32,11 @@ describe("non-destructive plan demos", () => {
       }
       const audit = (await app.inject({ url: `/audits/${account.organizationId}-audit`, headers })).json();
       expect(audit.findings.map((finding: { checkId: string }) => finding.checkId).sort()).toEqual(["schema", "faq_pairs", "heading_hierarchy", "front_loaded_stat", "llms_txt", "robots_txt_ai_block", "freshness"].sort());
-      expect((await app.inject({ url: "/connections/postiz", headers })).statusCode).toBe(["pro", "max"].includes(account.plan) ? 200 : 403);
+      expect((await app.inject({ url: "/connections/email-tool", headers })).statusCode).toBe(["growth", "pro"].includes(account.plan) ? 200 : 403);
       const caps = (await app.inject({ url: "/organization/capabilities", headers })).json();
       expect(caps.workflows).toHaveLength(12);
-      expect(caps.connections).toEqual({ wordpress: false, postiz: false });
-      expect(caps.workflows.find((row: { id: string }) => row.id === "ad_grants").status).toBe(account.plan === "max" ? "unavailable" : "locked");
+      expect(caps.connections).toEqual({ wordpress: false, emailTool: false });
+      expect(caps.workflows.find((row: { id: string }) => row.id === "peers").status === "locked").toBe(account.plan !== "pro");
     }
   });
   it("preserves the original demo, edited drafts, passwords and sessions across repeated seeds", async () => {
@@ -47,9 +47,9 @@ describe("non-destructive plan demos", () => {
     const [before] = await rawDb.select().from(schema.users).where(eq(schema.users.id, starter.userId));
     const login = await app.inject({ method: "POST", url: "/auth/login", payload: { email: starter.email, password: DEMO_PASSWORD } });
     await seedPlanDemos();
-    expect((await rawDb.select().from(schema.users))).toHaveLength(5);
-    expect((await rawDb.select().from(schema.organizations))).toHaveLength(6);
-    expect((await rawDb.select().from(schema.contentAssets))).toHaveLength(9);
+    expect((await rawDb.select().from(schema.users))).toHaveLength(4);
+    expect((await rawDb.select().from(schema.organizations))).toHaveLength(5);
+    expect((await rawDb.select().from(schema.contentAssets))).toHaveLength(6);
     expect((await rawDb.select().from(schema.users).where(eq(schema.users.id, starter.userId)))[0]!.passwordHash).toBe(before!.passwordHash);
     expect((await rawDb.select().from(schema.contentAssets).where(eq(schema.contentAssets.id, `${starter.organizationId}-draft`)))[0]).toMatchObject({ body: "Owner's saved work", revision: 7 });
     expect((await rawDb.select().from(schema.organizations).where(eq(schema.organizations.id, "original-demo")))[0]!.plan).toBe("pro");

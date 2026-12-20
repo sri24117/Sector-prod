@@ -3,20 +3,20 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import type { Capabilities } from "../../lib/capabilities";
 import { ResearchReports } from "./ResearchReports";
-import { hasFeature, planRequiredMessage } from "@sector/shared/plans";
-import { AccessRecord, AppShell, AuditMap, AuditSummary, Field, JourneySteps, Message, PageHead, RenderCaveat, RowScore, Section, useGuard, when, type Me } from "../../lib/ui";
+import { planRequiredMessage } from "@sector/shared/plans";
+import { AccessRecord, AppShell, AuditMap, AuditSummary, Field, FunderTrust, JourneySteps, Message, PageHead, RenderCaveat, RowScore, Section, useGuard, when, type Me, type TrustSignalLike, meHas } from "../../lib/ui";
 import { FullReport } from "./FullReport";
 import { AuditPrintSummary, type AuditPrintProfile } from "./AuditPrintSummary";
 
-interface Audit { id: string; url: string; score: number; createdAt: string }
+interface Audit { id: string; url: string; score: number; createdAt: string; funderTrust?: TrustSignalLike[] | null }
 interface Finding { id: string; checkId: string; passed: boolean; detail: string }
 interface Outcome { remediationLogId?: string; mode: "applied" | "manual"; status?: string; beforeScore?: number; afterScore?: number; package?: { title: string; steps: string[] } }
 interface ChangeRecord { id: string; status: string; detail: string; payload?: { siteUrl?: string }; createdAt: string }
 interface Connection { siteUrl: string; status: string }
 
 function Audits({ me }: { me: Me }) {
-  const canWrite = me.role !== "viewer";
-  const canFixLive = hasFeature(me.plan, "wordpress_fix"); // Starter and above: organization structured data only.
+  const canWrite = me.role !== "viewer" && !me.readOnlyDemo;
+  const canFixLive = meHas(me, "wordpress_fix"); // Starter and above: organization structured data only.
   const [changes, setChanges] = useState<ChangeRecord[]>([]);
   const [audits, setAudits] = useState<Audit[]>([]);
   const [open, setOpen] = useState<{ audit: Audit; findings: Finding[]; fresh: boolean } | null>(null);
@@ -30,7 +30,22 @@ function Audits({ me }: { me: Me }) {
   const [siteInput, setSiteInput] = useState(me.websiteUrl ?? "");
   const [proposal, setProposal] = useState<{ id: string; siteUrl: string; previous: unknown; jsonLd: unknown; approvalToken: string } | null>(null);
   const [conn, setConn] = useState<Connection | null>(null);
-  const [wp, setWp] = useState({ siteUrl: "", username: "", applicationPassword: "" });
+  const [showConnection, setShowConnection] = useState(false);
+  const [pendingFinding, setPendingFinding] = useState<Finding | null>(null);
+  useEffect(() => {
+    function followLink() { if (window.location.hash === "#wordpress") setShowConnection(true); }
+    followLink();
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  }, []);
+  useEffect(() => {
+    if (showConnection) document.getElementById("wordpress")?.scrollIntoView();
+  }, [showConnection]);
+  useEffect(() => {
+    if (proposal) document.getElementById("proposal")?.scrollIntoView();
+  }, [proposal]);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [wp, setWp] = useState({ siteUrl: me.websiteUrl ?? "", username: "", applicationPassword: "" });
   const guard = useGuard((m) => { setMsg(m); if (m) setOk(null); });
 
   useEffect(() => {
@@ -95,11 +110,22 @@ function Audits({ me }: { me: Me }) {
     } finally { setBusy(null); }
   });
   const connect = () => guard(async () => {
-    setBusy("connect");
+    setBusy("connect"); setConnectionError(null);
     try {
       const c = await api<Connection>("/connections/wordpress", { method: "POST", body: wp });
       setConn(c); setOk("WordPress is connected. Structured-data fixes can now be applied directly.");
-      setWp({ siteUrl: "", username: "", applicationPassword: "" });
+      setWp({ siteUrl: c.siteUrl, username: "", applicationPassword: "" });
+      if (pendingFinding) { await review(pendingFinding); setPendingFinding(null); }
+    } catch (error) {
+      setConnectionError(error instanceof Error ? error.message : "Could not connect to WordPress.");
+    } finally { setBusy(null); }
+  });
+  const disconnect = () => guard(async () => {
+    if (!window.confirm("Disconnect WordPress? SEctOr will delete its copy of the application password. You can connect again later.")) return;
+    setBusy("disconnect");
+    try {
+      await api("/connections/wordpress", { method: "DELETE" });
+      setConn(null); setOk("WordPress is disconnected. Also delete the SEctOr application password in WordPress under Users, Profile, Application Passwords.");
     } finally { setBusy(null); }
   });
   const review = (f: Finding) => guard(async () => {
@@ -121,23 +147,26 @@ function Audits({ me }: { me: Me }) {
     if (o?.mode === "applied") {
       return <div><p className="notice notice-ok"><span>{o.status === "restored" ? "Previous plugin value restored. Check your public page after refreshing any cache." : o.status === "verified" ? "Change saved and structured data detected on re-check." : "Change saved; public verification is incomplete. Check your site before applying anything else."}</span></p>{canWrite && o.remediationLogId && o.status !== "restored" && <button className="btn-link" onClick={() => { if (window.confirm(`Restore the previous Sector-managed schema on ${conn?.siteUrl}? This replaces the change just applied.`)) void guard(async () => { await api(`/remediations/${o.remediationLogId}/restore`, { method: "POST", body: { confirm: true } }); setOutcome((s) => ({ ...s, [f.id]: { ...o, status: "restored" } })); }); }}>Restore previous schema</button>}</div>;
     }
-    if (o?.mode === "manual" && o.package) {
-      return <div className="stack-2"><p className="finding-title">{o.package.title}</p><ol className="finding-steps">{o.package.steps.map((s) => <li key={s}>{s}</li>)}</ol></div>;
-    }
-    if (!canWrite) return null;
-    const live = f.checkId === "schema";
-    if (live && !canFixLive) return <p className="small">{planRequiredMessage("wordpress_fix")}</p>;
-    if (live && !conn) return <p className="small">Connect WordPress below to apply this fix directly, or <button type="button" className="btn-link" onClick={() => fix(f, true)}>show me how to fix this</button>.</p>;
-    return (
-      <button type="button" className={live ? "btn" : "btn btn-quiet"} disabled={busy === f.id} onClick={() => live ? review(f) : fix(f, true)}>
-        {busy === f.id ? "Working…" : live ? "Review fix for my WordPress site" : "Show me how to fix this"}
-      </button>
-    );
+    if (!canWrite || f.passed) return null;
+    const steps = o?.mode === "manual" ? o.package : null;
+    return <div className="stack-2">
+      {steps && <><p className="finding-title">{steps.title}</p><ol className="finding-steps">{steps.steps.map(step => <li key={step}>{step}</li>)}</ol></>}
+      <div className="actions">
+        {steps
+          ? <button type="button" className="btn btn-quiet" disabled={busy === "run"} onClick={() => void run()}>Recheck my website</button>
+          : <button type="button" className="btn btn-quiet" disabled={busy === f.id} onClick={() => void fix(f, true)}>Show manual steps</button>}
+        {canFixLive && f.checkId === "schema" && <button type="button" className="btn" onClick={() => {
+          if (conn) { void review(f); return; }
+          setPendingFinding(f); setWp(w => ({ ...w, siteUrl: website ?? "" })); setShowConnection(true);
+          document.getElementById("wordpress")?.scrollIntoView();
+        }}>Apply with WordPress</button>}
+      </div>
+    </div>;
   }
 
   return (
     <>
-      <JourneySteps current={conn ? 4 : 3} />
+      <JourneySteps current={open ? 4 : 3} />
       <PageHead title="Your website">Check your website, see what needs attention, and fix it.</PageHead>
       <Message text={msg} />
       <Message text={ok} tone="ok" />
@@ -167,6 +196,8 @@ function Audits({ me }: { me: Me }) {
         </Section>
       )}
 
+      {meHas(me, "full_report") && <FullReport key={website} me={me} website={website} connectedSite={conn?.siteUrl} />}
+
       {open && (
         <Section title="Results" id="results">
           <div className="report-export"><p className="small">Share this snapshot and a prioritized action plan with your team.</p><button type="button" className="btn btn-quiet" disabled={busy === "print"} onClick={() => void printAudit()}>{busy === "print" ? "Preparing summary…" : "Print / Save summary as PDF"}</button></div>
@@ -188,15 +219,22 @@ function Audits({ me }: { me: Me }) {
               layout="columns"
             />
           </div>
+          {(() => {
+            // The funder trust check, compared with the check before this one (tracked month to month).
+            const index = audits.findIndex((a) => a.id === open.audit.id);
+            const signals = audits[index]?.funderTrust ?? open.audit.funderTrust;
+            const previous = audits.slice(index + 1).find((a) => a.funderTrust)?.funderTrust ?? null;
+            return signals ? <FunderTrust signals={signals} previous={previous} level={3} /> : null;
+          })()}
         </Section>
       )}
 
-      {hasFeature(me.plan, "research_report") && <ResearchReports me={me} />}
+      {!meHas(me, "full_report") && <FullReport me={me} website={website} />}
+      {meHas(me, "full_report") && <ResearchReports me={me} />}
 
       <Section title="Website change history" id="changes">
         {changes.length === 0 ? <p className="muted">Approved changes and their verification outcomes appear here.</p> : <ul className="rows">{changes.map((change) => <li key={change.id} style={{ flexWrap: "wrap" }}><div className="row-main"><p>{change.status.replaceAll("_", " ")} · {when(change.createdAt)}</p><p className="small">{change.payload?.siteUrl ?? "Website change"} · {change.detail}</p></div>{canWrite && ["verified", "applied_unverified"].includes(change.status) && <button className="btn-link" onClick={() => { if (window.confirm(`Restore the previous Sector-managed schema on ${change.payload?.siteUrl}?`)) void guard(async () => { await api(`/remediations/${change.id}/restore`, { method: "POST", body: { confirm: true } }); setOk("Previous plugin value restored. Check the public page after refreshing cache."); await load(); }); }}>Restore previous schema</button>}</li>)}</ul>}
       </Section>
-      <FullReport me={me} website={website} />
 
       <Section title="History" id="history">
         {audits.length === 0 ? <p className="muted">No audits yet.</p> : (
@@ -211,7 +249,7 @@ function Audits({ me }: { me: Me }) {
         )}
       </Section>
 
-      <Section title="WordPress connection" id="wordpress">
+      {(conn || showConnection) && <Section title="WordPress connection" id="wordpress">
         <div className="card">
           <div className="card-head">
             <p className="finding-title" style={{ overflowWrap: "anywhere" }}>{conn?.siteUrl ?? website ?? "No website saved"}</p>
@@ -228,18 +266,27 @@ function Audits({ me }: { me: Me }) {
           {canWrite && canFixLive && (
             <form style={{ marginTop: "var(--s-5)", maxWidth: 480 }} onSubmit={(e) => { e.preventDefault(); void connect(); }}>
               <p className="small prose" style={{ marginBottom: "var(--s-4)" }}>
-                Install the SEctOr Companion plugin on your site first. In WordPress, open Users, then Profile, then
-                Application Passwords, and create one named SEctOr. Your password is stored encrypted and never shown again.
+                <a href="/sector-companion.zip" download>Download SEctOr Companion</a>. In WordPress, open Plugins, then Add Plugin, then Upload Plugin, upload the ZIP and activate it. Then add a new user
+                with the SEctOr Connector role, sign in as that user, open Users, then Profile, then Application Passwords,
+                and create one named SEctOr. Do not use an administrator account. Your password is stored encrypted and never shown again.
               </p>
               <Field label="Site address"><input className="input" inputMode="url" value={wp.siteUrl} onChange={(e) => setWp({ ...wp, siteUrl: e.target.value })} required /></Field>
               <Field label="WordPress username"><input className="input" autoComplete="off" value={wp.username} onChange={(e) => setWp({ ...wp, username: e.target.value })} required /></Field>
+              <Message text={connectionError} />
               <Field label="Application password"><input className="input" type="password" autoComplete="off" value={wp.applicationPassword} onChange={(e) => setWp({ ...wp, applicationPassword: e.target.value })} required /></Field>
               <div className="actions"><button type="submit" className="btn" disabled={busy === "connect"}>{busy === "connect" ? "Checking connection…" : conn ? "Reconnect WordPress" : "Connect WordPress"}</button></div>
               <p className="small" style={{ marginTop: "var(--s-3)" }}>Connecting does not apply a fix. You choose the fix from the findings on this page.</p>
             </form>
           )}
+          {canWrite && conn && (
+            <div className="actions" style={{ marginTop: "var(--s-4)" }}>
+              <button type="button" className="btn btn-quiet" onClick={() => void disconnect()} disabled={busy === "disconnect"}>
+                {busy === "disconnect" ? "Disconnecting…" : "Disconnect WordPress"}
+              </button>
+            </div>
+          )}
         </div>
-      </Section>
+      </Section>}
       {printSummary && <AuditPrintSummary organizationName={me.organizationName} {...printSummary} />}
     </>
   );

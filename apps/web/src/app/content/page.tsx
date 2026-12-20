@@ -1,7 +1,6 @@
 ﻿"use client";
-import { hasFeature } from "@sector/shared/plans";
-import { AppShell, PlanLocked } from "../../lib/ui";
+import { AppShell, PlanLocked, meHas } from "../../lib/ui";
 import { ContentStudio } from "../../lib/content-studio";
 export default function ContentPage() {
-  return <AppShell>{(me) => hasFeature(me.plan, "content") ? <ContentStudio me={me} /> : <PlanLocked feature="content" title="Content Studio" />}</AppShell>;
+  return <AppShell>{(me) => (meHas(me, "social_posts") || meHas(me, "email_campaigns")) ? <ContentStudio me={me} /> : <PlanLocked feature="social_posts" title="Content Studio" />}</AppShell>;
 }

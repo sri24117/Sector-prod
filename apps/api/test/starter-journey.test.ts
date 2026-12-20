@@ -57,13 +57,13 @@ describe("Starter journey, end to end", () => {
   });
 
   it("3. they request Starter; nothing unlocks until operations records the payment", async () => {
-    const req = await call("POST", "/plan-requests", { organizationName: "Journey NGO", contactName: "Owner", email: EMAIL, plan: "starter", billingCycle: "one_time" });
+    const req = await call("POST", "/plan-requests", { organizationName: "Journey NGO", contactName: "Owner", email: EMAIL, plan: "starter", billingCycle: "monthly" });
     expect(req.statusCode).toBe(202);
     const [row] = await rawDb.select().from(schema.planRequests).where(and(eq(schema.planRequests.email, EMAIL), eq(schema.planRequests.plan, "starter")));
     const now = new Date();
     await transitionPlanRequest({ requestId: row!.id, action: "contacted", now });
     const invoice = await transitionPlanRequest({ requestId: row!.id, action: "invoiced", organizationId: orgId, now });
-    expect(invoice.invoiceSubtotal).toBe(1999);
+    expect(invoice.invoiceSubtotal).toBe(1499);
     expect((await call("GET", "/organization/plan")).json().plan).toBe("free");
     await transitionPlanRequest({ requestId: row!.id, action: "paid", now });
     await transitionPlanRequest({ requestId: row!.id, action: "activated", now });

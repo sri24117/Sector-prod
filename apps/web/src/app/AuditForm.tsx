@@ -11,11 +11,14 @@ import Link from "next/link";
 // shown on the signed-in result instead of here.
 
 import { useState } from "react";
-import { AuditMap, AuditSummary, JourneySteps, Message, RenderCaveat, when, type FindingLike } from "../lib/ui";
+import { AuditMap, AuditSummary, FunderTrust, JourneySteps, Message, RenderCaveat, when, type FindingLike, type TrustSignalLike } from "../lib/ui";
 import { track } from "../lib/api";
 
 // speed is informational and not part of the score; older API builds may omit it.
-interface AuditResult { url: string; score: number; runAt: string; checks: FindingLike[]; speed?: { responseMs: number; slow: boolean; detail: string } }
+interface AuditResult { url: string; score: number; runAt: string; checks: FindingLike[]; speed?: { responseMs: number; slow: boolean; detail: string }; funderTrust?: TrustSignalLike[] }
+
+/** The free Visibility Check shows at most five fixes, biggest first (pricing handoff, section 4). */
+const TOP_FIXES = 5;
 type State =
   | { status: "idle" }
   | { status: "loading" }
@@ -59,12 +62,12 @@ export default function AuditForm() {
     if (failing.some((c) => c.checkId === "schema")) return {
       title: "We can fix the biggest one for you",
       body: "On Starter, SEctOr adds your organization's details to your WordPress site in the standard format search engines read, then checks it worked. You also get the full report on up to 20 pages, with a to-do list for everything else.",
-      cta: "Start with Starter · ₹1,999 + GST once",
+      cta: "Start with Starter",
     };
     if (failing.length) return {
       title: `See everything behind ${failing.length === 1 ? "this result" : `these ${failing.length} results`}`,
       body: "The full report checks up to 20 of your pages for search, speed, accessibility and sharing, and gives you a plain to-do list with who should do each fix and how long it takes.",
-      cta: "Get the full report · ₹1,999 + GST once",
+      cta: "Start with Starter",
     };
     return {
       title: "Your homepage passes every check",
@@ -101,6 +104,8 @@ export default function AuditForm() {
         {state.status === "done" && (() => {
           const { result } = state;
           const failing = result.checks.filter((c) => !c.passed);
+          const topFixes = [...failing].sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0)).slice(0, TOP_FIXES);
+          const shown = [...topFixes, ...result.checks.filter((c) => c.passed)];
           return (
             <div className="audit-result" style={{ marginTop: "var(--s-7)" }}>
               <AuditSummary
@@ -120,8 +125,11 @@ export default function AuditForm() {
               <RenderCaveat />
 
               <div style={{ marginTop: "var(--s-6)" }}>
-                <AuditMap items={result.checks} fix={() => fixLink(result)} />
+                {topFixes.length > 0 && <h2 className="insight-title">Your top {topFixes.length} {topFixes.length === 1 ? "fix" : "fixes"}</h2>}
+                <AuditMap items={shown} fix={() => fixLink(result)} />
               </div>
+
+              {result.funderTrust && <FunderTrust signals={result.funderTrust} />}
 
               {(() => { const step = nextStep(result); return (
                 <section className="card" aria-labelledby="next-step-h" style={{ marginTop: "var(--s-6)" }}>

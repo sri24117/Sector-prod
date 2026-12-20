@@ -10,11 +10,7 @@ import {
   type PackFile,
   type DeliveryMode,
 } from "@sector/shared/content-packs";
-import {
-  CONTENT_ALLOWANCE,
-  monthStartIst,
-  normalizePlan,
-} from "@sector/shared/plans";
+import { allowanceFor } from "./content.js";
 import { authenticate, requireRole } from "../auth/middleware.js";
 import { requireFeature } from "../auth/plan.js";
 import {
@@ -232,7 +228,7 @@ export async function registerContentPackRoutes(app: FastifyInstance) {
             "Monthly packs are an organization pilot. Ask your coordinator to enable access.",
         });
   };
-  const read = [authenticate, requireFeature("content"), pilot];
+  const read = [authenticate, requireFeature("social_posts"), pilot];
   const write = [...read, requireRole(["owner", "staff"])];
   const owner = [...read, requireRole(["owner"])];
   const handle =
@@ -511,22 +507,24 @@ export async function registerContentPackRoutes(app: FastifyInstance) {
           noBeneficiaryIdentified: _declaration,
           ...fields
         } = data;
+        const kind = PACK_SLOTS.find((s) => s.key === item.slotKey)!.kind;
+        const limit = await allowanceFor(org, kind);
         const asset = await repo.createAsset(
           {
             ...fields,
-            kind: PACK_SLOTS.find((s) => s.key === item.slotKey)!.kind,
+            kind,
             createdBy: req.auth!.userId,
             status: "draft",
             model: "manual",
           },
-          CONTENT_ALLOWANCE[normalizePlan(org.plan)],
-          monthStartIst(),
+          limit.allowance,
+          limit.since,
         );
         if (!asset)
           throw new PackError(
             429,
             "content_allowance_reached",
-            "Your monthly content allowance has been reached.",
+            limit.reached.message,
           );
         await repo.updateItem(item.id, {
           sourceAssetId: asset.id,

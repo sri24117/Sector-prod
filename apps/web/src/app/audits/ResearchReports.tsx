@@ -99,7 +99,7 @@ export function ResearchReports({ me }: { me: Me }) {
     },
     (e: ApiError) => {
       if (e.body?.error === "plan_required") {
-        setMsg(planRequiredMessage("research_report"));
+        setMsg(planRequiredMessage("full_report"));
         return true;
       }
       if (e.body?.error === "site_not_verified") {
