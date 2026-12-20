@@ -90,6 +90,9 @@ export function scopedDb(organizationId: string) {
     },
 
     organizationProfile: {
+      // The one profile field the worker's login may read.
+      websiteUrl: () => rawDb.select({ websiteUrl: schema.organizationProfiles.websiteUrl }).from(schema.organizationProfiles)
+        .where(eq(schema.organizationProfiles.organizationId, organizationId)).then((r) => r[0]?.websiteUrl ?? null),
       save: (name: string | undefined, fields: Partial<Omit<typeof schema.organizationProfiles.$inferInsert, "id" | "organizationId">>) => rawDb.transaction(async (tx) => {
         if (name !== undefined) {
           await tx.update(schema.organizations).set({ name, updatedAt: new Date() }).where(eq(schema.organizations.id, organizationId));
@@ -424,6 +427,9 @@ export function scopedDb(organizationId: string) {
         .where(and(eq(schema.payments.providerOrderId, orderId), eq(schema.payments.organizationId, organizationId))).then((r) => r[0] ?? null),
     },
     reports: {
+      // What counts towards a plan's total: every report that did not fail.
+      countUsed: () => rawDb.select({ id: schema.reports.id }).from(schema.reports)
+        .where(and(eq(schema.reports.organizationId, organizationId), ne(schema.reports.status, "failed"))).then((r) => r.length),
       admit: (data: { siteUrl: string; createdBy: string }, dailyLimit: number, totalLimit: number | null = null) => rawDb.transaction(async (tx) => {
         await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
         await failInterruptedReports(tx, organizationId); // otherwise they would use up the plan's allowance

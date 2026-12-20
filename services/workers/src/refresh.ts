@@ -30,10 +30,10 @@ export async function runMonthlyRefresh(now = new Date(), audit: typeof runAudit
     const planLimits = limits[normalizePlan(planInForce(org, now).plan)]!;
     if (planLimits.scoreRefresh !== "monthly") continue;
     const db = scopedDb(org.id);
-    const [profile, last] = await Promise.all([db.organizationProfile.get(), db.audits.latest()]);
-    if (!profile?.websiteUrl || !dueForRefresh(planLimits, last?.createdAt ?? null, org.billingAnchorAt, now)) continue;
+    const [websiteUrl, last] = await Promise.all([db.organizationProfile.websiteUrl(), db.audits.latest()]);
+    if (!websiteUrl || !dueForRefresh(planLimits, last?.createdAt ?? null, org.billingAnchorAt, now)) continue;
     try {
-      const result = await audit(profile.websiteUrl, { signal: AbortSignal.timeout(30_000) });
+      const result = await audit(websiteUrl, { signal: AbortSignal.timeout(30_000) });
       await db.audits.create({ url: result.url, score: result.score, runAt: new Date(result.runAt), checks: result.checks, funderTrust: result.funderTrust });
       refreshed++;
     } catch (err) {
