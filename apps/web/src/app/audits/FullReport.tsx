@@ -23,12 +23,17 @@ export function FullReport({ me, website, connectedSite }: { me: Me; website: st
   const [ver, setVer] = useState<Verification | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [busy, setBusy] = useState<"check" | "create" | null>(null);
+  const [quota, setQuota] = useState<{ fullReportAllowance: number | null; fullReportsUsed: number } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
   const guard = useGuard((m) => { setMsg(m); if (m) setOk(null); });
 
-  const loadReports = useCallback(async () => setReports(await api<Report[]>("/reports")), []);
+  const loadReports = useCallback(async () => {
+    const [next, plan] = await Promise.all([api<Report[]>("/reports"), api<{ fullReportAllowance: number | null; fullReportsUsed: number }>("/organization/plan")]);
+    setReports(next); setQuota(plan);
+  }, []);
+  const total = quota?.fullReportAllowance ?? null, left = total === null ? null : Math.max(0, total - quota!.fullReportsUsed);
 
   useEffect(() => {
     if (!paid || !website) return;
@@ -144,12 +149,14 @@ export function FullReport({ me, website, connectedSite }: { me: Me; website: st
           {latest && !working && <LatestReportCard report={latest} />}
           {canWrite && !working && (
             <div className="actions">
-              <button type="button" className={latest ? "btn btn-quiet" : "btn"} disabled={busy === "create"} onClick={() => void create()}>
+              <button type="button" className={latest ? "btn btn-quiet" : "btn"} disabled={busy === "create" || left === 0} onClick={() => void create()}>
                 {busy === "create" ? "Starting…" : latest ? "Create a new report" : "Create your first full report"}
               </button>
-              <span className="small">Takes about 2 to 4 minutes. Up to 10 a day.</span>
+              <span className="small">{left === 0 ? `You have used all ${total} full reports in your plan. ` : left !== null ? `${left} of ${total} full reports left in your plan. ` : ""}{left !== 0 && "Takes about 2 to 4 minutes."}</span>
+              {left === 0 && <button type="button" className="btn" onClick={() => setRequesting(true)}>Ask about Growth</button>}
             </div>
           )}
+          {requesting && <PlanRequestModal plan="growth" onClose={() => setRequesting(false)} initialOrgName={me.organizationName} initialUserName={me.name} initialEmail={me.email} />}
           {earlier.length > 0 && (
             <>
               <p className="small insights-passed-label">Earlier reports</p>

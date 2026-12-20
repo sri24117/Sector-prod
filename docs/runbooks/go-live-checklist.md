@@ -1,81 +1,36 @@
-# Free and Starter: live NGO launch checklist
+# Launch checklist
 
-This is the single launch checklist for Free and the one-time Starter offer
-(Rs 1,999 + GST, `packages/shared/src/plans.ts`). Updated 2026-12-19. It
-separates software that is complete from work that requires a real account,
-credential, website, legal decision, or human verification. Content, calendar,
-team and research items below belong to Growth and above.
+The single checklist for letting real organizations use SEctOr. Rewritten 20 December 2026. Prices and
+limits live in `packages/shared/src/plans.ts` and the `plan_configs` table, not here.
 
-## 1. Product scope (code complete)
+## 1. Let the server check itself
 
-- [x] First-party email/password authentication, secure server-side sessions,
-      password reset tokens, roles, and tenant isolation.
-- [x] Resend adapter for password-reset and plan-request email. Missing email
-      credentials do not lose a persisted request.
-- [x] One shared price source (`plans.ts`): Starter Rs 1,999 once; Growth
-      Rs 5,999/month or Rs 53,999/year; all plus GST.
-- [x] The pricing and signed-in plan forms create a persisted manual-invoice
-      request instead of displaying a fake success state.
-- [x] Ops lifecycle for each request: `requested -> contacted -> invoiced ->
-      paid -> activated`, with a security event when the plan is activated.
-- [x] Paid full-site report: own-site verification, deep crawl queue, HTML/PDF
-      result, report isolation, and unlimited reports at the plan gate.
-- [x] WordPress remediation: Application Password connection, encrypted
-      credentials, exact-site checks, review, compare-and-swap apply, re-crawl
-      verification, history, and restore.
-- [x] Content: brand voice, beneficiary consent records, manual drafts, human
-      approval, export, and the 15-piece monthly Growth allowance.
-- [x] Calendar: manual entries plus a reviewed one-month suggested plan. A
-      three-month plan unlocks after eight exports. It never claims to publish.
-- [x] Team invitations with three total Growth seats, atomic seat reservations,
-      renewable expired links, and safe rejection of unsupported multi-org accounts.
-- [x] Campaign packs and public website peer comparison. Four-pillar research
-      scan requests remain unavailable until processing is deployed; existing
-      released research reports remain readable.
-- [x] Pilot telemetry: finished reports, content created/approved/exported,
-      calendar use, verified fixes, seven-day activity, seven-day outcome North
-      Star, and paid Starter activation.
+```sh
+docker compose run --rm api npm run release-check
+```
 
-Direct social publishing is not part of Starter. AI generation remains off for
-the first pilot; manual drafting is a complete fallback and needs no model key.
+It reads the server's own settings and lists what to **fix first** and what to **note**: legal drafts,
+addresses, passwords, the worker's restricted login, email, migrations, payments and AI. Don't go
+live while it exits with an error. It can't test anything in sections 4 to 7.
 
-## 2. Configure the environment (needs your values)
+## 2. Settings (needs your values)
 
-- [ ] Copy `.env.example` to the production secret store. Never commit `.env`.
-- [ ] Set `DATABASE_URL`, `POSTGRES_PASSWORD`, `REDIS_URL`, `APP_URL`,
-      `API_URL`, `NEXT_PUBLIC_API_URL`, `SESSION_SECRET`, and `JWT_SECRET`.
-- [ ] Generate `CREDENTIAL_ENCRYPTION_KEY` once, store it outside the server,
-      and include it in the disaster-recovery record. Losing it makes saved
-      WordPress connections unreadable.
-- [ ] Verify a sending domain in Resend; set `RESEND_API_KEY`, `EMAIL_FROM`,
-      `EMAIL_REPLY_TO`, and `PLAN_REQUEST_NOTIFY_TO`.
-- [ ] Leave `ALLOW_PRIVATE_TARGETS` unset in production.
-- [ ] Keep `LLM_PROVIDER`, `ANTHROPIC_API_KEY`, and `LLM_MODEL` unset for pilot
-      one. Enable them only after the content quality and privacy gate passes.
-- [ ] Decide whether Browserless is required for the first NGOs' JavaScript-heavy
-      sites; set its URL and token only if it is used.
+- [ ] Copy `.env.example` to the server as `.env`. Never commit it.
+- [ ] Set the addresses, `POSTGRES_PASSWORD`, `DATABASE_URL`, `WORKER_DATABASE_URL` (a different user
+      and password) and `REDIS_URL`.
+- [ ] Generate `CREDENTIAL_ENCRYPTION_KEY` once and keep a copy outside the server. Losing it makes saved
+      WordPress and email tool connections unreadable.
+- [ ] Verify a sending domain in Resend. Set `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO` and
+      `PLAN_REQUEST_NOTIFY_TO`.
+- [ ] Turn on AI writing before selling Growth or Pro: both promise AI-drafted posts. First run the safety
+      check, `pnpm --filter @sector/api ai-eval`, and read twenty real drafts.
 
 ## 3. Database and deployment
 
-- [ ] Take a database backup before deployment.
-- [ ] Apply every committed migration in `packages/db/drizzle/`:
-      `pnpm db:migrate` locally or
-      `docker compose run --rm api npm run migrate` on the server.
-- [ ] Run `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm build` against
-      the exact release commit.
-      On managed Windows environments, run browser and local-network integration
-      checks with process/network access. A restricted renderer can hang at
-      `browser.newPage()`; rerun with the execution sandbox's permission rather
-      than disabling Chromium's renderer sandbox or weakening egress assertions.
-- [ ] Deploy API, web, worker, Postgres, and Redis using the deployment runbook.
-- [ ] Confirm `/health/ready` returns 200. A 503 names any missing migration;
-      do not finish the deploy until it is 200.
-- [ ] Confirm the end-to-end Starter journey test passed in CI for this commit
-      (`apps/api/test/starter-journey.test.ts`: free audit through WordPress
-      restore, plus another organization seeing none of it).
-- [ ] Create external uptime alerts for web and API.
-- [ ] Confirm nightly database backups, off-server copy, retention, and one
-      restore drill. A backup that has not been restored is not proven.
+- [ ] Follow `docs/runbooks/deployment-runbook.md`. `/health/ready` must answer 200.
+- [ ] Set up outside uptime alerts for the web app and the API.
+- [ ] Prove a backup restores: `docker compose exec backup /bin/sh /backup.sh --verify`.
+- [ ] Copy backups off the server every day (`docs/runbooks/uptime-and-backups.md`).
 
 ## 4. Real-world acceptance tests (cannot be proved by local tests)
 
@@ -88,8 +43,11 @@ the first pilot; manual drafting is a complete fallback and needs no model key.
       data (it must not be offered the structured-data fix).
 - [ ] On one site you control, verify ownership and complete a paid full-site
       report; inspect the HTML and downloaded PDF.
-- [ ] In a Growth test organization, create 15 pieces and confirm the 16th is
-      blocked; confirm the next calendar month resets the allowance.
+- [ ] In a Growth test organization, create 15 posts and confirm the 16th is blocked.
+- [ ] In a Pro test organization, make a poster, a carousel and a reel with a real logo and photos,
+      approve them, download the files and post one.
+- [ ] Send one approved campaign to a real Mailchimp account and one to Brevo. Check the draft there.
+- [ ] Take one payment in Razorpay test mode, then one small live payment, and refund it.
 - [ ] Test consent: approve and export a beneficiary story, revoke consent, and
       confirm another export is blocked and the calendar shows consent required.
 - [ ] Generate the one-month calendar plan, turn two slots into drafts, approve
@@ -123,8 +81,7 @@ pnpm --filter @sector/api plan-request -- <requestId> activate <organizationId>
       billing cadence, and GST treatment before invoicing.
 - [ ] Never activate from a verbal promise. Reconcile the payment first and
       move the request to `paid`.
-- [ ] After activation, sign in as the NGO and confirm Starter gates open while
-      Max-only Ad Grants remains locked.
+- [ ] After activation, sign in as the NGO and confirm its plan's tools open and higher ones stay locked.
 - [ ] Run `pnpm --filter @sector/api funnel -- 7` weekly and record the outcome
       North Star, not only signups.
 
@@ -170,9 +127,7 @@ Prerequisite: payment confirmed by bank transfer or Razorpay dashboard.
 - [ ] Expand to NGOs two through five one at a time, treating each as a release
       checkpoint.
 
-## Explicitly deferred
+## Not part of this launch
 
-Self-serve Razorpay subscriptions, Clerk migration, direct social publishing,
-image generation, Wix/Webflow/Squarespace remediation, automated grants or CSR
-tender discovery, and enterprise SSO. These do not block a truthful Starter
-pilot and should not delay learning from the first paying NGO.
+Automatic posting, video clips and music in reels, card subscriptions that renew themselves, Wix, Webflow
+and Squarespace fixes, grant discovery and company single sign-on.

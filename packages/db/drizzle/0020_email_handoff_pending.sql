@@ -1,0 +1,2 @@
+ALTER TABLE "email_campaign_handoffs" ALTER COLUMN "external_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "email_campaign_handoffs" ADD COLUMN "attempted_at" timestamp with time zone DEFAULT now() NOT NULL;

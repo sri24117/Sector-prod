@@ -16,6 +16,8 @@ import { missingConsent } from "../content/consent.js";
 
 interface StoredEmailTool { provider: EmailToolProvider; apiKey: string; audienceId: string | null }
 const ROW = "email_tool";
+/** Longer than one attempt can take, and time for a new draft to show up in the provider's list. */
+const CONFIRM_WAIT_MS = 2 * 60_000;
 const HOME: Record<EmailToolProvider, string> = { mailchimp: "https://mailchimp.com", brevo: "https://www.brevo.com" };
 
 export async function registerEmailCampaignRoutes(app: FastifyInstance, gatewayOverride?: (provider: EmailToolProvider) => EmailToolGateway): Promise<void> {
@@ -92,16 +94,36 @@ export async function registerEmailCampaignRoutes(app: FastifyInstance, gatewayO
     if (!tool) return reply.status(409).send({ error: "not_connected", message: "Connect your email tool first." });
     if (!tool.audienceId) return reply.status(409).send({ error: "list_required", message: "Choose the mailing list for your campaigns first." });
     const org = await db.organization.get();
-    const lines = asset.body.trim().split("\n");
-    try {
-      const result = await db.emailCampaignHandoffs.createOnce({ contentAssetId: asset.id, revision: asset.revision, provider: tool.provider, createdBy: auth.userId }, () =>
-        gateway(tool.provider).createDraft(tool, {
-          audienceId: tool.audienceId!, subject: asset.title, title: `${asset.title} (SEctOr, version ${asset.revision})`,
-          previewText: (lines[0] ?? "").slice(0, 140), html: emailHtml(asset.body), text: asset.body, fromName: org?.name ?? "SEctOr",
-        }));
-      await logSecurityEvent({ organizationId: auth.organizationId, userId: auth.userId, action: "email_draft_created", result: "success", detail: `${asset.id}:${asset.revision}:${tool.provider}` });
-      return reply.status(result.duplicate ? 200 : 201).send({ provider: tool.provider, providerName: EMAIL_TOOL_NAMES[tool.provider], campaignId: result.handoff.externalId, duplicate: result.duplicate });
-    } catch (err) { const e = providerError(err); return reply.status(e.status).send(e.body); }
+    const lines = asset.body.trim().split("\n"), name = EMAIL_TOOL_NAMES[tool.provider];
+    const { state, handoff } = await db.emailCampaignHandoffs.claim({ contentAssetId: asset.id, revision: asset.revision, provider: tool.provider, createdBy: auth.userId }, CONFIRM_WAIT_MS);
+    const answer = (status: 200 | 201, campaignId: string | null, duplicate: boolean, recovered = false) => reply.status(status).send({ provider: tool.provider, providerName: name, campaignId, duplicate, recovered });
+    if (state === "done") return answer(200, handoff.externalId, true);
+    if (state === "wait") return reply.status(409).send({ error: "email_draft_in_progress", message: `SEctOr is still confirming this draft with ${name}. Wait two minutes, then try again.` });
+
+    // The reference makes the title unique, so a later search can't pick up a different campaign.
+    const draft = {
+      audienceId: tool.audienceId, subject: asset.title, title: `${asset.title} (SEctOr ${handoff.id.slice(0, 8)}, version ${asset.revision})`,
+      previewText: (lines[0] ?? "").slice(0, 140), html: emailHtml(asset.body), text: asset.body, fromName: org?.name ?? "SEctOr",
+    };
+    const unconfirmed = () => reply.status(502).send({ error: "email_draft_unconfirmed", message: `${name} did not confirm the draft, so it may or may not be there. Wait two minutes, then try again. SEctOr will look for it before making another.` });
+    let campaignId: string | null = null, recovered = false;
+    if (state === "check") {
+      // If the search fails the handoff stays open, so nothing is created on a guess.
+      try { campaignId = await gateway(tool.provider).findDraft(tool, draft, new Date(handoff.createdAt.getTime() - 60 * 60_000)); recovered = campaignId !== null; }
+      catch (err) { req.log.error({ err }, "email draft search failed"); return unconfirmed(); }
+    }
+    if (!campaignId) {
+      try { campaignId = await gateway(tool.provider).createDraft(tool, draft); }
+      catch (err) {
+        if (!(err instanceof EmailToolError) || err.mayExist) { req.log.error({ err }, "email draft not confirmed"); return unconfirmed(); }
+        await db.emailCampaignHandoffs.release(handoff.id);
+        const e = providerError(err); return reply.status(e.status).send(e.body);
+      }
+    }
+    try { await db.emailCampaignHandoffs.confirm(handoff.id, campaignId); }
+    catch (err) { req.log.error({ err }, "email draft id not saved"); return unconfirmed(); }
+    await logSecurityEvent({ organizationId: auth.organizationId, userId: auth.userId, action: recovered ? "email_draft_recovered" : "email_draft_created", result: "success", detail: `${asset.id}:${asset.revision}:${tool.provider}` });
+    return answer(recovered ? 200 : 201, campaignId, recovered, recovered);
   });
 
   app.get("/content/:id/email-drafts", { preHandler: read }, async (req) =>

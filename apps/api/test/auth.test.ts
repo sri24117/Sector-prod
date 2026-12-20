@@ -68,7 +68,8 @@ describe("POST /auth/signup", () => {
       },
     });
     expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe("email_taken");
+    expect(res.json()).toMatchObject({ error: "signup_unavailable" });
+    expect(res.body).not.toMatch(/already exists|email_taken|owner@test-ngo/);
   });
 
   it("rejects a too-short password with 400 before touching the database", async () => {

@@ -1,4 +1,4 @@
-import { scopedDb } from "@sector/db";
+import { describeError, scopedDb } from "@sector/db";
 import { startGuardedProxy } from "./proxy.js";
 import { gatherSiteData } from "./gather.js";
 import { launchBrowser, renderPdf } from "./collect.js";
@@ -70,7 +70,7 @@ export async function runReportJob(job: { reportId: string; organizationId: stri
       ? "Your site took too long to check. Try again later, or contact SEctOr if it keeps happening."
       : err instanceof Error && /homepage/i.test(err.message) ? err.message
       : "We could not finish this report. Check your website is online, then try again.";
-    console.error(`report ${job.reportId} failed:`, err instanceof Error ? err.message : err);
+    console.error(`report ${job.reportId} failed:`, describeError(err));
     await db.reports.update(job.reportId, { status: "failed", error: msg, finishedAt: new Date() });
   } finally {
     clearTimeout(timer);

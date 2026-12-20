@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  DEFAULT_PLAN_CONFIGS, PLANS, SETTABLE_PLANS, billingPeriodEnd, billingPeriodStart, hasFeature, isPlanBillingCycle,
+  DEFAULT_PLAN_CONFIGS, PLANS, plansFromResponse, SETTABLE_PLANS, billingPeriodEnd, billingPeriodStart, hasFeature, isPlanBillingCycle,
   limitReachedMessage, lowestPlanWith, normalizePlan, parsePlanLimits, planPrice, planRequiredMessage, type Feature,
 } from "../src/plans.js";
 
@@ -69,6 +69,16 @@ describe("plans", () => {
     // No billing date recorded: the 1st, as before.
     expect(billingPeriodStart(null, new Date("2026-10-15T10:00:00Z")).toISOString()).toBe("2026-09-30T18:30:00.000Z");
     expect(billingPeriodStart(null, new Date("2026-09-30T20:00:00Z")).toISOString()).toBe("2026-09-30T18:30:00.000Z");
+  });
+
+  it("reads live prices, and never fills a gap with a default price", () => {
+    const plans = PLANS.map((p) => ({ ...DEFAULT_PLAN_CONFIGS[p], monthlyPrice: 4_321 }));
+    expect(plansFromResponse({ plans })?.growth.monthlyPrice).toBe(4_321);
+    expect(plansFromResponse({ plans: plans.slice(1) })).toBeNull();
+    for (const bad of [{ monthlyPrice: "4321" }, { annualPrice: -1 }, { monthlyPrice: Number.NaN }, { name: "" }, { limits: {} }]) {
+      expect(plansFromResponse({ plans: plans.map((p) => (p.plan === "growth" ? { ...p, ...bad } : p)) })).toBeNull();
+    }
+    for (const body of [null, {}, { plans: "x" }, { plans: [null] }, { error: "server_error" }]) expect(plansFromResponse(body)).toBeNull();
   });
 
   it("refuses a stored limits row that is incomplete or wrongly typed", () => {

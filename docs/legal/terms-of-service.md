@@ -2,7 +2,7 @@
 
 DRAFT, not legal advice, pending review by a qualified lawyer.
 
-Version: 2026-10-24-draft. Effective date: [[HUMAN DECISION REQUIRED: effective date]]
+Version: 2026-12-20-draft. Effective date: [[HUMAN DECISION REQUIRED: effective date]]
 
 ## 1. Who these terms are between
 
@@ -18,8 +18,11 @@ SEctOr checks how visible an organization's website is to search engines and AI 
 - saved audits and a list of what to fix,
 - fixes applied to a connected WordPress site through the SEctOr companion plugin, plus written steps for fixes we cannot apply,
 - full reports of up to 20 pages of your own website (paid plans),
-- Google Ad Grants compliance alerts (only for organizations where we have turned it on, and only once Google gives us API access),
-- brand voice, consent records and AI-assisted content drafts (only when the AI provider is turned on).
+- brand voice, consent records, content drafts and a content calendar, with AI help when the AI provider is turned on,
+- a Design studio for posters, carousels and short videos (Pro),
+- unsent campaign drafts in your own Mailchimp or Brevo account.
+
+SEctOr never publishes a post or sends an email to your supporters. Someone in your organization does that.
 
 Some features are not available yet. When a feature is not available, the service says so.
 
@@ -36,7 +39,7 @@ SEctOr does not promise any result. In particular, we do not guarantee:
 - higher search rankings or more website visitors,
 - being mentioned or cited by any AI assistant,
 - more donations, volunteers or partnerships,
-- approval for Google Ad Grants, or keeping an Ad Grants account in good standing.
+- approval for any grant or advertising programme.
 
 Google, AI providers and other platforms make their own decisions, which SEctOr does not control.
 
@@ -44,7 +47,7 @@ Google, AI providers and other platforms make their own decisions, which SEctOr 
 
 At signup you may tell us whether your organization is FCRA registered and give your FCRA, PAN, 12A and 80G numbers. These details are **self-declared**. SEctOr does not verify them and does not guarantee that they are correct, current or valid.
 
-We use them only to decide which tools to offer you. Before turning on Ad Grants tools, SEctOr staff may carry out an internal check [[HUMAN DECISION REQUIRED: what document is checked, and by whom]]. That check is only for our own decision about whether to offer the tool. It is not a verification or certification of your FCRA, PAN, 12A or 80G status, and you or anyone else must not rely on it as one.
+We use them in your funder trust check. SEctOr staff may check your FCRA details against a document you send [[HUMAN DECISION REQUIRED: what document is checked, and by whom]]. That is not a verification or certification of your FCRA, PAN, 12A or 80G status, and you or anyone else must not rely on it as one.
 
 You are responsible for keeping these details accurate and for your organization's own legal registrations and filings.
 
@@ -65,8 +68,8 @@ You are responsible for keeping these details accurate and for your organization
 ## 8. Content and beneficiary consent
 
 - You own the content you put into SEctOr and the drafts made for you.
-- AI-assisted drafts can contain mistakes. A person in your organization must read and approve each draft before it is exported. You are responsible for what you publish.
-- If a draft names a beneficiary, it cannot be exported unless your organization has recorded active consent from that person. You are responsible for getting real, informed consent, for recording it truthfully, and for revoking the record if consent is withdrawn. Where a beneficiary is a child, you are responsible for getting verifiable consent from a parent or guardian.
+- AI-assisted drafts and AI pictures can contain mistakes. A person in your organization must read and approve each draft before it is exported. You are responsible for what you publish.
+- If a draft names a beneficiary, it cannot be exported unless your organization has recorded active consent from that person. The same applies to using a photo of a person. You are responsible for getting real, informed consent, for recording it truthfully, and for revoking the record if consent is withdrawn. Where a beneficiary is a child, you are responsible for getting verifiable consent from a parent or guardian.
 - Do not put more personal detail about beneficiaries into SEctOr than the content needs.
 
 ## 9. Acceptable use

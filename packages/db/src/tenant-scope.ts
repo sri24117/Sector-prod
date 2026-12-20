@@ -62,24 +62,37 @@ export function scopedDb(organizationId: string) {
 
     // Drafts of approved email campaigns created in the NGO's own email tool.
     emailCampaignHandoffs: {
-      // Idempotent: under the organization lock, return the existing draft for this version and
-      // provider, or create it once. `create` makes the provider call and returns its campaign id.
-      createOnce: (key: { contentAssetId: string; revision: number; provider: string; createdBy: string }, create: () => Promise<string>) => rawDb.transaction(async (tx) => {
+      // Reserves this version's one draft before the provider is called, under the organization lock.
+      // "done": it exists. "wait": an attempt started moments ago. "check": an earlier attempt never
+      // confirmed, so look for its draft first. "create": nothing has been tried yet.
+      claim: (key: { contentAssetId: string; revision: number; provider: string; createdBy: string }, waitMs: number) => rawDb.transaction(async (tx) => {
         await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
         const [existing] = await tx.select().from(schema.emailCampaignHandoffs).where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), eq(schema.emailCampaignHandoffs.contentAssetId, key.contentAssetId), eq(schema.emailCampaignHandoffs.revision, key.revision), eq(schema.emailCampaignHandoffs.provider, key.provider)));
-        if (existing) return { handoff: existing, duplicate: true };
-        const externalId = await create();
-        const [handoff] = await tx.insert(schema.emailCampaignHandoffs).values({ ...key, externalId, organizationId }).returning();
-        return { handoff: handoff!, duplicate: false };
+        if (!existing) {
+          const [handoff] = await tx.insert(schema.emailCampaignHandoffs).values({ ...key, organizationId }).returning();
+          return { state: "create" as const, handoff: handoff! };
+        }
+        if (existing.externalId) return { state: "done" as const, handoff: existing };
+        if (existing.attemptedAt.getTime() > Date.now() - waitMs) return { state: "wait" as const, handoff: existing };
+        await tx.update(schema.emailCampaignHandoffs).set({ attemptedAt: new Date() }).where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), eq(schema.emailCampaignHandoffs.id, existing.id)));
+        return { state: "check" as const, handoff: existing };
       }),
+      confirm: (handoffId: string, externalId: string) => rawDb.update(schema.emailCampaignHandoffs).set({ externalId })
+        .where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), eq(schema.emailCampaignHandoffs.id, handoffId))),
+      // Only after the provider clearly created nothing.
+      release: (handoffId: string) => rawDb.delete(schema.emailCampaignHandoffs)
+        .where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), eq(schema.emailCampaignHandoffs.id, handoffId), isNull(schema.emailCampaignHandoffs.externalId))),
       countBetween: (from: Date, to: Date) => rawDb.select({ id: schema.emailCampaignHandoffs.id }).from(schema.emailCampaignHandoffs)
-        .where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), gte(schema.emailCampaignHandoffs.createdAt, from), lt(schema.emailCampaignHandoffs.createdAt, to))).then((r) => r.length),
+        .where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), isNotNull(schema.emailCampaignHandoffs.externalId), gte(schema.emailCampaignHandoffs.createdAt, from), lt(schema.emailCampaignHandoffs.createdAt, to))).then((r) => r.length),
       listForAsset: (contentAssetId: string) => rawDb.select().from(schema.emailCampaignHandoffs)
-        .where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), eq(schema.emailCampaignHandoffs.contentAssetId, contentAssetId)))
+        .where(and(eq(schema.emailCampaignHandoffs.organizationId, organizationId), eq(schema.emailCampaignHandoffs.contentAssetId, contentAssetId), isNotNull(schema.emailCampaignHandoffs.externalId)))
         .orderBy(desc(schema.emailCampaignHandoffs.createdAt)),
     },
 
     organizationProfile: {
+      // The one profile field the worker's login may read.
+      websiteUrl: () => rawDb.select({ websiteUrl: schema.organizationProfiles.websiteUrl }).from(schema.organizationProfiles)
+        .where(eq(schema.organizationProfiles.organizationId, organizationId)).then((r) => r[0]?.websiteUrl ?? null),
       save: (name: string | undefined, fields: Partial<Omit<typeof schema.organizationProfiles.$inferInsert, "id" | "organizationId">>) => rawDb.transaction(async (tx) => {
         if (name !== undefined) {
           await tx.update(schema.organizations).set({ name, updatedAt: new Date() }).where(eq(schema.organizations.id, organizationId));
@@ -414,6 +427,9 @@ export function scopedDb(organizationId: string) {
         .where(and(eq(schema.payments.providerOrderId, orderId), eq(schema.payments.organizationId, organizationId))).then((r) => r[0] ?? null),
     },
     reports: {
+      // What counts towards a plan's total: every report that did not fail.
+      countUsed: () => rawDb.select({ id: schema.reports.id }).from(schema.reports)
+        .where(and(eq(schema.reports.organizationId, organizationId), ne(schema.reports.status, "failed"))).then((r) => r.length),
       admit: (data: { siteUrl: string; createdBy: string }, dailyLimit: number, totalLimit: number | null = null) => rawDb.transaction(async (tx) => {
         await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
         await failInterruptedReports(tx, organizationId); // otherwise they would use up the plan's allowance

@@ -11,5 +11,10 @@
 **/.env.*
 !.env.example
 *.rdb
+backups
+*.dump
+tmp
+output
+.playwright-mcp
 *.log
 docs/reference

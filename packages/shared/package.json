@@ -14,10 +14,10 @@
   "devDependencies": {
     "typescript": "^5.6.0",
     "vitest": "^2.1.0",
-    "@types/node": "^20.14.0"
+    "@types/node": "^24.0.0"
   },
   "dependencies": {
-    "undici": "^6.19.0"
+    "undici": "^6.29.2"
   },
   "exports": {
     ".": "./src/index.ts",

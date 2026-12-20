@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rename, rm, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { chromium } from "playwright";
-import { scopedDb } from "@sector/db";
+import { describeError, scopedDb } from "@sector/db";
 import { mediaFile } from "@sector/shared/media-file";
 import { fillSvgTemplate } from "./svg-template.js";
 import { runFfmpeg } from "./ffmpeg.js";
@@ -51,7 +51,7 @@ export async function renderMediaJob(orgId: string, jobId: string) {
     await rename(join(temp,"card." + job.format),path);
     await db.media.update(job.id,"done");
   } catch (err) {
-    console.error("Media render failed", jobId, err instanceof Error ? err.message : "render error");
+    console.error("Media render failed", jobId, describeError(err));
     await db.media.update(job.id, "failed", err instanceof DesignError ? err.message : "Could not render the card. Check that the approved title fits the template and the worker has Chromium and FFmpeg.");
   } finally { if (temp) await rm(temp, {recursive:true,force:true}); }
 }

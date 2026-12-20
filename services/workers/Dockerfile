@@ -1,6 +1,6 @@
 # Debian slim, not Alpine: full reports run Playwright's Chromium and Lighthouse,
 # which need glibc (ADR-0007).
-FROM node:20-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /repo
 RUN corepack enable
 # The workspace install also builds argon2 (used by the API) from source; the toolchain
@@ -12,7 +12,7 @@ RUN pnpm install --frozen-lockfile
 # Production dependencies only; tsx runs the TypeScript workspace packages.
 RUN pnpm --filter @sector/workers deploy --prod /out
 
-FROM node:20-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 WORKDIR /app

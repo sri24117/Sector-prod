@@ -6,7 +6,7 @@ import { api } from "../../lib/api";
 import { PlanReadiness } from "../../lib/plan-readiness";
 import { AppShell, PageHead, Section, Message, useGuard, type Me, Mark, meHas } from "../../lib/ui";
 import { normalizePlan, type Plan, type PlanLimits } from "@sector/shared/plans";
-import { PlanRequestModal, planCards, usePlanConfigs, type PaidPlan } from "../../lib/plans-ui";
+import { PlanRequestModal, formatInr, planCards, PriceNotice, usePlans, type PaidPlan } from "../../lib/plans-ui";
 import { PaymentHistory } from "../../lib/checkout";
 
 interface PlanDetails {
@@ -64,7 +64,7 @@ function UsageMeter({ label, used, allowance, resetsOn, href, canWrite, onMoveUp
 }
 
 function PlanView({ me }: { me: Me }) {
-  const configs = usePlanConfigs();
+  const plans = usePlans(), { configs } = plans;
   const [data, setData] = useState<PlanDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
@@ -86,7 +86,7 @@ function PlanView({ me }: { me: Me }) {
   }, []);
 
   const activePlan = data ? normalizePlan(data.plan) : normalizePlan(me.plan);
-  const cards = planCards(configs);
+  const cards = planCards(plans);
   const card = cards.find((c) => c.id === activePlan)!;
   const resetsOn = data ? formatDate(data.resetDate) : "";
   const canWrite = me.role !== "viewer";
@@ -95,6 +95,7 @@ function PlanView({ me }: { me: Me }) {
     <>
       <PageHead title="My plan & usage">See your plan, this month&apos;s drafts and what each plan includes.</PageHead>
 
+      <PriceNotice plans={plans} />
       <Message text={msg} />
       {msg && <button className="btn btn-quiet" onClick={() => void guard(loadPlan)}>Retry plan details</button>}
       <nav className="plan-section-nav" aria-label="Plan sections"><a href="#current-plan">Current plan</a><a href="#allowance">This month&apos;s drafts</a><a href="#readiness">Workflow readiness</a><a href="#features">Compare plans</a></nav>
@@ -142,7 +143,7 @@ function PlanView({ me }: { me: Me }) {
                 </p>
                 <div style={{ marginTop: "var(--s-4)" }}>
                   <button type="button" className="btn" onClick={() => setModalPlan("growth")}>
-                    Choose {configs.growth.name} (₹{configs.growth.monthlyPrice.toLocaleString("en-IN")} a month + GST)
+                    Choose {configs.growth.name}{plans.prices === "ready" && ` (₹${formatInr(configs.growth.monthlyPrice)} a month + GST)`}
                   </button>
                 </div>
               </div>

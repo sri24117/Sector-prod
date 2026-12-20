@@ -1,6 +1,6 @@
 import { runAudit } from "@sector/crawler";
 import { DEFAULT_WEIGHTS } from "@sector/shared/research-score";
-import { scopedDb } from "@sector/db";
+import { describeError, scopedDb } from "@sector/db";
 import { analyzeResearch } from "./analyze.js";
 import { collectResearchData } from "./collect.js";
 
@@ -43,7 +43,7 @@ export async function runResearchAuditJob(job: { auditId: string; organizationId
       ? "Your site took too long to check. Try again later, or contact SEctOr if it keeps happening."
       : err instanceof Error && /homepage/i.test(err.message) ? err.message
       : "We could not finish this audit. Check your website is online, then try again.";
-    console.error(`research ${job.auditId} failed:`, err instanceof Error ? err.message : err);
+    console.error(`research ${job.auditId} failed:`, describeError(err));
     await db.update(audit.id, { status: "failed", error: msg });
   } finally {
     clearTimeout(timer);

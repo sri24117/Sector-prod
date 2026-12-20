@@ -2,15 +2,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Mark, Wordmark } from "../../lib/ui";
-import { PlanRequestModal, planCards, usePlanConfigs, type PaidPlan } from "../../lib/plans-ui";
+import { PlanRequestModal, planCards, PriceNotice, usePlans, type PaidPlan } from "../../lib/plans-ui";
 
 // Copy: SEctOr Pricing Handoff, section 4 (20 Dec 2026). The Ad Grants estimate and the Ad Grants
 // setup add-on are left out for now; email campaigns name only the tools SEctOr connects today.
 
 export default function PricingPage() {
-  const configs = usePlanConfigs();
+  const plans = usePlans();
   const [selected, setSelected] = useState<{ plan: PaidPlan; sponsored: boolean } | null>(null);
-  const cards = planCards(configs);
+  const cards = planCards(plans);
 
   return (
     <main className="page">
@@ -29,6 +29,7 @@ export default function PricingPage() {
         </p>
       </div>
 
+      <PriceNotice plans={plans} />
       <div className="pricing-grid">
         {cards.map((card) => (
           <article key={card.id} className="pricing-card" data-featured={card.badge ? "" : undefined}>

@@ -5,19 +5,22 @@
 // opens the same invoice request dialog, so the two pages cannot drift apart.
 
 import { useState } from "react";
-import { PlanRequestModal, planCards, usePlanConfigs, type PaidPlan } from "../lib/plans-ui";
+import { PlanRequestModal, formatInr, planCards, PriceNotice, usePlans, type PaidPlan } from "../lib/plans-ui";
 
+/** One sentence, left out entirely until the live price is known. */
 export function StarterPrice() {
-  return usePlanConfigs().starter.monthlyPrice.toLocaleString("en-IN");
+  const { configs, prices } = usePlans();
+  return prices === "ready" ? <>Paid plans start at ₹{formatInr(configs.starter.monthlyPrice)} a month, plus GST. </> : null;
 }
 
 export default function HomePlans() {
-  const configs = usePlanConfigs();
+  const plans = usePlans();
   const [selected, setSelected] = useState<PaidPlan | null>(null);
-  const cards = planCards(configs).filter((card) => card.id !== "free");
+  const cards = planCards(plans).filter((card) => card.id !== "free");
 
   return (
     <>
+      <PriceNotice plans={plans} />
       <div className="home-plans">
         {cards.map((card) => {
           const featured = !!card.badge;

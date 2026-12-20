@@ -84,7 +84,7 @@ export default function HomePage() {
               </p>
               <AuditForm />
               <p className="home-proof">
-                Free, with no signup. We keep only the website address and the time of the audit, to count usage. <a href="/privacy">Privacy</a>. Paid plans start at ₹<StarterPrice /> a month, plus GST. <a href="#pricing">See prices</a>
+                Free, with no signup. We keep only the website address and the time of the audit, to count usage. <a href="/privacy">Privacy</a>. <StarterPrice /><a href="#pricing">See prices</a>
               </p>
             </div>
             <div className="home-hero-art"><HeroMock /></div>
