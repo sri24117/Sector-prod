@@ -19,26 +19,43 @@ export interface EmailToolGateway {
   audiences(credentials: EmailToolCredentials): Promise<EmailAudience[]>;
   /** Creates an unsent draft campaign and returns the provider's campaign id. */
   createDraft(credentials: EmailToolCredentials, draft: EmailCampaignDraft): Promise<string>;
+  /**
+   * Finds a draft an earlier createDraft may have made, by its exact title, and returns its id or null.
+   * Adds the text if the draft was left empty; never replaces text that is there.
+   */
+  findDraft(credentials: EmailToolCredentials, draft: EmailCampaignDraft, since: Date): Promise<string | null>;
 }
 
 export class EmailToolError extends Error {
-  constructor(message: string, readonly status: number) { super(message); this.name = "EmailToolError"; }
+  /** mayExist: the draft might have been created even though the call failed. */
+  constructor(message: string, readonly status: number, readonly mayExist = false) { super(message); this.name = "EmailToolError"; }
 }
 
 type Call = (method: "GET" | "POST" | "PUT", path: string, body?: unknown) => Promise<unknown>;
 
 function caller(base: string, headers: Record<string, string>): Call {
   return async (method, path, body) => {
+    // A timeout or dropped connection becomes an EmailToolError too, so callers see one kind of failure.
     const response = await request(`${base}${path}`, {
       method, maxRedirections: 0, signal: AbortSignal.timeout(15_000),
       headers: { ...headers, accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await response.body.text();
+    }).catch(() => { throw new EmailToolError("Email tool did not answer.", 504); });
+    const text = await response.body.text().catch(() => { throw new EmailToolError("Email tool did not answer.", 504); });
     if (response.statusCode < 200 || response.statusCode >= 300) throw new EmailToolError(`Email tool returned HTTP ${response.statusCode}.`, response.statusCode);
     try { return text ? JSON.parse(text) : {}; } catch { throw new EmailToolError("Email tool returned an unreadable response.", 502); }
   };
 }
+
+/** Runs the call that creates the draft. Only a clear refusal (4xx) proves that nothing was created. */
+async function creating<T>(run: () => Promise<T>): Promise<T> {
+  try { return await run(); }
+  catch (err) {
+    if (err instanceof EmailToolError && err.status < 500) throw err;
+    throw new EmailToolError("Email tool did not confirm the draft.", 502, true);
+  }
+}
+const isBlank = (html: unknown) => typeof html !== "string" || !html.replace(/<[^>]*>/g, "").trim();
 
 /** Mailchimp keys end in their data centre ("…-us21"); only that shape is accepted. */
 export function mailchimpDataCenter(apiKey: string): string | null {
@@ -64,13 +81,26 @@ export function mailchimpGateway(baseOverride?: (dc: string) => string): EmailTo
       const replyTo = typeof list.campaign_defaults?.from_email === "string" ? list.campaign_defaults.from_email : undefined;
       const fromName = typeof list.campaign_defaults?.from_name === "string" && list.campaign_defaults.from_name ? list.campaign_defaults.from_name : draft.fromName;
       const api = call(credentials);
-      const created = await api("POST", "/campaigns", {
+      const created = await creating(() => api("POST", "/campaigns", {
         type: "regular", recipients: { list_id: draft.audienceId },
         settings: { subject_line: draft.subject, preview_text: draft.previewText, title: draft.title, from_name: fromName, ...(replyTo ? { reply_to: replyTo } : {}) },
-      }) as { id?: unknown };
-      if (typeof created.id !== "string") throw new EmailToolError("Mailchimp did not return a campaign id.", 502);
-      await api("PUT", `/campaigns/${encodeURIComponent(created.id)}/content`, { html: draft.html, plain_text: draft.text });
+      })) as { id?: unknown };
+      if (typeof created.id !== "string") throw new EmailToolError("Mailchimp did not return a campaign id.", 502, true);
+      // The campaign exists from here on, so any failure means "look for it", never "make another".
+      try { await api("PUT", `/campaigns/${encodeURIComponent(created.id)}/content`, { html: draft.html, plain_text: draft.text }); }
+      catch { throw new EmailToolError("Mailchimp saved the draft without its text.", 502, true); }
       return created.id;
+    },
+    async findDraft(credentials, draft, since) {
+      const api = call(credentials);
+      const query = new URLSearchParams({ count: "1000", sort_field: "create_time", sort_dir: "DESC", since_create_time: since.toISOString(), fields: "campaigns.id,campaigns.settings.title" });
+      const out = await api("GET", `/campaigns?${query}`) as { campaigns?: { id?: unknown; settings?: { title?: unknown } }[] };
+      const id = (out.campaigns ?? []).find((c) => c.settings?.title === draft.title)?.id;
+      if (typeof id !== "string") return null;
+      const path = `/campaigns/${encodeURIComponent(id)}/content`;
+      const content = await api("GET", path) as { html?: unknown; plain_text?: unknown };
+      if (isBlank(content.html) && isBlank(content.plain_text)) await api("PUT", path, { html: draft.html, plain_text: draft.text });
+      return id;
     },
   };
 }
@@ -90,12 +120,24 @@ export function brevoGateway(base = "https://api.brevo.com/v3"): EmailToolGatewa
       const listId = Number(draft.audienceId);
       if (!Number.isInteger(listId)) throw new EmailToolError("The chosen Brevo list is not valid.", 409);
       // No scheduledAt: Brevo keeps the campaign as a draft until the NGO sends or schedules it.
-      const created = await api("POST", "/emailCampaigns", {
+      const created = await creating(() => api("POST", "/emailCampaigns", {
         name: draft.title, subject: draft.subject, previewText: draft.previewText, sender: { id: sender.id },
         htmlContent: draft.html, recipients: { listIds: [listId] },
-      }) as { id?: unknown };
-      if (typeof created.id !== "number" && typeof created.id !== "string") throw new EmailToolError("Brevo did not return a campaign id.", 502);
+      })) as { id?: unknown };
+      if (typeof created.id !== "number" && typeof created.id !== "string") throw new EmailToolError("Brevo did not return a campaign id.", 502, true);
       return String(created.id);
+    },
+    async findDraft(credentials, draft, since) {
+      // Newest first, 50 a page, until the page reaches campaigns older than the first attempt.
+      for (let offset = 0; offset < 500; offset += 50) {
+        const out = await call(credentials)("GET", `/emailCampaigns?limit=50&offset=${offset}&sort=desc&excludeHtmlContent=true`) as { campaigns?: { id?: unknown; name?: unknown; createdAt?: unknown }[] };
+        const page = out.campaigns ?? [], found = page.find((c) => c.name === draft.title);
+        if (found && (typeof found.id === "number" || typeof found.id === "string")) return String(found.id);
+        const oldest = Date.parse(String(page.at(-1)?.createdAt));
+        if (page.length < 50 || oldest < since.getTime()) return null;
+      }
+      // Not searched to the end, so "not found" would be a guess.
+      throw new EmailToolError("Too many campaigns to check.", 502);
     },
   };
 }

@@ -75,9 +75,9 @@ export function EmailToolPanel({ me, asset, consentMissing }: { me: Me; asset: A
               </label>
               <div className="actions">
                 <button className="btn" disabled={busy || !confirmed || consentMissing} onClick={() => void run(async () => {
-                  const out = await api<{ providerName: string; duplicate: boolean }>(`/content/${asset.id}/email-draft`, { method: "POST", body: { revision: asset.revision, confirm: true } });
+                  const out = await api<{ providerName: string; duplicate: boolean; recovered: boolean }>(`/content/${asset.id}/email-draft`, { method: "POST", body: { revision: asset.revision, confirm: true } });
                   setConfirmed(false);
-                  setSuccess(out.duplicate ? `This version is already a draft in ${out.providerName}.` : `Draft created in ${out.providerName}. Your team can review and send it there.`);
+                  setSuccess(out.recovered ? `Found the draft from your earlier try in ${out.providerName}. Check its text there before sending.` : out.duplicate ? `This version is already a draft in ${out.providerName}.` : `Draft created in ${out.providerName}. Your team can review and send it there.`);
                 })}>{busy ? "Sending…" : `Create draft in ${connection.providerName}`}</button>
               </div>
               <p className="small muted">SEctOr never sends email. The campaign waits in {connection.providerName} until your team sends it.</p>

@@ -141,6 +141,13 @@
       "when": 1797762498192,
       "tag": "0019_design_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797772757736,
+      "tag": "0020_email_handoff_pending",
+      "breakpoints": true
     }
   ]
 }

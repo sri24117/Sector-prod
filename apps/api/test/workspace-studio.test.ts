@@ -10,6 +10,7 @@ const createDraft = vi.fn(async (_credentials: { apiKey: string }, _draft: Email
 const emailTool: EmailToolGateway = {
   async audiences(credentials) { if (credentials.apiKey === "rejected-key") throw Object.assign(new Error("401"), { name: "EmailToolError", status: 401 }); return [{ id: "list-1", name: "Supporters" }, { id: "list-2", name: "Volunteers" }]; },
   createDraft,
+  async findDraft() { return null; },
 };
 const inspector = vi.fn(async (url: string) => extractBrandSnapshot('<html><head><title>Community education and reading</title><meta name="description" content="We help rural communities build reading habits through local volunteer programs."></head><body><main><h1>Learning together</h1><h2>Our impact</h2><p>120 students joined this year.</p><a href="/donate">Donate</a></main></body></html>', url));
 let app: FastifyInstance;

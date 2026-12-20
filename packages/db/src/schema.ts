@@ -539,14 +539,17 @@ export const planConfigs = pgTable("plan_configs", {
 
 // One email-tool draft per approved campaign version and provider. The unique key makes the
 // handoff idempotent: a repeated request returns the existing draft instead of creating another.
+// The row is written before the provider is called. While external_id is null the outcome is not
+// known, and the provider must be searched before anything is created again.
 export const emailCampaignHandoffs = pgTable("email_campaign_handoffs", {
   id: id(), organizationId: orgRef(),
   contentAssetId: text("content_asset_id").notNull(),
   revision: integer("revision").notNull(),
   provider: text("provider").notNull(),
-  externalId: text("external_id").notNull(),
+  externalId: text("external_id"),
   createdBy: text("created_by").notNull(),
   createdAt: created(),
+  attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("email_handoff_once").on(t.organizationId, t.contentAssetId, t.revision, t.provider),
   foreignKey({ name: "email_handoff_asset_fk", columns: [t.contentAssetId, t.organizationId], foreignColumns: [contentAssets.id, contentAssets.organizationId] }).onDelete("cascade"),
