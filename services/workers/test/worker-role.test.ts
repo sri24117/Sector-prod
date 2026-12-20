@@ -53,10 +53,11 @@ describe("the worker's restricted login", () => {
     const { runReportJob } = await import("../src/report/run.js");
     const own = owner.scopedDb(org), { report } = await own.reports.admit({ siteUrl: "https://role.invalid/", createdBy: "u" }, 9) as { report: { id: string } };
     await runReportJob({ reportId: report.id, organizationId: org });
-    expect((await own.reports.findById(report.id))?.status).toBe("failed");
+    // A site that can't be reached must say so quickly, not after the 8-minute limit.
+    expect(await own.reports.findById(report.id)).toMatchObject({ status: "failed", error: expect.stringMatching(/Check your website is online/) });
     await db.scopedDb(org).reports.update(report.id, { status: "done", error: null, summary: {}, html: "<p>", pdf: Buffer.from("x"), finishedAt: new Date() });
     expect((await own.reports.findById(report.id))?.status).toBe("done");
-  }, 90_000);
+  }, 40_000);
 
   it("impact report PDF", async () => {
     const { runImpactReportJob } = await import("../src/impact/run.js");

@@ -133,11 +133,17 @@ export async function crawlSite(browser: Browser, startUrl: string, signal: Abor
   /** Reads one page. The homepage (from === "") must succeed, or the report cannot be made. */
   async function visit(url: string, from: string): Promise<void> {
     const home = from === "";
-    const page = await context.newPage();
+    let page = await context.newPage();
     try {
       // Slow shared hosting is common for NGOs: the homepage gets a longer wait and one retry.
       const go = () => page.goto(url, { waitUntil: "domcontentloaded", timeout: home ? HOME_TIMEOUT : PAGE_TIMEOUT });
-      const res = await go().catch((e) => { if (home && !signal.aborted) return go(); throw e; });
+      const res = await go().catch(async (e) => {
+        if (!home || signal.aborted) throw e;
+        // A second try in the same tab can leave that tab impossible to close, so use a fresh one.
+        void page.close().catch(() => undefined);
+        page = await context.newPage();
+        return go();
+      });
       const status = res?.status() ?? 0;
       if (status >= 400) { if (home) throw new Error(`Your homepage answered with error ${status}.`); broken.push({ url, status, foundOn: from }); return; }
       if (!/html/i.test(res?.headers()["content-type"] ?? "html")) return;
@@ -165,7 +171,8 @@ export async function crawlSite(browser: Browser, startUrl: string, signal: Abor
       if (home) throw err instanceof Error ? err : new Error(String(err));
       unreachable.push({ url, foundOn: from }); // a timeout or network error is not proof the link is broken
     } finally {
-      await page.close().catch(() => undefined);
+      // Closing the context below ends any tab that will not close, so never wait on one for long.
+      await Promise.race([page.close().catch(() => undefined), new Promise((done) => setTimeout(done, 5_000).unref())]);
     }
   }
 
