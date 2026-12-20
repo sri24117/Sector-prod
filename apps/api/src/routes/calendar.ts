@@ -3,7 +3,8 @@ import { z } from "zod";
 import { scopedDb } from "@sector/db";
 import { authenticate, requireRole } from "../auth/middleware.js";
 import { requireFeature } from "../auth/plan.js";
-import { missingConsent, type AssetKind } from "../content/consent.js";
+import { missingConsent, missingPhotoConsent, type AssetKind } from "../content/consent.js";
+import { pictureIds } from "@sector/shared/studio";
 import { CALENDAR_CHANNELS, THREE_MONTH_UNLOCK_EXPORTED, suggestPlan, todayIst, type CalendarChannel } from "../lib/calendar-plan.js";
 
 const fields = z.object({
@@ -16,8 +17,13 @@ export async function registerCalendarRoutes(app: FastifyInstance): Promise<void
   const write = [authenticate, requireRole(["owner", "staff"]), requireFeature("social_calendar")];
   app.get("/calendar", { preHandler: read }, async (req) => {
     const db = scopedDb(req.auth!.organizationId), active = await db.consentRecords.listActive();
-    return (await db.calendar.list()).map(({ item, asset }) => ({ ...item, title: asset.title, revision: asset.revision,
-      status: asset.status === "draft" ? "draft" : missingConsent(asset.beneficiaryRefs, asset.kind as AssetKind, active).length ? "consent_required" : "ready_to_post" }));
+    const [items, designs, files] = await Promise.all([db.calendar.list(), db.studio.list(), db.brandFiles.list()]);
+    const peopleIn = new Map(files.map((f) => [f.id, f.people])), designOf = new Map(designs.map(({ design }) => [design.contentAssetId, design]));
+    return items.map(({ item, asset }) => {
+      const design = designOf.get(asset.id), shown = design ? pictureIds(design.slides).flatMap((id) => peopleIn.get(id) ?? []) : [];
+      const blocked = missingConsent(asset.beneficiaryRefs, asset.kind as AssetKind, active).length + missingPhotoConsent(shown, active).length > 0;
+      return { ...item, title: asset.title, revision: asset.revision, designId: design?.id ?? null, status: asset.status === "draft" ? "draft" : blocked ? "consent_required" : "ready_to_post" };
+    });
   });
   // Suggested plan: computed on request, never stored, uses no content allowance. Taking a slot goes
   // through the normal draft and POST /calendar endpoints. The three-month view opens by use (exported pieces).

@@ -156,7 +156,7 @@ function Calendar({ me }: { me: Me }) {
           </div>
         </div>
         {state === "loading" && <div className="cal-sheet" aria-hidden="true"><div className="cal-leaf" /><div className="cal-sheet-body"><div className="skeleton-rows"><span /><span /><span /></div></div></div>}
-        {state === "ready" && <DaySheet date={selected} today={today} isNext={selected === next} day={days.get(selected) ?? EMPTY_DAY} canWrite={canWrite} assets={assets}
+        {state === "ready" && <DaySheet date={selected} today={today} isNext={selected === next} day={days.get(selected) ?? EMPTY_DAY} canWrite={canWrite} canDesign={canWrite && meHas(me, "design_video")} assets={assets}
           form={form} editing={editing !== null} busy={busy} message={message} ok={ok} sheetRef={sheet}
           onForm={changeForm} onCancel={closeForm} onSave={() => void save()}
           onPlan={(slot) => openForm({ contentAssetId: "", date: selected, channel: slot?.channel ?? "facebook", objective: slot?.objective ?? "", assignee: me.name }, null)}

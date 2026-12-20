@@ -7,8 +7,9 @@ export function mediaDir() {
   return resolve(dir);
 }
 
-export function mediaFile(id: string, format: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(id) || (format !== "png" && format !== "mp4")) throw new Error("Invalid media file");
-  return join(mediaDir(), id + "." + format);
+/** Slide 1 keeps the plain name; a carousel's later slides add their number. */
+export function mediaFile(id: string, format: string, slide = 1) {
+  if (!/^[0-9a-f-]{36}$/i.test(id) || (format !== "png" && format !== "mp4") || !Number.isInteger(slide) || slide < 1 || slide > 20) throw new Error("Invalid media file");
+  return join(mediaDir(), id + (slide > 1 ? "-" + slide : "") + "." + format);
 }
 

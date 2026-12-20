@@ -5,6 +5,7 @@ import { scopedDb } from "@sector/db";
 import { mediaFile } from "@sector/shared/media-file";
 import { fillSvgTemplate } from "./svg-template.js";
 import { runFfmpeg } from "./ffmpeg.js";
+import { DesignError, renderDesign } from "./design.js";
 
 const defaultTemplate = '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080"><rect width="1080" height="1080" fill="#113f34"/><rect x="84" y="122" width="90" height="9" fill="#d6ec85"/><text font-family="sans-serif" font-size="32" fill="#e8f1cf" id="organization"><tspan x="84" y="230"></tspan></text><text font-family="sans-serif" font-size="60" font-weight="bold" fill="white" id="headline"><tspan x="84" y="440"></tspan></text></svg>';
 
@@ -17,6 +18,17 @@ export async function renderMediaJob(orgId: string, jobId: string) {
     await db.media.update(job.id, "running");
     const [org, asset] = await Promise.all([db.organization.get(), db.contentAssets.findById(job.assetId)]);
     if (!org || !asset || asset.revision !== job.assetRevision || asset.status === "draft") throw new Error("Content changed");
+    const design = await db.studio.forAsset(asset.id);
+    if (design) {
+      await mkdir(dirname(mediaFile(job.id, job.format)), {recursive:true});
+      temp = await mkdtemp(join(dirname(mediaFile(job.id, job.format)), "render-"));
+      const browser = await chromium.launch({chromiumSandbox:true});
+      let names: string[];
+      try { names = await renderDesign(db, browser, design, temp); } finally { await browser.close(); }
+      for (const [i, name] of names.entries()) await rename(join(temp, name), mediaFile(job.id, job.format, i + 1));
+      await db.media.update(job.id, "done");
+      return;
+    }
     const template = process.env.MEDIA_TEMPLATE_SVG ? await readFile(process.env.MEDIA_TEMPLATE_SVG, "utf8") : defaultTemplate;
     const svg = fillSvgTemplate(template, [
       {id:"organization", kind:"text", maxCharsPerLine:42, maxLines:2, lineHeight:44},
@@ -40,7 +52,7 @@ export async function renderMediaJob(orgId: string, jobId: string) {
     await db.media.update(job.id,"done");
   } catch (err) {
     console.error("Media render failed", jobId, err instanceof Error ? err.message : "render error");
-    await db.media.update(job.id, "failed", "Could not render the card. Check that the approved title fits the template and the worker has Chromium and FFmpeg.");
+    await db.media.update(job.id, "failed", err instanceof DesignError ? err.message : "Could not render the card. Check that the approved title fits the template and the worker has Chromium and FFmpeg.");
   } finally { if (temp) await rm(temp, {recursive:true,force:true}); }
 }
 

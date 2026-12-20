@@ -87,7 +87,7 @@
 .cal-post-tools { display: flex; gap: 18px; margin-top: 4px; }
 .cal-confirm { margin-top: 8px; padding: 14px; background: var(--surface-secondary); border-radius: var(--radius); }
 .cal-confirm .actions { align-items: center; margin-top: 10px; }
-.cal-add { margin-top: 20px; }
+.cal-add { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 20px; }
 .cal-sheet form > .small { margin: 4px 0 18px; }
 .cal-form-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: var(--s-4) 0; }
 .cal-form-pair .field + .field { margin-top: 0; }

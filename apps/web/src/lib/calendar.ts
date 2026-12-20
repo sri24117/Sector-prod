@@ -35,6 +35,11 @@ export function slotDraftHref(slot: CalendarSlot): string {
   return `/content?${slotParams(slot)}#generate`;
 }
 
+/** Opens the Design studio with this day, channel and idea filled in. */
+export function slotDesignHref(slot: CalendarSlot): string {
+  return `/media?${slotParams(slot)}`;
+}
+
 export function slotCalendarHref(slot: CalendarSlot, assetId: string): string {
   const params = slotParams(slot);
   params.set("asset", assetId);

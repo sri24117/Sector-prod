@@ -10,11 +10,12 @@ import { registerOrgAuditRoutes } from "./routes/org-audits.js";
 import { registerRemediationRoutes } from "./routes/remediation.js";
 import { registerContentRoutes } from "./routes/content.js";
 import { registerContentPackRoutes } from "./routes/content-packs.js";
-import type { LlmProvider } from "@sector/ai";
+import type { ImageProvider, LlmProvider } from "@sector/ai";
 import { registerAuthDecorators } from "./auth/middleware.js";
 import { registerFunnelRoutes } from "./lib/funnel.js";
 import { registerReportRoutes, type ReportQueue } from "./routes/reports.js";
 import { registerMediaRoutes } from "./routes/media.js";
+import { registerStudioRoutes } from "./routes/studio.js";
 import { registerImpactRoutes } from "./routes/impact.js";
 import { registerFcraReportRoutes } from "./routes/fcra-report.js";
 import { registerResearchAuditRoutes, type ResearchQueue } from "./routes/research-audits.js";
@@ -33,7 +34,7 @@ import type { BillingConfig } from "./lib/billing.js";
 import { registerPlatformAdminRoutes } from "./routes/platform-admin.js";
 
 // Single place the server is assembled, so tests exercise the exact production wiring.
-export async function buildApp(opts: { logger?: boolean; llmProvider?: LlmProvider; reportQueue?: ReportQueue; researchQueue?: ResearchQueue; emailTools?: (provider: EmailToolProvider) => EmailToolGateway; brandInspector?: BrandInspector; peerScorer?: PeerScorer; razorpay?: RazorpayGateway; billingConfig?: BillingConfig } = {}): Promise<FastifyInstance> {
+export async function buildApp(opts: { logger?: boolean; llmProvider?: LlmProvider; imageProvider?: ImageProvider; reportQueue?: ReportQueue; researchQueue?: ResearchQueue; emailTools?: (provider: EmailToolProvider) => EmailToolGateway; brandInspector?: BrandInspector; peerScorer?: PeerScorer; razorpay?: RazorpayGateway; billingConfig?: BillingConfig } = {}): Promise<FastifyInstance> {
   // TRUST_PROXY: comma-separated proxy IPs/CIDRs whose X-Forwarded-For is believed (per-client
   // rate limits behind Caddy). Unset = trust nothing; only set it where the API is unreachable except via the proxy.
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: process.env.TRUST_PROXY || false });
@@ -67,6 +68,7 @@ export async function buildApp(opts: { logger?: boolean; llmProvider?: LlmProvid
   const reportQueue = opts.reportQueue ?? bullReportQueue();
   await registerReportRoutes(app, reportQueue);
   await registerMediaRoutes(app);
+  await registerStudioRoutes(app, { llm: opts.llmProvider, images: opts.imageProvider });
   await registerImpactRoutes(app, reportQueue);
   await registerFcraReportRoutes(app);
   await registerInvitationRoutes(app);

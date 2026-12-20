@@ -133,7 +133,7 @@ const NAV_PLATFORM: { href: string; label: string; icon: (p: { className?: strin
   { href: "/content", label: "Posts & emails", icon: ContentIcon, feature: "social_posts" },
   { href: "/calendar", label: "Content calendar", icon: CalendarIcon, feature: "social_calendar" },
   { href: "/impact", label: "Impact & donor reports", icon: AuditsIcon, feature: "full_report" },
-  { href: "/media", label: "Design & video", icon: ContentIcon, feature: "design_video" },
+  { href: "/media", label: "Design studio", icon: ContentIcon, feature: "design_video" },
   { href: "/report", label: "Visibility report", icon: PlanIcon, feature: "monthly_report" },
   { href: "/competitors", label: "Compare websites", icon: PeersIcon, feature: "peer_comparison" },
 ];

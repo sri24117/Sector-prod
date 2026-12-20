@@ -13,6 +13,7 @@ Start with [README.md](README.md) for commands and [CLAUDE.md](CLAUDE.md) for en
 | WordPress | Human-reviewed organization structured-data fix and restore through the Companion plugin. Requires an authorized site and configured connector; arbitrary plugin/site repairs are outside this offer. |
 | Content Studio | Manual and optional AI drafts, source facts, brand voice, revisions, human approval and current consent checks at export. Manual drafting needs no AI key. |
 | Email campaigns | AI-drafted or manual campaigns, approved by the NGO, created as unsent drafts in its own Mailchimp or Brevo account. SEctOr never sends email. |
+| Design studio (Pro) | Brand kit, team photos, and posters, carousels and silent reels drafted by AI or by hand, approved by the team and placed on the calendar. See [ADR-0008](docs/decisions/ADR-0008-design-studio-and-ai-pictures.md). |
 | Social media calendar | Manual calendar planning; the NGO's team approves and posts each one. SEctOr does not post automatically. |
 | Monthly packs | Seven-slot scripts-only and concierge pilot workflows: brief/copy/file reviews, version history and manually recorded handoffs. Organization rollout flags are required. Rendering and file delivery remain external/manual. See [the runbook](docs/plans/monthly-content-packs-runbook.md). |
 | Peer NGO comparison | Public-website comparison with the same 0 to 100 score, on Pro. This is not private social-account analytics or a fundraising outcome measurement. |

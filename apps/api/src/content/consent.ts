@@ -11,6 +11,11 @@ export function missingConsent(refs: string[], kind: AssetKind, active: ActiveCo
   return refs.filter((name) => !active.some((c) => norm(c.subjectName) === norm(name) && (c.scope === "all" || c.scope === need)));
 }
 
+/** The same check for people shown in a photo, which needs photo consent. */
+export function missingPhotoConsent(people: string[], active: ActiveConsent[]): string[] {
+  return [...new Set(people)].filter((name) => !active.some((c) => norm(c.subjectName) === norm(name) && (c.scope === "all" || c.scope === "photo")));
+}
+
 // Beneficiary names never go to the LLM provider: swapped for placeholders before the call, restored after.
 // Full name first ([BENEFICIARY_n]), then each name part on its own ([BENEFICIARY_n_PART_k]) so a bare
 // first name ("Asha's story") can't leak. Parts restore to the original word, so wording stays natural.

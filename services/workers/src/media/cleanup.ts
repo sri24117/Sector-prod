@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { mediaDir } from "@sector/shared/media-file";
 
 // Finished exports can be made again from the approved content, so they are only kept for a while.
-// Touches nothing but files this worker names itself: <job id>.png|mp4 and leftover render-* folders.
+// Touches nothing but files this worker names itself: <job id>[-slide].png|mp4 and leftover render-* folders.
 
 const DAY_MS = 24 * 60 * 60_000;
 const DEFAULT_RETENTION_DAYS = 30;
-const EXPORT = /^[0-9a-f-]{36}\.(png|mp4)$/i;
+const EXPORT = /^[0-9a-f-]{36}(-\d{1,2})?\.(png|mp4)$/i;
 
 export function retentionDays(value = process.env.MEDIA_RETENTION_DAYS): number {
   return value && /^[1-9]\d{0,3}$/.test(value) ? Number(value) : DEFAULT_RETENTION_DAYS;

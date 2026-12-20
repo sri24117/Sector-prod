@@ -615,4 +615,31 @@ export const mediaJobs = pgTable("media_jobs", {
   id: id(), organizationId: orgRef(), assetId: text("asset_id").notNull().references(() => contentAssets.id, { onDelete: "cascade" }),
   assetRevision: integer("asset_revision").notNull(), format: text("format").notNull(), title: text("title").notNull(),
   status: text("status").notNull().default("queued"), error: text("error"), createdAt: created(),
+  pages: integer("pages").notNull().default(1),
 }, t => [index("media_jobs_org_created_idx").on(t.organizationId, t.createdAt)]);
+
+// ---------------- Design studio (ADR-0008) ----------------
+// Logos, photos, brand guides and AI-made pictures. `people` lists everyone identifiable in a photo:
+// each needs an active photo consent before the picture can be used. Removing a file clears its bytes
+// and keeps the row, so deleting AI pictures does not reset the monthly count.
+export const brandFiles = pgTable("brand_files", {
+  id: id(), organizationId: orgRef(), kind: text("kind").notNull(), name: text("name").notNull(), mime: text("mime").notNull(),
+  data: bytea("data"), people: jsonb("people").$type<string[]>().notNull().default([]),
+  createdBy: text("created_by").notNull(), createdAt: created(), deletedAt: timestamp("deleted_at", { withTimezone: true }),
+}, (t) => [index("brand_files_org_kind_idx").on(t.organizationId, t.kind, t.createdAt),
+  check("brand_files_kind_ck", sql`${t.kind} in ('logo','photo','guide','ai_picture')`)]);
+
+// Same shapes as packages/shared/src/studio.ts; the API's typecheck fails if the two drift apart.
+export interface StudioSlide { layout: "picture" | "statement" | "number"; headline: string; body: string; figure: string; pictureId: string | null; pictureIdea: string }
+export interface StudioLook { name: string; primary: string; accent: string; logoId: string | null }
+
+// The visual half of a draft. Its title, caption, revision and approval live in content_assets, so one
+// approval covers both. `approvedBrand` freezes the colours and logo the approver saw.
+export const studioDesigns = pgTable("studio_designs", {
+  id: id(), organizationId: orgRef(), contentAssetId: text("content_asset_id").notNull().unique(),
+  format: text("format").notNull(), slides: jsonb("slides").$type<StudioSlide[]>().notNull(),
+  approvedBrand: jsonb("approved_brand").$type<StudioLook>(),
+  createdAt: created(), updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("studio_designs_org_idx").on(t.organizationId),
+  foreignKey({ name: "studio_design_asset_fk", columns: [t.contentAssetId, t.organizationId], foreignColumns: [contentAssets.id, contentAssets.organizationId] }).onDelete("cascade"),
+  check("studio_designs_format_ck", sql`${t.format} in ('poster','carousel','reel')`)]);

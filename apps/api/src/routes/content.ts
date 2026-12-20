@@ -39,8 +39,9 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
   const getProvider = () => providerOverride ?? providerFromEnv();
   app.get("/content/workspace", { preHandler: read }, async (req) => {
     const db = scopedDb(req.auth!.organizationId);
-    const [assets, consents, brandKit] = await Promise.all([db.contentAssets.list(), db.consentRecords.list(), db.brandKit.get()]);
-    return { assets, consents, brandKit };
+    const [assets, consents, brandKit, designs] = await Promise.all([db.contentAssets.list(), db.consentRecords.list(), db.brandKit.get(), db.studio.list()]);
+    const designOf = new Map(designs.map(({ design, asset }) => [asset.id, design.id]));
+    return { assets: assets.map((a) => ({ ...a, designId: designOf.get(a.id) ?? null })), consents, brandKit };
   });
 
   // ---- Brand kit ----
@@ -152,6 +153,8 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
     const asset = await db.contentAssets.findById((req.params as { id: string }).id);
     if (!asset) return reply.status(404).send({ error: "not_found", message: "Asset not found." });
     if (asset.status !== "draft") return reply.status(409).send({ error: "invalid_state", message: `Asset is already ${asset.status}.` });
+    // Approving the words here would also approve pictures the reviewer has not seen.
+    if (await db.studio.forAsset(asset.id)) return reply.status(409).send({ error: "approve_in_studio", message: "This draft has a design. Open it in the Design studio to check the pictures and approve it." });
     const expected = z.object({ revision: z.number().int().positive() }).optional().safeParse(req.body);
     if (!expected.success) return reply.status(400).send({ error: "invalid_input", message: "Invalid revision." });
     const result = await db.contentAssets.transition(asset.id, expected.data?.revision ?? asset.revision, ["draft"], "approved");

@@ -35,6 +35,9 @@ function counterFilter(counter: "posts" | "email_campaigns") {
   return counter === "email_campaigns" ? eq(schema.contentAssets.kind, "email_campaign") : ne(schema.contentAssets.kind, "email_campaign");
 }
 
+// Everything about a brand file except its bytes.
+const brandFileInfo = { id: schema.brandFiles.id, kind: schema.brandFiles.kind, name: schema.brandFiles.name, mime: schema.brandFiles.mime, people: schema.brandFiles.people, createdAt: schema.brandFiles.createdAt };
+
 // A report takes at most 8 minutes, so one still unfinished after 30 was interrupted (the worker restarted
 // mid-job). Ending it lets the customer try again, and failed reports do not count towards the plan.
 const failInterruptedReports = (db: Pick<typeof rawDb, "update">, organizationId: string) =>
@@ -262,7 +265,7 @@ export function scopedDb(organizationId: string) {
       get: () => rawDb.select().from(schema.brandKits).where(eq(schema.brandKits.organizationId, organizationId)).then((r) => r[0] ?? null),
       upsert: (data: { voice: string; tokens?: unknown }) =>
         rawDb.insert(schema.brandKits).values({ organizationId, voice: data.voice, tokens: data.tokens ?? null })
-          .onConflictDoUpdate({ target: schema.brandKits.organizationId, set: { voice: data.voice, tokens: data.tokens ?? null, updatedAt: new Date() } }).returning().then((r) => r[0]!),
+          .onConflictDoUpdate({ target: schema.brandKits.organizationId, set: { voice: data.voice, ...(data.tokens === undefined ? {} : { tokens: data.tokens }), updatedAt: new Date() } }).returning().then((r) => r[0]!),
     },
     consentRecords: {
       create: (data: { subjectName: string; scope: string; evidenceNote?: string }) =>
@@ -287,8 +290,76 @@ export function scopedDb(organizationId: string) {
     media: {
       list: () => rawDb.select().from(schema.mediaJobs).where(eq(schema.mediaJobs.organizationId, organizationId)).orderBy(desc(schema.mediaJobs.createdAt)).limit(50),
       get: (id: string) => rawDb.select().from(schema.mediaJobs).where(and(eq(schema.mediaJobs.organizationId, organizationId), eq(schema.mediaJobs.id, id))).then(rows => rows[0]),
-      create: (values: Pick<typeof schema.mediaJobs.$inferInsert, "assetId" | "assetRevision" | "title" | "format">) => rawDb.insert(schema.mediaJobs).values({ ...values, organizationId }).returning().then(rows => rows[0]!),
+      create: (values: Pick<typeof schema.mediaJobs.$inferInsert, "assetId" | "assetRevision" | "title" | "format" | "pages">) => rawDb.insert(schema.mediaJobs).values({ ...values, organizationId }).returning().then(rows => rows[0]!),
       update: (id: string, status: string, error: string | null = null) => rawDb.update(schema.mediaJobs).set({status, error}).where(and(eq(schema.mediaJobs.organizationId, organizationId), eq(schema.mediaJobs.id, id))),
+    },
+    // ---- Design studio (ADR-0008) ----
+    brandFiles: {
+      // Never selects the bytes: lists stay small.
+      list: () => rawDb.select(brandFileInfo).from(schema.brandFiles)
+        .where(and(eq(schema.brandFiles.organizationId, organizationId), isNull(schema.brandFiles.deletedAt), isNotNull(schema.brandFiles.data))).orderBy(desc(schema.brandFiles.createdAt)),
+      get: (fileId: string) => rawDb.select().from(schema.brandFiles)
+        .where(and(eq(schema.brandFiles.organizationId, organizationId), eq(schema.brandFiles.id, fileId), isNull(schema.brandFiles.deletedAt), isNotNull(schema.brandFiles.data))).then((r) => r[0] ?? null),
+      // Counts and inserts under the organization lock, so parallel uploads cannot pass the limit.
+      create: (data: Omit<typeof schema.brandFiles.$inferInsert, "organizationId" | "id" | "createdAt" | "deletedAt">, limit: number) => rawDb.transaction(async (tx) => {
+        await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
+        const rows = await tx.select({ id: schema.brandFiles.id }).from(schema.brandFiles).where(and(eq(schema.brandFiles.organizationId, organizationId), isNull(schema.brandFiles.deletedAt)));
+        if (rows.length >= limit) return null;
+        return tx.insert(schema.brandFiles).values({ ...data, organizationId }).returning(brandFileInfo).then((r) => r[0]!);
+      }),
+      countAiSince: (since: Date) => rawDb.select({ id: schema.brandFiles.id }).from(schema.brandFiles)
+        .where(and(eq(schema.brandFiles.organizationId, organizationId), eq(schema.brandFiles.kind, "ai_picture"), gte(schema.brandFiles.createdAt, since))).then((r) => r.length),
+      // Takes one of the month's AI pictures before the paid call. A failed call releases it.
+      reserveAi: (name: string, createdBy: string, limit: number, since: Date) => rawDb.transaction(async (tx) => {
+        await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
+        const rows = await tx.select({ id: schema.brandFiles.id }).from(schema.brandFiles).where(and(eq(schema.brandFiles.organizationId, organizationId), eq(schema.brandFiles.kind, "ai_picture"), gte(schema.brandFiles.createdAt, since)));
+        if (rows.length >= limit) return null;
+        return tx.insert(schema.brandFiles).values({ organizationId, kind: "ai_picture", name, mime: "image/jpeg", createdBy }).returning(brandFileInfo).then((r) => r[0]!);
+      }),
+      fillAi: (fileId: string, data: Buffer) => rawDb.update(schema.brandFiles).set({ data })
+        .where(and(eq(schema.brandFiles.organizationId, organizationId), eq(schema.brandFiles.id, fileId), eq(schema.brandFiles.kind, "ai_picture"))).returning(brandFileInfo).then((r) => r[0] ?? null),
+      releaseAi: (fileId: string) => rawDb.delete(schema.brandFiles)
+        .where(and(eq(schema.brandFiles.organizationId, organizationId), eq(schema.brandFiles.id, fileId), eq(schema.brandFiles.kind, "ai_picture"), isNull(schema.brandFiles.data))),
+      remove: (fileId: string) => rawDb.update(schema.brandFiles).set({ data: null, people: [], name: "Removed", deletedAt: new Date() })
+        .where(and(eq(schema.brandFiles.organizationId, organizationId), eq(schema.brandFiles.id, fileId), isNull(schema.brandFiles.deletedAt))).returning({ id: schema.brandFiles.id }).then((r) => r[0] ?? null),
+    },
+    studio: {
+      list: () => rawDb.select({ design: schema.studioDesigns, asset: schema.contentAssets }).from(schema.studioDesigns)
+        .innerJoin(schema.contentAssets, and(eq(schema.contentAssets.id, schema.studioDesigns.contentAssetId), eq(schema.contentAssets.organizationId, organizationId)))
+        .where(eq(schema.studioDesigns.organizationId, organizationId)).orderBy(desc(schema.contentAssets.createdAt)),
+      get: (designId: string) => rawDb.select({ design: schema.studioDesigns, asset: schema.contentAssets }).from(schema.studioDesigns)
+        .innerJoin(schema.contentAssets, and(eq(schema.contentAssets.id, schema.studioDesigns.contentAssetId), eq(schema.contentAssets.organizationId, organizationId)))
+        .where(and(eq(schema.studioDesigns.organizationId, organizationId), eq(schema.studioDesigns.id, designId))).then((r) => r[0] ?? null),
+      forAsset: (assetId: string) => rawDb.select().from(schema.studioDesigns)
+        .where(and(eq(schema.studioDesigns.organizationId, organizationId), eq(schema.studioDesigns.contentAssetId, assetId))).then((r) => r[0] ?? null),
+      // A design is one post: same monthly counter and lock as contentAssets.createWithinAllowance.
+      create: (asset: Omit<typeof schema.contentAssets.$inferInsert, "organizationId" | "id" | "createdAt">, design: Pick<typeof schema.studioDesigns.$inferInsert, "format" | "slides">, allowance: number, since: Date) => rawDb.transaction(async (tx) => {
+        await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).for("update");
+        const rows = await tx.select({ id: schema.contentAssets.id }).from(schema.contentAssets).where(and(eq(schema.contentAssets.organizationId, organizationId), gte(schema.contentAssets.createdAt, since), counterFilter("posts")));
+        if (rows.length >= allowance) return null;
+        const [saved] = await tx.insert(schema.contentAssets).values({ ...asset, organizationId }).returning();
+        const [row] = await tx.insert(schema.studioDesigns).values({ ...design, contentAssetId: saved!.id, organizationId }).returning();
+        return { design: row!, asset: saved! };
+      }),
+      // Words and slides change together, on one revision, and any change needs approval again.
+      edit: (designId: string, assetId: string, revision: number, data: { title: string; body: string; slides: (typeof schema.studioDesigns.$inferInsert)["slides"] }) => rawDb.transaction(async (tx) => {
+        const [asset] = await tx.update(schema.contentAssets).set({ title: data.title, body: data.body, revision: revision + 1, status: "draft" })
+          .where(and(eq(schema.contentAssets.organizationId, organizationId), eq(schema.contentAssets.id, assetId), eq(schema.contentAssets.revision, revision))).returning();
+        if (!asset) return null;
+        const [design] = await tx.update(schema.studioDesigns).set({ slides: data.slides, approvedBrand: null, updatedAt: new Date() })
+          .where(and(eq(schema.studioDesigns.organizationId, organizationId), eq(schema.studioDesigns.id, designId), eq(schema.studioDesigns.contentAssetId, assetId))).returning();
+        if (!design) throw new CrossTenantAccessError("design does not belong to this draft");
+        return { design, asset };
+      }),
+      approve: (designId: string, assetId: string, revision: number, look: NonNullable<(typeof schema.studioDesigns.$inferInsert)["approvedBrand"]>) => rawDb.transaction(async (tx) => {
+        const [asset] = await tx.update(schema.contentAssets).set({ status: "approved" })
+          .where(and(eq(schema.contentAssets.organizationId, organizationId), eq(schema.contentAssets.id, assetId), eq(schema.contentAssets.revision, revision), eq(schema.contentAssets.status, "draft"))).returning();
+        if (!asset) return null;
+        const [design] = await tx.update(schema.studioDesigns).set({ approvedBrand: look })
+          .where(and(eq(schema.studioDesigns.organizationId, organizationId), eq(schema.studioDesigns.id, designId), eq(schema.studioDesigns.contentAssetId, assetId))).returning();
+        if (!design) throw new CrossTenantAccessError("design does not belong to this draft");
+        return { design, asset };
+      }),
     },
     contentAssets: {
       // `allowance` is the monthly limit for the counter this asset belongs to: email campaigns

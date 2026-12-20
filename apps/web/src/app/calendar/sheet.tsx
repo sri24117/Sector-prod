@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { CHANNELS, formatDate, relativeDay, slotDraftHref, type CalendarSlot } from "../../lib/calendar";
+import { CHANNELS, formatDate, relativeDay, slotDesignHref, slotDraftHref, type CalendarSlot } from "../../lib/calendar";
 import type { Asset } from "../../lib/content";
 import { Field, Message } from "../../lib/ui";
 import { ChannelIcon, StatusIcon } from "./icons";
@@ -15,8 +15,8 @@ const STATUS: Record<string, { label: string; tone?: "success" | "attention"; ac
 const channelName = (key: string) => CHANNELS[key as keyof typeof CHANNELS] ?? key;
 
 /** One day, styled as a leaf from a tear-off calendar. Planning, editing and removing all happen here. */
-export function DaySheet({ date, today, isNext, day, canWrite, assets, form, editing, busy, message, ok, sheetRef, onForm, onSave, onCancel, onPlan, onEdit, onRemove }: {
-  date: string; today: string; isNext: boolean; day: Day; canWrite: boolean; assets: Asset[];
+export function DaySheet({ date, today, isNext, day, canWrite, canDesign, assets, form, editing, busy, message, ok, sheetRef, onForm, onSave, onCancel, onPlan, onEdit, onRemove }: {
+  date: string; today: string; isNext: boolean; day: Day; canWrite: boolean; canDesign: boolean; assets: Asset[];
   form: Form | null; editing: boolean; busy: boolean; message: string | null; ok: string | null; sheetRef: RefObject<HTMLElement>;
   onForm: (form: Form) => void; onSave: () => void; onCancel: () => void;
   onPlan: (slot?: CalendarSlot) => void; onEdit: (item: Item) => void; onRemove: (item: Item) => void;
@@ -64,7 +64,7 @@ export function DaySheet({ date, today, isNext, day, canWrite, assets, form, edi
             <p>{item.objective}</p>
             <p className="small">Responsible: {item.assignee}</p>
             <p className="cal-status" data-tone={status.tone}><StatusIcon status={item.status} />{status.label}</p>
-            <div className="actions"><Link className={index === 0 && day.slots.length === 0 ? "btn" : "btn btn-quiet"} href="/content#drafts">{status.action}</Link></div>
+            <div className="actions"><Link className={index === 0 && day.slots.length === 0 ? "btn" : "btn btn-quiet"} href={item.designId ? `/media?design=${encodeURIComponent(item.designId)}` : "/content#drafts"}>{item.designId ? "Open the design" : status.action}</Link></div>
             {canWrite && (removing === item.id
               ? <div className="cal-confirm" role="group" aria-label={`Remove ${item.title}`}>
                 <p>Remove this from the calendar? Your draft stays saved.</p>
@@ -80,7 +80,7 @@ export function DaySheet({ date, today, isNext, day, canWrite, assets, form, edi
           {canWrite && <>
             <div className="actions">{assets.length > 0
               ? <><button type="button" className="btn" onClick={() => onPlan(slot)}>Plan this post</button><Link className="btn-link" href={slotDraftHref(slot)}>Write a new draft</Link></>
-              : <Link className="btn" href={slotDraftHref(slot)}>Write this post</Link>}</div>
+              : <Link className="btn" href={slotDraftHref(slot)}>Write this post</Link>}{canDesign && <Link className="btn-link" href={slotDesignHref(slot)}>Make a design</Link>}</div>
             <p className="small">A new draft uses one of your monthly pieces. Looking at suggestions uses none.</p>
           </>}
         </article>)}
@@ -90,7 +90,7 @@ export function DaySheet({ date, today, isNext, day, canWrite, assets, form, edi
         </div>}
         {canWrite && day.slots.length === 0 && <div className="cal-add">{assets.length > 0
           ? <button type="button" className="btn btn-quiet" onClick={() => onPlan()}>{day.items.length > 0 ? "Plan another post" : "Plan a post on this day"}</button>
-          : <Link className="btn btn-quiet" href="/content#generate">Write your first draft</Link>}</div>}
+          : <Link className="btn btn-quiet" href="/content#generate">Write your first draft</Link>}{canDesign && <Link className="btn-link" href={`/media?date=${date}`}>Make a poster, carousel or reel</Link>}</div>}
       </>}
     </div>
   </section>;
