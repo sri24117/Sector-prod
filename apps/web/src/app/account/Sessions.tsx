@@ -1,9 +1,9 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../../lib/api";
+import { api } from "../../lib/api";
 import { Message, Section, when } from "../../lib/ui";
 
-// Sessions and devices (backend PR #33, B2): GET /auth/sessions lists this user's
+// Sessions and devices: GET /auth/sessions lists this user's
 // unexpired sessions; DELETE /auth/sessions/:id and POST /auth/sessions/revoke-others end them.
 // The API records no device names, so each row says when it signed in and marks this device.
 
@@ -11,18 +11,13 @@ interface SessionRow { id: string; createdAt: string; expiresAt: string; current
 
 export function SessionsCard() {
   const [rows, setRows] = useState<SessionRow[] | null>(null);
-  const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try { setRows(await api<SessionRow[]>("/auth/sessions")); }
-    catch (e) {
-      // An API without session management yet answers 404: leave the card out rather than show an error.
-      if (e instanceof ApiError && e.status === 404) setHidden(true);
-      else setMsg(e instanceof Error ? e.message : "Could not load your sessions.");
-    }
+    catch (e) { setMsg(e instanceof Error ? e.message : "Could not load your sessions."); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -51,7 +46,6 @@ export function SessionsCard() {
     });
   }
 
-  if (hidden) return null;
   const others = rows?.filter((r) => !r.current).length ?? 0;
 
   return (

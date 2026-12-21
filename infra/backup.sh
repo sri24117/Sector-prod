@@ -3,6 +3,8 @@
 # Runs inside the `backup` service (postgres:16-alpine, so pg_dump matches the server).
 #   default: loop forever, one dump per day at BACKUP_HOUR_UTC:30
 #   --once:  take one dump now and exit (manual backup, or before a risky deploy)
+#   --verify: restore the newest dump into a scratch database, count what came back, drop it
+#   --fresh: succeed only if the newest dump is under 26 hours old (container health check)
 # Dumps are pg_dump custom format (compressed, restorable with pg_restore), written
 # to a temp name first so a half-written file never looks like a good backup.
 set -eu
@@ -20,7 +22,25 @@ dump() {
   find "$DIR" -name 'sector-*.dump' -mtime +"$KEEP_DAYS" -print -delete | sed 's/^/pruned: /'
 }
 
+newest() { ls -1t "$DIR"/sector-*.dump 2>/dev/null | head -n 1; }
+
+verify() {
+  file=$(newest); [ -n "$file" ] || { echo "no backup to verify" >&2; return 1; }
+  scratch=sector_restore_check
+  psql -q -d postgres -c "DROP DATABASE IF EXISTS $scratch" -c "CREATE DATABASE $scratch"
+  ok=0
+  # The worker's login is not part of a dump, so its rights are left out here too.
+  if pg_restore --no-owner --no-privileges --exit-on-error -d "$scratch" "$file"; then
+    counts="SELECT (SELECT count(*) FROM drizzle.__drizzle_migrations) || ' migrations, ' || (SELECT count(*) FROM organizations) || ' organizations, ' || (SELECT count(*) FROM content_assets) || ' drafts'"
+    echo "$(date -u +%FT%TZ) restore ok: $(basename "$file"): $(psql -At -d "$scratch" -c "$counts")" && ok=1
+  fi
+  psql -q -d postgres -c "DROP DATABASE $scratch"
+  [ "$ok" = 1 ] || { echo "$(date -u +%FT%TZ) RESTORE FAILED: $file" >&2; return 1; }
+}
+
 mkdir -p "$DIR"
+if [ "${1:-}" = "--fresh" ]; then [ -n "$(find "$DIR" -name 'sector-*.dump' -mmin -1560 | head -n 1)" ]; exit $?; fi
+if [ "${1:-}" = "--verify" ]; then verify; exit $?; fi
 if [ "${1:-}" = "--once" ]; then dump; exit 0; fi
 
 echo "backup service: daily at ${HOUR_UTC}:30 UTC, keeping ${KEEP_DAYS} days in $DIR"

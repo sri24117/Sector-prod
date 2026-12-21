@@ -50,7 +50,7 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
     if (!org) return reply.status(404).send({ error: "not_found", message: "Organization not found." });
 
     const ent = await entitlementsFor(org);
-    const [posts, emails] = await Promise.all([db.contentAssets.countSince(ent.periodStart, "posts"), db.contentAssets.countSince(ent.periodStart, "email_campaigns")]);
+    const [posts, emails, fullReportsUsed] = await Promise.all([db.contentAssets.countSince(ent.periodStart, "posts"), db.contentAssets.countSince(ent.periodStart, "email_campaigns"), db.reports.countUsed()]);
 
     return {
       organizationId: org.id,
@@ -67,7 +67,9 @@ export async function registerReportRoutes(app: FastifyInstance, queue: ReportQu
       // A lapsed paid term reads as Free above; these say which plan lapsed and when.
       planExpiresAt: org.planExpiresAt?.toISOString() ?? null,
       expiredPlan: org.planExpired ? PLAN_NAMES[normalizePlan(org.storedPlan)] : null,
+      // Over the life of the account, not a month. Null means no limit.
       fullReportAllowance: FULL_REPORT_TOTAL[ent.plan],
+      fullReportsUsed,
       createdAt: org.createdAt.toISOString(),
       updatedAt: org.updatedAt.toISOString(),
     };

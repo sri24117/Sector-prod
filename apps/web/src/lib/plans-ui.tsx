@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { DEFAULT_PLAN_CONFIGS, PLANS, planPrice, plansFromResponse, type BillingCycle, type Plan, type PlanConfigs } from "@sector/shared/plans";
+import { DEFAULT_PLAN_CONFIGS, FULL_REPORT_TOTAL, PLANS, planPrice, plansFromResponse, type BillingCycle, type Plan, type PlanConfigs } from "@sector/shared/plans";
 import { api } from "./api";
 import { Mark } from "./ui";
 
@@ -78,6 +78,7 @@ export function planCards({ configs: c, prices }: Pick<LivePlans, "configs" | "p
       bullets: [
         ...only(s.scoreRefresh === "monthly", "Monthly search and AI visibility score"),
         "Step-by-step fix list your web person can follow",
+        ...only(s.fullReport && FULL_REPORT_TOTAL.starter !== null, `${FULL_REPORT_TOTAL.starter} full website reports in total, not per month`),
         "Funder trust check, tracked month to month",
         `${count(s.websites, "website", "websites")}, ${count(s.teamMembers, "team member", "team members")}`,
       ],
@@ -88,6 +89,7 @@ export function planCards({ configs: c, prices }: Pick<LivePlans, "configs" | "p
       audience: "For NGOs posting and reaching out regularly.",
       bullets: [
         "Everything in Starter",
+        ...only(g.fullReport && FULL_REPORT_TOTAL.growth === null, "Full website reports whenever you need them"),
         ...only(g.socialCalendar && g.socialPosts > 0, `Social media calendar with ${g.socialPosts} AI-drafted posts a month, approved by your team`),
         ...only(g.emailToolConnection && g.emailCampaigns > 0, `Email campaigns through your Mailchimp or Brevo account: ${count(g.emailCampaigns, "AI-drafted campaign", "AI-drafted campaigns")} a month`),
         ...only(g.monthlyReport, "Monthly visibility report you can share with your board or funders"),

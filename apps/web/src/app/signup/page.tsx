@@ -28,8 +28,8 @@ export default function SignupPage() {
     if (url) { setForm((f) => ({ ...f, websiteUrl: url })); setFromAudit(true); }
   }, []);
   const [error, setError] = useState<string | null>(null);
-  // 409 signup_unavailable (backend PR #33): the API no longer says whether an email is
-  // registered, so neither does this page. Offer both ways back in, for everyone.
+  // 409 signup_unavailable: the API does not say whether an email is registered, so neither
+  // does this page. Offer both ways back in, for everyone.
   const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -60,7 +60,7 @@ export default function SignupPage() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        if (res.status === 409 || body?.error === "signup_unavailable" || body?.error === "email_taken") { setUnavailable(true); return; }
+        if (res.status === 409) { setUnavailable(true); return; }
         setError(body?.message ?? "Could not create your account.");
         return;
       }

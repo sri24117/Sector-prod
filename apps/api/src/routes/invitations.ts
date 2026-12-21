@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { rawDb, scopedDb, schema } from "@sector/db";
+import { isUniqueViolation, rawDb, scopedDb, schema } from "@sector/db";
 import { entitlementsFor } from "../lib/plan-config.js";
 import { authenticate, logSecurityEvent, requireRole } from "../auth/middleware.js";
 import { requireFeature } from "../auth/plan.js";
@@ -23,10 +23,6 @@ const AcceptInviteSchema = z.object({
   password: z.string().min(10).max(200).optional(),
   acceptTerms: z.boolean().optional(),
 });
-
-export function isPgUniqueViolation(err: unknown): boolean {
-  return typeof err === "object" && err !== null && "code" in err && (err as { code: unknown }).code === "23505";
-}
 
 export async function registerInvitationRoutes(app: FastifyInstance): Promise<void> {
   const ownerOnly = [authenticate, requireRole(["owner"])];
@@ -72,7 +68,7 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
           createdBy: auth.userId,
         }, limit);
       } catch (err) {
-        if (isPgUniqueViolation(err)) {
+        if (isUniqueViolation(err)) {
           return reply.status(409).send({
             error: "invite_already_pending",
             message: "An active invitation already exists for this email.",
@@ -255,7 +251,7 @@ export async function registerInvitationRoutes(app: FastifyInstance): Promise<vo
         // Two invitations for a previously unregistered email can race across
         // organizations. The user-email unique constraint lets only one join;
         // the losing transaction must also leave its invite unconsumed.
-        if ((err instanceof Error && err.message === "ACCOUNT_ORGANIZATION_CONFLICT") || isPgUniqueViolation(err)) {
+        if ((err instanceof Error && err.message === "ACCOUNT_ORGANIZATION_CONFLICT") || isUniqueViolation(err)) {
           return { status: "account_organization_conflict" as const };
         }
         throw err;

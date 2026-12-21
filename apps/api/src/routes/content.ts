@@ -33,7 +33,7 @@ export async function registerContentRoutes(app: FastifyInstance, providerOverri
   // ---- Brand kit ----
   app.get("/brand-kit", { preHandler: read }, async (req, reply) => (await scopedDb(req.auth!.organizationId).brandKit.get()) ?? reply.status(404).send({ error: "not_found", message: "No brand kit yet." }));
   app.put("/brand-kit", { preHandler: write }, async (req, reply) => {
-    const p = z.object({ voice: z.string().min(10).max(4000), tokens: z.record(z.unknown()).optional() }).safeParse(req.body);
+    const p = z.object({ voice: z.string().min(10).max(4000), tokens: z.record(z.string(), z.unknown()).optional() }).safeParse(req.body);
     if (!p.success) return reply.status(400).send({ error: "invalid_input", message: "voice (10+ characters) is required." });
     return scopedDb(req.auth!.organizationId).brandKit.upsert(p.data);
   });

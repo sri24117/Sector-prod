@@ -2,7 +2,7 @@
 
 DRAFT, not legal advice, pending review by a qualified lawyer.
 
-Version: 2026-10-24-draft. Effective date: [[HUMAN DECISION REQUIRED: effective date]]
+Version: 2026-12-20-draft. Effective date: [[HUMAN DECISION REQUIRED: effective date]]
 
 ## 1. Who we are
 
@@ -33,18 +33,22 @@ Some data an organization puts into SEctOr is about other people, for example th
 - **Your password.** We never store your password itself. We store a one-way scrambled form of it (an argon2id hash), which cannot be turned back into the password.
 - **The type of organization** you choose (NGO, CSR team, foundation or social enterprise).
 - **Your organization's website address**, if you give one.
-- **Registration details**, if you give them: whether you are FCRA registered, and your FCRA registration number, PAN, 12A and 80G numbers. These are self-declared. SEctOr does not verify them at signup. We use them to decide which tools to offer you, for example Google Ad Grants tools need FCRA registration.
+- **Registration details**, if you give them: whether you are FCRA registered, and your FCRA registration number, PAN, 12A and 80G numbers. These are self-declared. SEctOr does not verify them at signup. We use them in your funder trust check and in the documents you create from them.
 - **That you accepted our Terms of Service and this Privacy Policy**, the time you accepted, and which version you accepted.
 
 ### When you are signed in
 
 - **A session record.** When you log in, your browser gets a cookie that keeps you signed in for up to 30 days. We store only a scrambled form (a SHA-256 hash) of the cookie's value, its expiry time, and which account it belongs to.
-- **A security log.** We record security events such as sign-ups, successful and failed logins, password reset requests, and blocked actions. Each entry holds the account and organization involved (where known), what happened, the result, and the time. It does not hold your password.
+- **A security log.** We record security events such as sign-ups, successful and failed logins, password reset requests, and blocked actions. Each entry holds the account and organization involved (where known), what happened, the result, and the time. It does not hold your password. On your account page you can see where you are signed in and sign other devices out.
 - **Audit results** for your organization's website: the address, the score, the individual checks, and when it ran.
 - **Full reports**, if your organization has a paid plan. To make one, we visit up to 20 pages of your organization's own website with an automated browser, test them for speed, search and accessibility, take screenshots, and check that links (including links to your social media profiles) work. We store the report, including those screenshots, and a PDF copy. Before running a full report we ask you to prove you control the website, using a code we give you. We store that code and how it was confirmed.
 - **WordPress connection details**, if you connect your WordPress site: the site address, a WordPress username, and a WordPress Application Password. We store these encrypted (AES-256-GCM). We use them only to check the login works and to talk to the SEctOr companion plugin on your site, which applies the fixes you ask for. We keep a log of each fix: what was changed, when, and the score before and after.
-- **Google Ad Grants details**, if Ad Grants tools are turned on for your organization: your Google Ads customer ID and the compliance alerts we produce. Live data from Google Ads is not connected yet (see section 5).
-- **Brand voice, consent records and content drafts**, if you use the content tools. See section 2: data about beneficiaries is covered by the Data Processing Addendum.
+- **Team invitations**: the email address and role of each person you invite, until they accept or the invitation expires.
+- **Your email tool's API key**, if you connect Mailchimp or Brevo. We store it encrypted and use it only to list your mailing lists and to create unsent drafts of campaigns you approved. We never read or copy your contact lists.
+- **Logos, photos, brand guides and designs**, if you use the Design studio. Finished design files are deleted after 30 days and can be made again.
+- **Payment records**, if you pay online: the amount, the invoice details you give (name, address, GSTIN) and Razorpay's payment reference. We never see or store your card, bank or UPI details.
+- **Invoice requests**: the organization, contact name, email and notes you send us when you ask for a plan.
+- **Brand voice, consent records and content drafts**, if you use the content tools. See section 2: data about beneficiaries, including photos of them, is covered by the Data Processing Addendum.
 
 ### Password resets
 
@@ -66,7 +70,11 @@ We share data only with the services below, and only for the reasons given.
 
 - **Hosting.** Our servers and database are run by [[HUMAN DECISION REQUIRED: hosting provider name]]. Data is stored in [[HUMAN DECISION REQUIRED: hosting country and region]].
 - **AI writing assistant (only when turned on).** If content drafting is turned on, the topic, facts and brand voice you enter, and your organization's name, are sent to an AI provider to write the draft. Beneficiary names you list are replaced with placeholders before anything is sent, and put back after. Other details typed into the facts, like a village or an age, are not removed automatically, so please leave them out or check them. The provider the code supports today is Anthropic. [[HUMAN DECISION REQUIRED: confirm the AI provider, where it processes data, and whether it keeps or trains on what we send]]
-- **Google Ads (only when available).** For organizations using Ad Grants tools, SEctOr will read compliance data from your Google Ads account. This needs Google Ads API access, which SEctOr does not have yet. Until then, no data is exchanged with Google Ads.
+- **AI pictures (only when turned on).** If someone in your team asks for an AI picture, we send the written description and your two brand colours to OpenAI. We never send photos, logos or the names of people you have listed. [[HUMAN DECISION REQUIRED: confirm provider, region, and whether it keeps or trains on data]]
+- **Brand guides (only when you ask).** If you ask the AI to read a brand guide, that file is sent to the AI writing provider. We ask you first to confirm it holds no personal details.
+- **Email.** Resend delivers our own emails, such as password resets, invitations and invoice requests. It receives the recipient's name, email address and the message.
+- **Online payment (only if you use it).** Razorpay takes the payment and handles your payment details under its own policy.
+- **Your email tool (only if you connect it).** Campaigns you approve are sent to your own Mailchimp or Brevo account as drafts.
 - **Your own website.** When we audit your site or apply a fix, we send requests to your website, and to your WordPress site if you connect it.
 - **Websites you ask us to audit.** The free audit sends requests to whatever address is entered.
 
@@ -82,7 +90,7 @@ We may share data where the law requires it.
 
 ## 7. How long we keep data
 
-The service does not yet delete any of this data automatically. The periods below need to be decided.
+Finished design files are deleted after 30 days, and an expired sign-in is deleted when it is next used. Nothing else is deleted automatically yet. The periods below need to be decided.
 
 - Account and organization details: [[HUMAN DECISION REQUIRED: retention period after an account is closed]]
 - Audit results, full reports and fix logs: [[HUMAN DECISION REQUIRED: retention period]]
@@ -96,10 +104,11 @@ The service does not yet delete any of this data automatically. The periods belo
 
 - Passwords are stored only as argon2id hashes.
 - Session cookies and reset links are stored only as SHA-256 hashes.
-- WordPress Application Passwords are encrypted with AES-256-GCM.
+- WordPress Application Passwords and email tool keys are encrypted with AES-256-GCM.
+- The part of our system that opens outside websites has its own restricted access, and cannot read accounts, consent records, payments or saved keys.
 - Each organization can see only its own data.
 - Beneficiary names are replaced with placeholders before text is sent to an AI provider.
-- A content draft that names a beneficiary cannot be exported unless there is an active consent record for that person.
+- A content draft that names a beneficiary cannot be exported, and a photo of a named person cannot be used, unless there is an active consent record for that person.
 
 No system is perfectly secure. If a breach affects your personal data, we will tell you [[HUMAN DECISION REQUIRED: breach notification timeline and channel]].
 

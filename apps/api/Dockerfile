@@ -1,4 +1,4 @@
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /repo
 RUN corepack enable
 # argon2 has no musl prebuild for this Node/arch, so it compiles from source;
@@ -12,9 +12,10 @@ RUN pnpm install --frozen-lockfile
 # packages ship TypeScript source, so tsx is a runtime dependency.
 RUN pnpm --filter @sector/api deploy --prod /out
 
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out .
+USER node
 EXPOSE 4000
 CMD ["node", "--import", "tsx", "src/index.ts"]

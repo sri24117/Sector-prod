@@ -80,6 +80,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    stop_grace_period: 30s
     volumes:
       - media_exports:/var/lib/sector/media:ro
     env_file: .env
@@ -133,7 +134,8 @@ services:
     # holds no encryption key, LLM key or OAuth secret. Add a variable here only if the worker reads it.
     environment:
       NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL:?set in .env}
+      # A restricted login, created by `npm run migrate` (packages/db/src/worker-role.ts).
+      DATABASE_URL: ${WORKER_DATABASE_URL:?set in .env, see docs/runbooks/deployment-runbook.md}
       REDIS_URL: ${REDIS_URL:?set in .env}
       MEDIA_STORAGE_DIR: /var/lib/sector/media
       MEDIA_RETENTION_DAYS: ${MEDIA_RETENTION_DAYS:-30}
@@ -170,6 +172,11 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?set in .env}
       PGDATABASE: ${POSTGRES_DB:-sector}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    healthcheck: # unhealthy when the newest backup is more than 26 hours old
+      test: ["CMD", "/bin/sh", "/backup.sh", "--fresh"]
+      interval: 1h
+      timeout: 10s
+      start_period: 26h
     volumes:
       - ./infra/backup.sh:/backup.sh:ro
       - ./backups:/backups

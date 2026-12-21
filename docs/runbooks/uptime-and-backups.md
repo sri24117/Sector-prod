@@ -20,15 +20,16 @@ docker compose exec backup /bin/sh /backup.sh --once
 **Restore** (stop the app first so nothing writes during the restore):
 ```bash
 docker compose stop api worker
-docker compose exec backup pg_restore --clean --if-exists --no-owner -d sector /backups/sector-<stamp>.dump
+docker compose exec backup pg_restore --clean --if-exists --no-owner --no-privileges -d sector /backups/sector-<stamp>.dump
+docker compose run --rm api npm run migrate   # also gives the worker's login its rights back
 docker compose start api worker
 ```
-Practise once on a scratch database before you need it for real:
+**Prove the newest backup restores** (weekly, and before you rely on it). It uses a scratch database,
+prints what came back, and never touches the real one:
 ```bash
-docker compose exec postgres psql -U sector -d postgres -c 'CREATE DATABASE restore_test'
-docker compose exec backup pg_restore --no-owner -d restore_test /backups/<file>.dump
-docker compose exec postgres psql -U sector -d postgres -c 'DROP DATABASE restore_test'
+docker compose exec backup /bin/sh /backup.sh --verify
 ```
+The `backup` container turns unhealthy when the newest backup is more than 26 hours old.
 
 ### Off-server copy (HUMAN DECISION REQUIRED)
 
@@ -68,3 +69,9 @@ The API image is a slim production build (no repo checkout, no pnpm), so every o
 | Print a password reset link to send by hand (Resend down / unset) | `docker compose exec api npm run reset-link -- <email> --print` |
 | List reset requests | `docker compose exec api npm run reset-link -- --pending` |
 | Funnel report | `docker compose exec api npm run funnel` |
+| Check the server is ready for real organizations | `docker compose run --rm api npm run release-check` |
+| Give an organization a copy of its data | `docker compose exec -T api npm run -s org-data -- export <organizationId> > export.json` |
+| Permanently remove an organization | `docker compose exec api npm run org-data -- remove <organizationId> --confirm "<exact name>"` |
+
+Before exporting or removing data, confirm the request really comes from the organization's owner. The
+export holds personal data: send it safely, then delete your copy.
