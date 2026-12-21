@@ -646,3 +646,14 @@ export const studioDesigns = pgTable("studio_designs", {
 }, (t) => [index("studio_designs_org_idx").on(t.organizationId),
   foreignKey({ name: "studio_design_asset_fk", columns: [t.contentAssetId, t.organizationId], foreignColumns: [contentAssets.id, contentAssets.organizationId] }).onDelete("cascade"),
   check("studio_designs_format_ck", sql`${t.format} in ('poster','carousel','reel')`)]);
+
+// Write (chat-style drafting): what was said in the Write box, for the chat history and the cap on
+// changes per draft. The drafts themselves stay in content_assets.
+export const writeMessages = pgTable("write_messages", {
+  id: id(), organizationId: orgRef(), contentAssetId: text("content_asset_id"),
+  role: text("role").notNull(), kind: text("kind").notNull(), text: text("text").notNull(),
+  createdBy: text("created_by").notNull(), createdAt: created(),
+}, (t) => [index("write_messages_org_idx").on(t.organizationId, t.createdAt),
+  foreignKey({ name: "write_message_asset_fk", columns: [t.contentAssetId, t.organizationId], foreignColumns: [contentAssets.id, contentAssets.organizationId] }).onDelete("cascade"),
+  check("write_messages_role_ck", sql`${t.role} in ('user','assistant')`),
+  check("write_messages_kind_ck", sql`${t.kind} in ('message','change')`)]);

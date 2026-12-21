@@ -212,6 +212,15 @@ function AccountSettingsView({ me }: { me: Me }) {
     });
   };
 
+  useEffect(() => {
+    if (loading) return;
+    const reveal = () => {
+      const target = document.getElementById(window.location.hash.slice(1));
+      if (target instanceof HTMLDetailsElement) { target.open = true; target.scrollIntoView(); }
+    };
+    reveal(); window.addEventListener("hashchange", reveal);
+    return () => window.removeEventListener("hashchange", reveal);
+  }, [loading]);
   return (
     <>
       <PageHead title="Organization profile">
@@ -273,7 +282,7 @@ function AccountSettingsView({ me }: { me: Me }) {
           </Section>
 
           {/* Section 2: Statutory Compliance */}
-          <Section title="Statutory registrations" id="statutory">
+          <details className="workspace-disclosure" id="statutory"><summary>Statutory registrations</summary>
             <p className="small muted prose" style={{ marginBottom: "var(--s-4)" }}>
               These records are maintained for your organization’s profile and documentation exports.
               Self-declared numbers are not independently verified at entry.
@@ -329,10 +338,10 @@ function AccountSettingsView({ me }: { me: Me }) {
                 />
               </Field>
             </div>
-          </Section>
+          </details>
 
           {/* Section 3: FCRA Status & Verification Badge */}
-          <Section title="FCRA status" id="fcra">
+          <details className="workspace-disclosure" id="fcra"><summary>FCRA status</summary>
             <div className="card" style={{ marginBottom: "var(--s-4)" }}>
               <div className="card-head">
                 <p className="finding-title">FCRA Verification Status</p>
@@ -379,7 +388,7 @@ function AccountSettingsView({ me }: { me: Me }) {
                 Our organization holds an active, valid Foreign Contribution Regulation Act (FCRA) registration certificate.
               </span>
             </label>
-          </Section>
+          </details>
 
           {/* Form Actions */}
           {canWrite && (
@@ -391,7 +400,7 @@ function AccountSettingsView({ me }: { me: Me }) {
           )}
 
           {/* Section 4: Eligibility Summary PDF */}
-          <Section title="Eligibility summary" id="eligibility-summary">
+          <details className="workspace-disclosure" id="eligibility-summary"><summary>Eligibility summary</summary>
             <div className="card">
               <div className="card-head">
                 <div>
@@ -423,11 +432,11 @@ function AccountSettingsView({ me }: { me: Me }) {
                 )}
               </div>
             </div>
-          </Section>
+          </details>
 
           {/* Section 5: Team Invitations (Owner only) */}
           {isOwner && (
-            <Section title="Team invitations" id="team-invitations">
+            <details className="workspace-disclosure" id="team-invitations"><summary>Team invitations</summary>
               <div className="card">
                 <div className="card-head">
                   <div>
@@ -515,7 +524,7 @@ function AccountSettingsView({ me }: { me: Me }) {
                   </>
                 )}
               </div>
-            </Section>
+            </details>
           )}
         </form>
       )}

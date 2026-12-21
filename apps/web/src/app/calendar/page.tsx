@@ -131,7 +131,7 @@ function Calendar({ me }: { me: Me }) {
   ]);
 
   return <>
-    <PageHead title="Content calendar">Choose a date for each update. When it is ready, someone on your team publishes it.</PageHead>
+    <PageHead title="Calendar">Choose a date for each update. When it is ready, someone on your team publishes it.</PageHead>
     {state === "failed" && <div className="cal-failed"><Message text={message} /><button type="button" className="btn btn-quiet" onClick={() => void start()}>Load the calendar again</button></div>}
     <div className="cal">
       <div className="cal-desk">
@@ -171,14 +171,14 @@ function Calendar({ me }: { me: Me }) {
           <span className="cal-entry" data-status={entry.status}>{entry.status === "suggested" ? <ChannelIcon channel={entry.channel} /> : <StatusIcon status={entry.status} />}</span>
         </button></li>)}</ul>
       </section>}
-      {plan && <section className="cal-suggest" id="suggested" aria-labelledby="cal-suggest-title">
+      {plan && <details className="workspace-disclosure" id="suggested"><summary>Suggestion settings</summary>
         <div>
           <h2 className="section-heading" id="cal-suggest-title">How many suggestions would you like?</h2>
           <p className="muted">Each one says what to write about and which real facts to bring. They are ideas, not saved posts.</p>
           {!plan.threeMonth.unlocked && <p className="small">Three months opens after you export {plan.threeMonth.exported + plan.threeMonth.needed} pieces of content. You have exported {plan.threeMonth.exported}.</p>}
         </div>
         <div className="segmented-control" role="group" aria-labelledby="cal-suggest-title">{SUGGEST.map(([value, label]) => <button type="button" key={value} aria-pressed={suggest === value} disabled={value === "three" && !plan.threeMonth.unlocked} onClick={() => changeSuggest(value)}>{label}</button>)}</div>
-      </section>}
+      </details>}
     </div>
   </>;
 }

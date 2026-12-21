@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { API_URL, api } from "../../lib/api";
 import { AppShell, Field, Message, PageHead, Section, type Me } from "../../lib/ui";
 import { currentMonthIst } from "@sector/shared/impact";
@@ -57,7 +58,7 @@ function Reporting({ me }: { me: Me }) {
     <PageHead title="Impact & donor reports">Record monthly results, review their sources, and prepare a report.</PageHead>
     <Message text={message} />
     {!access && <button className="btn btn-quiet" onClick={() => void load().catch(e => setMessage(e.message))}>Refresh access</button>}
-    {access && !impact && <Section title="Reporting add-ons">{access.addons.map(a => <p key={a.addon}><strong>{a.label}</strong> · {a.price.monthly ? "₹" + a.price.monthly + " per month" : "Contact the SEctOr team for pricing"}{a.price.annual ? " · ₹" + a.price.annual + " per year" : ""}</p>)}<p>Ask your SEctOr contact to activate reporting for this organization.</p></Section>}
+    {access && !impact && <Section title="Reporting add-ons">{access.addons.map(a => <p key={a.addon}><strong>{a.label}</strong> · {a.price.monthly ? "₹" + a.price.monthly + " per month" : "Contact the SEctOr team for pricing"}{a.price.annual ? " · ₹" + a.price.annual + " per year" : ""}</p>)}<p>Ask your SEctOr contact to activate reporting for this organization.</p><Link href="/reports">Back to Reports</Link></Section>}
     {impact && <>
       {writer && <Section title="Programme and indicators">
         <form onSubmit={e => { const get = form(e); void save("/impact/programs", { name: get("name"), csrArea: get("area") || null }); }}>

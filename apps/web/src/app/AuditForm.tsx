@@ -81,7 +81,6 @@ export default function AuditForm() {
 
   return (
     <div>
-      <JourneySteps current={state.status === "done" ? 2 : 1} />
       <form onSubmit={handleSubmit} className="inline-form" aria-label="Run a free audit">
         <input
           className="input"
@@ -97,6 +96,7 @@ export default function AuditForm() {
           {state.status === "loading" ? "Running audit…" : "Run free audit"}
         </button>
       </form>
+      <JourneySteps current={state.status === "done" ? 2 : 1} />
 
       <div aria-live="polite">
         {state.status === "error" && <div style={{ marginTop: "var(--s-5)" }}><Message text={state.message} /></div>}

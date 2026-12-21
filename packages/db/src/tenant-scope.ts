@@ -400,6 +400,16 @@ export function scopedDb(organizationId: string) {
         rawDb.update(schema.contentAssets).set({ status }).where(and(eq(schema.contentAssets.id, assetId), eq(schema.contentAssets.organizationId, organizationId))).returning().then((r) => r[0] ?? null),
     },
 
+    // Write (chat-style drafting): the chat history and the per-draft change count.
+    writeMessages: {
+      add: (data: { contentAssetId: string | null; role: "user" | "assistant"; kind: "message" | "change"; text: string; createdBy: string }) =>
+        rawDb.insert(schema.writeMessages).values({ ...data, organizationId }).returning().then((r) => r[0]!),
+      recent: (limit = 50) => rawDb.select().from(schema.writeMessages).where(eq(schema.writeMessages.organizationId, organizationId))
+        .orderBy(desc(schema.writeMessages.createdAt)).limit(limit).then((rows) => rows.reverse()),
+      countChanges: (assetId: string) => rawDb.select({ id: schema.writeMessages.id }).from(schema.writeMessages)
+        .where(and(eq(schema.writeMessages.organizationId, organizationId), eq(schema.writeMessages.contentAssetId, assetId), eq(schema.writeMessages.kind, "change"), eq(schema.writeMessages.role, "user"))).then((r) => r.length),
+    },
+
     // ---- Full report (spec 2026-10-04-full-report-design.md) ----
     siteVerification: {
       get: () => rawDb.select().from(schema.siteVerifications).where(eq(schema.siteVerifications.organizationId, organizationId)).then((r) => r[0] ?? null),

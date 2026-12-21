@@ -10,6 +10,7 @@ import { registerAuthRoutes } from "./routes/auth.js";
 import { registerOrgAuditRoutes } from "./routes/org-audits.js";
 import { registerRemediationRoutes } from "./routes/remediation.js";
 import { registerContentRoutes } from "./routes/content.js";
+import { registerWriteRoutes } from "./routes/write.js";
 import { registerContentPackRoutes } from "./routes/content-packs.js";
 import type { ImageProvider, LlmProvider } from "@sector/ai";
 import { registerAuthDecorators } from "./auth/middleware.js";
@@ -64,6 +65,7 @@ export async function buildApp(opts: { logger?: boolean; llmProvider?: LlmProvid
   await registerOrgAuditRoutes(app);
   await registerRemediationRoutes(app);
   await registerContentRoutes(app, opts.llmProvider);
+  await registerWriteRoutes(app, opts.llmProvider);
   await registerContentPackRoutes(app);
   await registerCalendarRoutes(app);
   const reportQueue = opts.reportQueue ?? bullReportQueue();

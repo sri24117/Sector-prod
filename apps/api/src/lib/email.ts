@@ -331,3 +331,33 @@ export async function sendWelcomeEmail(input: { userId: string; to: string; name
   });
   return true;
 }
+
+/**
+ * Renewal notice for an invoice-paid plan (no auto-renewal). "soon": the paid term ends within a
+ * week. "grace": it has ended and the plan keeps working until the grace period ends.
+ * One send per organization, term and kind: the caller records sends (lib/renewals.ts).
+ */
+export async function sendRenewalReminderEmail(
+  input: { to: string; name: string; organizationId: string; organizationName: string; planName: string; termEnd: Date; lapsesAt: Date; kind: "soon" | "grace" },
+  deps: { transport?: EmailTransport | null; appUrl?: string } = {},
+): Promise<boolean> {
+  const transport = deps.transport === undefined ? emailTransportFromEnv() : deps.transport;
+  if (!transport) return false;
+  const day = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+  const link = appLink("/plan#current-plan", deps.appUrl);
+  const lines = input.kind === "soon"
+    ? [`${input.organizationName}'s ${input.planName} plan is paid until ${day(input.termEnd)}. It doesn't renew by itself.`,
+       `To keep it going, ask for your renewal invoice from your plan page: ${link}`,
+       `If it isn't paid by then, your plan keeps working until ${day(input.lapsesAt)}, then your account moves to the free check. Your audits, reports and drafts are kept.`]
+    : [`${input.organizationName}'s ${input.planName} plan was paid until ${day(input.termEnd)}. It keeps working until ${day(input.lapsesAt)}.`,
+       `Ask for your renewal invoice from your plan page to keep it going: ${link}`,
+       "After that date your account moves to the free check. Your audits, reports and drafts are kept, and paying the invoice switches everything back on."];
+  await transport.send({
+    to: input.to,
+    subject: input.kind === "soon" ? `Your SEctOr ${input.planName} plan is due for renewal` : `Your SEctOr ${input.planName} plan has ended: renew by ${day(input.lapsesAt)}`,
+    text: [`Hi ${input.name},`, "", ...lines, "", "SEctOr"].join("\n"),
+    html: [WRAP_START, `<p>Hi ${escapeHtml(input.name)},</p>`, ...lines.map((line) => `<p>${escapeHtml(line)}</p>`), button(link, "Ask for my renewal invoice"), "<p>SEctOr</p></div>"].join(""),
+    idempotencyKey: `renewal-${input.kind}:${input.organizationId}:${input.termEnd.toISOString()}:${input.to}`,
+  });
+  return true;
+}

@@ -20,15 +20,15 @@ export async function registerAssistantRoutes(app: FastifyInstance): Promise<voi
       links = [{ label: "Compare websites", href: "/competitors" }];
     } else if (/mailchimp|brevo|zoho|email campaign|newsletter|campaign/.test(question)) {
       text = included("email_campaigns")
-        ? `Draft an email campaign in Content Studio, then review and approve it. If your Mailchimp or Brevo account is connected, SEctOr creates it there as a draft. Your team sends it from your own email tool; SEctOr never sends email. Your plan includes ${limits.emailCampaigns} AI-drafted campaigns a month.`
+        ? `Open Write, choose Email and tell it what happened, then review and approve the draft in the draft library. If your Mailchimp or Brevo account is connected, SEctOr creates it there as a draft. Your team sends it from your own email tool; SEctOr never sends email. Your plan includes ${limits.emailCampaigns} AI-drafted campaigns a month.`
         : planRequiredMessage("email_campaigns", configs);
-      links = [{ label: "Draft a campaign", href: "/content?tab=create&kind=email_campaign" }];
+      links = [{ label: "Draft a campaign", href: "/write" }];
     } else if (/consent|beneficiar|export|download/.test(question)) {
-      text = "An approved draft can be downloaded or sent to your email tool only when each named beneficiary has active consent in this organization for that kind of content. A photo-only release does not cover a story. Record the evidence in Content Studio; consent is checked again every time.";
+      text = "An approved draft can be downloaded or sent to your email tool only when each named beneficiary has active consent in this organization for that kind of content. A photo-only release does not cover a story. Record the evidence in the draft library under Consent; consent is checked again every time.";
       links = [{ label: "Manage consent", href: "/content?tab=consent" }];
     } else if (/content|draft|studio|write|ai|generat|post/.test(question)) {
-      text = included("social_posts") ? `Open Content Studio and choose New draft. Manual writing works without an AI key. Add source facts and declare anyone featured, save the draft, review it, then approve it. Your plan includes ${limits.socialPosts} drafted posts a month; edits do not use another one. Unused drafts do not roll over.` : planRequiredMessage("social_posts", configs);
-      links = [{ label: "Content Studio", href: "/content?tab=create" }];
+      text = included("social_posts") ? `Open Write and tell it what happened, or write a draft yourself in the draft library. Manual writing works without an AI key. Check the facts, declare anyone featured, then review and approve the draft. Your plan includes ${limits.socialPosts} drafted posts a month; edits do not use another one. Unused drafts do not roll over.` : planRequiredMessage("social_posts", configs);
+      links = [{ label: "Write", href: "/write" }];
     } else if (/plan|price|allowance|upgrade|billing|limit/.test(question)) {
       const price = (plan: "starter" | "growth" | "pro") => `₹${configs[plan].monthlyPrice.toLocaleString("en-IN")} a month`;
       text = `You are on ${configs[ent.plan].name}. Starter (${price("starter")}) adds a monthly score and fix list. Growth (${price("growth")}) adds the social media calendar, ${configs.growth.limits.socialPosts} AI-drafted posts and ${configs.growth.limits.emailCampaigns} email campaigns a month. Pro (${price("pro")}) adds peer NGO comparison and a quarterly funder-ready report. Prices are plus 18% GST, paid by invoice, with no auto-renewal. Asking for a plan never charges you.`;

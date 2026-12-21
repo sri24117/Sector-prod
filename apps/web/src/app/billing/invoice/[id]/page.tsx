@@ -23,7 +23,7 @@ export default function InvoicePage() {
       setError(cause instanceof ApiError && cause.status === 401 ? "Log in to see this invoice." : cause instanceof ApiError ? cause.message : "Could not load the invoice.");
     });
   }, [id]);
-  if (error) return <main className="page page-narrow"><p role="alert">{error}</p><p><Link href="/plan">Back to your plan</Link></p></main>;
+  if (error) return <main className="page page-narrow"><h1 className="headline">Invoice unavailable</h1><p role="alert">{error}</p><p><Link href="/plan">Back to your plan</Link></p></main>;
   if (!invoice) return <main className="page page-narrow"><p className="muted" role="status">Loading invoice…</p></main>;
   const { seller, buyer, amounts } = invoice;
   const half = invoice.gstRatePercent / 2;

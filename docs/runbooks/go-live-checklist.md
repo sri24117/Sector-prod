@@ -43,11 +43,13 @@ live while it exits with an error. It can't test anything in sections 4 to 7.
       data (it must not be offered the structured-data fix).
 - [ ] On one site you control, verify ownership and complete a paid full-site
       report; inspect the HTML and downloaded PDF.
-- [ ] In a Growth test organization, create 15 posts and confirm the 16th is blocked.
+- [ ] In a Growth test organization, create 15 posts and confirm the 16th is
+      blocked; confirm the next calendar month resets the allowance.
 - [ ] In a Pro test organization, make a poster, a carousel and a reel with a real logo and photos,
       approve them, download the files and post one.
 - [ ] Send one approved campaign to a real Mailchimp account and one to Brevo. Check the draft there.
-- [ ] Take one payment in Razorpay test mode, then one small live payment, and refund it.
+- [ ] Plans are paid by invoice only (the app has no online checkout). Request a Starter invoice from a
+      signed-in organization's plan page and confirm `plan-request --list` shows it linked to that organization.
 - [ ] Test consent: approve and export a beneficiary story, revoke consent, and
       confirm another export is blocked and the calendar shows consent required.
 - [ ] Generate the one-month calendar plan, turn two slots into drafts, approve
@@ -59,6 +61,8 @@ live while it exits with an error. It can't test anything in sections 4 to 7.
 - [ ] Invite a new teammate, replace an expired invite, and confirm simultaneous
       requests cannot exceed the plan's seat count. An account already in another
       organization must receive a clear conflict and retain its existing access.
+
+Check that AI writing is configured before selling Growth or Pro. Starter does not require it. For NEFT, RTGS or UPI, issue invoices in your accounting tool.
 
 ## 5. Manual billing operations
 
@@ -72,9 +76,18 @@ Move one request through the guarded lifecycle:
 
 ```sh
 pnpm --filter @sector/api plan-request -- <requestId> contacted
-pnpm --filter @sector/api plan-request -- <requestId> invoiced
+pnpm --filter @sector/api plan-request -- <requestId> invoiced [organizationId]   # the ID only when the list says org=unlinked
 pnpm --filter @sector/api plan-request -- <requestId> paid
-pnpm --filter @sector/api plan-request -- <requestId> activate <organizationId>
+pnpm --filter @sector/api plan-request -- <requestId> activate
+```
+
+The invoice itself is made outside SEctOr (your accounting tool), from the subtotal the `invoiced`
+step prints, plus 18% GST. Activation sets the paid-until date: one month or one year after payment,
+plus 7 grace days. Nothing renews by itself, so check renewals every day:
+
+```sh
+pnpm --filter @sector/api renewals              # terms ending in 14 days, in grace, or lapsed
+pnpm --filter @sector/api renewals -- --email   # also email owners, once per term, a week before and in grace
 ```
 
 - [ ] Confirm the NGO's legal name, organization type, tax details, price,
@@ -85,23 +98,12 @@ pnpm --filter @sector/api plan-request -- <requestId> activate <organizationId>
 - [ ] Run `pnpm --filter @sector/api funnel -- 7` weekly and record the outcome
       North Star, not only signups.
 
-### Founding-member activation (Growth / Pro)
+### Renewals
 
-Prerequisite: payment confirmed by bank transfer or Razorpay dashboard.
-
-1. Identify the `organizationId` from the plan request or funnel output.
-2. Activate the agreed plan manually:
-   ```sh
-   pnpm --filter @sector/api set-plan -- <organizationId> growth
-   # or: pro
-   ```
-3. Confirm in the app: sign in as the NGO, open **Plan & Usage**, and verify the
-   plan badge shows **Growth** (or **Pro**) and `Founding-member pricing`.
-4. Record the activation in the private founding-members register (not
-   committed to the repo): org name, `organizationId`, plan, activation date,
-   agreed founding price, and next renewal date.
-5. Set a calendar reminder 7 days before the first renewal date. Agreed founding
-   prices are honoured manually until self-serve billing is live.
+A renewal is a new request for the same plan: the NGO asks from its plan page (the button appears in
+the last 14 days and during grace), or you create the request yourself. Paying it before the current
+term ends continues from that end date, so nobody loses days by renewing early. `set-plan` is only
+for corrections; always give it `--until YYYY-MM-DD`, or the plan never ends.
 
 ## 6. Legal and human operations
 

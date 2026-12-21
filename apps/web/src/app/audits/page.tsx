@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { api } from "../../lib/api";
 import type { Capabilities } from "../../lib/capabilities";
 import { ResearchReports } from "./ResearchReports";
@@ -31,9 +32,13 @@ function Audits({ me }: { me: Me }) {
   const [proposal, setProposal] = useState<{ id: string; siteUrl: string; previous: unknown; jsonLd: unknown; approvalToken: string } | null>(null);
   const [conn, setConn] = useState<Connection | null>(null);
   const [showConnection, setShowConnection] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [pendingFinding, setPendingFinding] = useState<Finding | null>(null);
   useEffect(() => {
-    function followLink() { if (window.location.hash === "#wordpress") setShowConnection(true); }
+    function followLink() {
+      if (window.location.hash === "#full-report") setReportOpen(true);
+      if (window.location.hash === "#wordpress") setShowConnection(true);
+    }
     followLink();
     window.addEventListener("hashchange", followLink);
     return () => window.removeEventListener("hashchange", followLink);
@@ -44,6 +49,9 @@ function Audits({ me }: { me: Me }) {
   useEffect(() => {
     if (proposal) document.getElementById("proposal")?.scrollIntoView();
   }, [proposal]);
+  useEffect(() => {
+    if (reportOpen && window.location.hash === "#full-report") document.getElementById("full-report")?.scrollIntoView();
+  }, [reportOpen]);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [wp, setWp] = useState({ siteUrl: me.websiteUrl ?? "", username: "", applicationPassword: "" });
   const guard = useGuard((m) => { setMsg(m); if (m) setOk(null); });
@@ -168,6 +176,7 @@ function Audits({ me }: { me: Me }) {
     <>
       <JourneySteps current={open ? 4 : 3} />
       <PageHead title="Your website">Check your website, see what needs attention, and fix it.</PageHead>
+      {meHas(me, "full_report") && <p className="small"><Link href="/impact">Impact & donor reports →</Link></p>}
       <Message text={msg} />
       <Message text={ok} tone="ok" />
       {proposal && <Section title="Review this website change" id="proposal">
@@ -178,29 +187,9 @@ function Audits({ me }: { me: Me }) {
         <div className="actions"><button className="btn" disabled={busy === proposal.id} onClick={() => { const f = open?.findings.find((x) => x.id === proposal.id); if (f) void fix(f); }}>Approve and apply this change</button><button className="btn-link" onClick={() => setProposal(null)}>Cancel</button></div>
       </Section>}
 
-      {canWrite && (
-        <Section title="Run an audit" id="run">
-          {editSite ? (
-            <form className="inline-form" onSubmit={(e) => { e.preventDefault(); void saveSite(); }}>
-              <input className="input" inputMode="url" aria-label="Your website address" placeholder="yourorganization.org" value={siteInput} onChange={(e) => setSiteInput(e.target.value)} required />
-              <button type="submit" className="btn" disabled={busy === "site"}>{busy === "site" ? "Saving…" : "Save website"}</button>
-              {website && <button type="button" className="btn-link" onClick={() => { setEditSite(false); setSiteInput(website); }}>Cancel</button>}
-              {website && <p className="small prose" style={{ width: "100%" }}>Changing your website means verifying it again before the next full report.</p>}
-            </form>
-          ) : (
-            <>
-              <p className="prose" style={{ overflowWrap: "anywhere" }}>Your website: <strong>{website}</strong> <button type="button" className="btn-link" onClick={() => setEditSite(true)}>Change</button></p>
-              <div className="actions"><button type="button" className="btn" disabled={busy === "run"} onClick={() => void run()}>{busy === "run" ? "Running audit…" : "Run audit"}</button></div>
-            </>
-          )}
-        </Section>
-      )}
-
-      {meHas(me, "full_report") && <FullReport key={website} me={me} website={website} connectedSite={conn?.siteUrl} />}
-
       {open && (
         <Section title="Results" id="results">
-          <div className="report-export"><p className="small">Share this snapshot and a prioritized action plan with your team.</p><button type="button" className="btn btn-quiet" disabled={busy === "print"} onClick={() => void printAudit()}>{busy === "print" ? "Preparing summary…" : "Print / Save summary as PDF"}</button></div>
+
           <AuditSummary
             url={open.audit.url}
             audited={when(open.audit.createdAt)}
@@ -208,6 +197,7 @@ function Audits({ me }: { me: Me }) {
             items={open.findings}
             fresh={open.fresh}
           />
+          <div className="report-export"><p className="small">Share this snapshot and a prioritized action plan with your team.</p><button type="button" className="btn btn-quiet" disabled={busy === "print"} onClick={() => void printAudit()}>{busy === "print" ? "Preparing summary…" : "Print / Save summary as PDF"}</button></div>
           <RenderCaveat />
           <div style={{ marginTop: "var(--s-6)" }}>
             <AuditMap
@@ -228,6 +218,29 @@ function Audits({ me }: { me: Me }) {
           })()}
         </Section>
       )}
+
+      {canWrite && (
+        <Section title="Run an audit" id="run">
+          {editSite ? (
+            <form className="inline-form" onSubmit={(e) => { e.preventDefault(); void saveSite(); }}>
+              <input className="input" inputMode="url" aria-label="Your website address" placeholder="yourorganization.org" value={siteInput} onChange={(e) => setSiteInput(e.target.value)} required />
+              <button type="submit" className="btn" disabled={busy === "site"}>{busy === "site" ? "Saving…" : "Save website"}</button>
+              {website && <button type="button" className="btn-link" onClick={() => { setEditSite(false); setSiteInput(website); }}>Cancel</button>}
+              {website && <p className="small prose" style={{ width: "100%" }}>Changing your website means verifying it again before the next full report.</p>}
+            </form>
+          ) : (
+            <>
+              <p className="prose" style={{ overflowWrap: "anywhere" }}>Your website: <strong>{website}</strong> <button type="button" className="btn-link" onClick={() => setEditSite(true)}>Change</button></p>
+              <div className="actions"><button type="button" className="btn" disabled={busy === "run"} onClick={() => void run()}>{busy === "run" ? "Running audit…" : "Run audit"}</button></div>
+            </>
+          )}
+        </Section>
+      )}
+
+      {meHas(me, "full_report") && <details className="workspace-disclosure" open={reportOpen} onToggle={event => setReportOpen(event.currentTarget.open)}>
+        <summary>Full website report</summary>
+        {reportOpen && <FullReport key={website} me={me} website={website} connectedSite={conn?.siteUrl} />}
+      </details>}
 
       {!meHas(me, "full_report") && <FullReport me={me} website={website} />}
       {meHas(me, "full_report") && <ResearchReports me={me} />}

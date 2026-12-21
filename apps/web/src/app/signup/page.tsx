@@ -19,7 +19,7 @@ function website(raw: string): string | undefined {
 
 export default function SignupPage() {
   const router = useRouter();
-  const [form, setForm] = useState({ organizationName: "", name: "", email: "", password: "", fcraSelfDeclared: false, panNumber: "", websiteUrl: "", orgType: "", acceptTerms: false });
+  const [form, setForm] = useState({ organizationName: "", name: "", email: "", password: "", websiteUrl: "", orgType: "", acceptTerms: false });
   const [fromAudit, setFromAudit] = useState(false);
 
   // Arriving from a free audit (/signup?url=...): carry the audited site over.
@@ -52,8 +52,6 @@ export default function SignupPage() {
           name: form.name,
           email: form.email,
           password: form.password,
-          fcraSelfDeclared: form.fcraSelfDeclared,
-          panNumber: form.panNumber || undefined,
           websiteUrl: website(form.websiteUrl),
           orgType: form.orgType || undefined,
           fromAudit: fromAudit || undefined,
@@ -108,21 +106,6 @@ export default function SignupPage() {
         <Field label="Password" hint="At least 10 characters.">
           <input className="input" type="password" value={form.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" minLength={10} required />
         </Field>
-
-        <div className="section" style={{ marginTop: "var(--s-6)" }}>
-          <h2 className="section-heading">Registration details</h2>
-          <p className="small prose" style={{ margin: "var(--s-2) 0 var(--s-4)" }}>
-            These are self-declared. SEctOr does not verify them at signup. Funders often look for them,
-            so the funder trust check uses them.
-          </p>
-          <label className="check">
-            <input type="checkbox" checked={form.fcraSelfDeclared} onChange={(e) => set("fcraSelfDeclared", e.target.checked)} />
-            <span>We are FCRA registered</span>
-          </label>
-          <Field label="PAN number" hint="Optional.">
-            <input className="input" value={form.panNumber} onChange={(e) => set("panNumber", e.target.value)} autoComplete="off" />
-          </Field>
-        </div>
 
         <label className="check" style={{ marginTop: "var(--s-6)" }}>
           <input type="checkbox" checked={form.acceptTerms} onChange={(e) => set("acceptTerms", e.target.checked)} required />

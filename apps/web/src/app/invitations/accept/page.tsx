@@ -46,7 +46,7 @@ function AcceptInvitationForm() {
       <Message text={msg} />
       {!token ? (
         <div className="card">
-          <p className="prose small muted">This invitation link is missing its token.</p>
+          <p className="prose small muted">Open the complete invitation link from your email, or ask your organization owner to send a new invitation.</p>
           <p style={{ marginTop: "var(--s-3)" }}>
             <Link href="/login" style={{ color: "var(--pine)", textDecoration: "underline" }}>
               Go to login

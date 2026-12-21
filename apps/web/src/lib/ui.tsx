@@ -127,16 +127,23 @@ export function Wordmark() {
   return <Link className="wordmark wordmark-brand" href="/" aria-label="SEctOr home"><BrandMark size={22} /><span>SEctOr</span></Link>;
 }
 
-const NAV_PLATFORM: { href: string; label: string; icon: (p: { className?: string }) => ReactElement; feature?: Feature }[] = [
-  { href: "/dashboard", label: "Team home", icon: DashboardIcon },
+const NAV_PLATFORM: { href: string; label: string; icon: (p: { className?: string }) => ReactElement; feature?: Feature; also?: string[] }[] = [
+  { href: "/dashboard", label: "Home", icon: DashboardIcon },
   { href: "/audits", label: "Website", icon: AuditsIcon },
-  { href: "/content", label: "Posts & emails", icon: ContentIcon, feature: "social_posts" },
-  { href: "/calendar", label: "Content calendar", icon: CalendarIcon, feature: "social_calendar" },
-  { href: "/impact", label: "Impact & donor reports", icon: AuditsIcon, feature: "full_report" },
+  { href: "/write", label: "Write", icon: ContentIcon, feature: "social_posts", also: ["/content", "/campaigns"] },
+  { href: "/calendar", label: "Calendar", icon: CalendarIcon, feature: "social_calendar" },
+  { href: "/email-automations", label: "Email automations", icon: ContentIcon, feature: "email_campaigns" },
+  { href: "/reports", label: "Reports", icon: AuditsIcon, also: ["/impact", "/report"] },
+  { href: "/storage", label: "Storage", icon: PlanIcon },
   { href: "/media", label: "Design studio", icon: ContentIcon, feature: "design_video" },
-  { href: "/report", label: "Visibility report", icon: PlanIcon, feature: "monthly_report" },
   { href: "/competitors", label: "Compare websites", icon: PeersIcon, feature: "peer_comparison" },
 ];
+
+/** The tab a path belongs to, including pages that open from a tab. */
+export function navItemFor(path: string): { href: string; label: string } | undefined {
+  const under = (href: string) => path === href || path.startsWith(`${href}/`);
+  return [...NAV_PLATFORM, ...NAV_ORG].find((n) => under(n.href) || (n.also ?? []).some(under));
+}
 
 /** What this organization's plan includes: the API's live plan table, or the defaults while loading. */
 export function meHas(me: Pick<Me, "plan" | "features">, feature: Feature): boolean {
@@ -145,9 +152,9 @@ export function meHas(me: Pick<Me, "plan" | "features">, feature: Feature): bool
 
 export const WorkspaceSession = createContext<{ me: Me; refresh: () => Promise<void> } | null>(null);
 
-const NAV_ORG = [
-  { href: "/account", label: "Organization Profile", icon: AccountIcon },
-  { href: "/plan", label: "Plan & Usage", icon: PlanIcon },
+const NAV_ORG: { href: string; label: string; icon: (p: { className?: string }) => ReactElement; also?: string[] }[] = [
+  { href: "/account", label: "Profile & team", icon: AccountIcon },
+  { href: "/plan", label: "Plan", icon: PlanIcon },
 ];
 
 /** Modern Application Shell: Fixed Sidebar + Top Navigation + Responsive Modular Workspace */
@@ -218,8 +225,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
     );
   }
 
-  const allNav = [...NAV_PLATFORM, ...NAV_ORG];
-  const activeNav = path.startsWith("/campaigns/packs") ? { label: "Monthly packs" } : allNav.find((n) => n.href === path || path.startsWith(`${n.href}/`)) ?? { label: "Team home" };
+  const activeNav = path.startsWith("/campaigns/packs") ? { label: "Monthly packs" } : navItemFor(path) ?? { label: "Home" };
   const initials = me.name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "NGO";
 
   return (
@@ -266,7 +272,7 @@ export function AppShell({ children, tools }: { children: (me: Me) => ReactNode;
             <span className="sidebar-group-title">Your tools</span>
             {NAV_PLATFORM.filter((n) => !n.feature || meHas(me, n.feature)).map((n) => {
               const Icon = n.icon;
-              const isActive = path === n.href || path.startsWith(`${n.href}/`);
+              const isActive = navItemFor(path)?.href === n.href;
               return (
                 <Link
                   key={n.href}

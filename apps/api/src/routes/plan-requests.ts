@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { rawDb, schema } from "@sector/db";
-import { logSecurityEvent } from "../auth/middleware.js";
+import { logSecurityEvent, optionalOrganization } from "../auth/middleware.js";
 import { sendPlanRequestEmails } from "../lib/email.js";
 import { loadPlanConfigs } from "../lib/plan-config.js";
 
@@ -33,7 +33,11 @@ export async function registerPlanRequestRoutes(app: FastifyInstance): Promise<v
       }
 
       const input = parsed.data;
+      // Sent from inside the app (the plan page): record which organization asked, so ops invoice
+      // and activate the right one instead of matching by email. The public pricing page has no session.
+      const signedIn = await optionalOrganization(request);
       const [created] = await rawDb.insert(schema.planRequests).values({
+        organizationId: signedIn?.organizationId ?? null,
         organizationName: input.organizationName,
         contactName: input.contactName,
         email: input.email,
@@ -56,6 +60,8 @@ export async function registerPlanRequestRoutes(app: FastifyInstance): Promise<v
       await logSecurityEvent({
         action: "plan_request_created",
         result: "success",
+        organizationId: signedIn?.organizationId ?? null,
+        userId: signedIn?.userId ?? null,
         detail: `request=${created!.id};plan=${input.plan};delivery=${delivery}`,
       });
 

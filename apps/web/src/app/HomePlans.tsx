@@ -5,21 +5,17 @@
 // opens the same invoice request dialog, so the two pages cannot drift apart.
 
 import { useState } from "react";
-import { PlanRequestModal, formatInr, planCards, PriceNotice, usePlans, type PaidPlan } from "../lib/plans-ui";
-
-/** One sentence, left out entirely until the live price is known. */
-export function StarterPrice() {
-  const { configs, prices } = usePlans();
-  return prices === "ready" ? <>Paid plans start at ₹{formatInr(configs.starter.monthlyPrice)} a month, plus GST. </> : null;
-}
+import { BillingPeriod, CardPrice, PlanRequestModal, planCards, PriceNotice, usePlans, type PaidPlan } from "../lib/plans-ui";
 
 export default function HomePlans() {
   const plans = usePlans();
   const [selected, setSelected] = useState<PaidPlan | null>(null);
+  const [cadence, setCadence] = useState<"monthly" | "annual">("monthly");
   const cards = planCards(plans).filter((card) => card.id !== "free");
 
   return (
     <>
+      <BillingPeriod value={cadence} onChange={setCadence} />
       <PriceNotice plans={plans} />
       <div className="home-plans">
         {cards.map((card) => {
@@ -31,7 +27,7 @@ export default function HomePlans() {
                 {card.badge && <span className="chip chip-win">{card.badge}</span>}
               </div>
               <p className="home-plan-for">{card.audience}</p>
-              <p className="home-plan-price"><b>{card.price}</b></p>
+              <p className="home-plan-price"><b><CardPrice card={card} plans={plans} cadence={cadence} /></b></p>
               <button type="button" className={`btn${featured ? "" : " btn-quiet"}`} onClick={() => setSelected(card.id as PaidPlan)}>
                 {card.cta}
               </button>
@@ -42,7 +38,7 @@ export default function HomePlans() {
           );
         })}
       </div>
-      {selected && <PlanRequestModal plan={selected} onClose={() => setSelected(null)} />}
+      {selected && <PlanRequestModal billing={cadence} plan={selected} onClose={() => setSelected(null)} />}
     </>
   );
 }

@@ -11,7 +11,7 @@ import { Wordmark } from "../lib/ui";
 // never describe a feature before it works (pricing handoff, section 6).
 
 import AuditForm from "./AuditForm";
-import HomePlans, { StarterPrice } from "./HomePlans";
+import HomePlans from "./HomePlans";
 import { CalendarMock, ConsentMock, DiffMock, DraftsMock, HeroMock, PeersMock, ProfileMock, ReportMock, WordPressLogo } from "./home-mocks";
 import "./home.css";
 
@@ -84,7 +84,7 @@ export default function HomePage() {
               </p>
               <AuditForm />
               <p className="home-proof">
-                Free, with no signup. We keep only the website address and the time of the audit, to count usage. <a href="/privacy">Privacy</a>. <StarterPrice /><a href="#pricing">See prices</a>
+                Free, no signup. We keep the site address and audit time. <a href="/privacy">Privacy</a> · <a href="#pricing">See prices</a>
               </p>
             </div>
             <div className="home-hero-art"><HeroMock /></div>

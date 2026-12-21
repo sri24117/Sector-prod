@@ -134,3 +134,26 @@ export function requireRole(allowed: AuthContext["role"][]) {
 }
 
 export { logSecurityEvent };
+
+/**
+ * The signed-in organization behind a request, for public routes that work with or without a
+ * session (the plan request form). Never replies and never throws: no session, an expired one,
+ * an unsupported membership count or the read-only sales demo all read as "not signed in".
+ */
+export async function optionalOrganization(request: FastifyRequest): Promise<{ userId: string; organizationId: string } | null> {
+  try {
+    const token = request.cookies[SESSION_COOKIE_NAME];
+    if (!token) return null;
+    const [session] = await rawDb.select().from(schema.sessions).where(eq(schema.sessions.tokenHash, hashSessionToken(token))).limit(1);
+    if (!session || session.expiresAt.getTime() < Date.now()) return null;
+    const rows = await rawDb
+      .select({ organizationId: schema.memberships.organizationId, readOnlyDemo: schema.organizations.readOnlyDemo })
+      .from(schema.memberships)
+      .innerJoin(schema.organizations, eq(schema.organizations.id, schema.memberships.organizationId))
+      .where(eq(schema.memberships.userId, session.userId));
+    if (rows.length !== 1 || rows[0]!.readOnlyDemo) return null;
+    return { userId: session.userId, organizationId: rows[0]!.organizationId };
+  } catch {
+    return null;
+  }
+}

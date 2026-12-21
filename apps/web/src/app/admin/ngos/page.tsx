@@ -33,7 +33,7 @@ function Ranking() {
     void guard(async () => setData(await api<ListResponse>(`/admin/ngos?limit=500&includeThin=${shortlistOnly ? "false" : "true"}`)));
   }, [guard, shortlistOnly]);
 
-  if (hidden) return <><PageHead title="Not available" /><p className="muted prose">This page is only for SEctOr platform admins.</p></>;
+  if (hidden) return <><PageHead title="Not available" /><p className="muted prose">This page is only for SEctOr platform admins.</p><Link href="/dashboard">Return to Home</Link></>;
 
   return (
     <>

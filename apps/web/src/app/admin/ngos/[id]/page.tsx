@@ -34,7 +34,7 @@ function NgoDetail({ id }: { id: string }) {
   const guard = useGuard(setMsg, (e: ApiError) => { if (e.status === 404) { setHidden(true); return true; } return false; });
   useEffect(() => { void guard(async () => setD(await api<Detail>(`/admin/ngos/${encodeURIComponent(id)}`))); }, [guard, id]);
 
-  if (hidden) return <><PageHead title="Not available" /><p className="muted prose">This organization was not found, or this page is only for SEctOr platform admins.</p></>;
+  if (hidden) return <><PageHead title="Not available" /><p className="muted prose">This organization was not found, or this page is only for SEctOr platform admins.</p><Link href="/dashboard">Return to Home</Link></>;
   if (!d) return <Message text={msg} />;
   const r = d.ranking, posts = d.trends.postsPerMonth;
   return (
